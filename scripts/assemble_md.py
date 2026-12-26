@@ -1,0 +1,256 @@
+"""按照外部清单组合独立的Markdown源。默认只更新合稿和自动索引。"""
+import argparse
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from figure_notes import without_notes
+from panel_schema import group
+
+
+def read(path):
+    return path.read_text(encoding='utf-8-sig')
+
+
+def resolve(root, entry):
+    """Prevent local output paths from escaping the active manuscript tree."""
+    if not isinstance(entry, str) or not entry.strip() or Path(entry).is_absolute():
+        raise ValueError(f'清单路径须为相对路径: {entry!r}')
+    dst = (root / entry).resolve()
+    if not dst.is_relative_to(root):
+        raise ValueError(f'路径越过稿件目录: {entry}')
+    return dst
+
+
+def heading(text):
+    match = re.match(r'^# (.+?)\n', text+'\n')
+    if not match or len(re.findall(r'^# ', text, re.M)) != 1:
+        raise ValueError('每份分章源必须以唯一的一级标题开头')
+    return match[1]
+
+
+def inspect_abstract(text, options, labels, limits):
+    label = labels[options['keywords']]
+    separator = options['separator']
+    if not separator:
+        raise ValueError('缺少关键词分隔符')
+    pieces = text.split('\n\n')
+    match = re.fullmatch(r'\*\*'+re.escape(label)+r'\*\*[ \t]+(.+)', pieces[-1])
+    if len(pieces) < 3 or not match or text.count('**'+label+'**') != 1:
+        raise ValueError(f'{heading(text)}末尾须独立一段，以**{label}**开头')
+    terms = [term.strip() for term in match[1].split(separator)]
+    if not all(terms) or len(set(terms)) != len(terms) or not limits['min'] <= len(terms) <= limits['max']:
+        raise ValueError(f'{label}词数不符、空项或重复')
+    body = '\n\n'.join(pieces[1:-1]).strip()
+    size = len(''.join(body.split()))
+    if not body or ('character_limit' in options and size > options['character_limit']):
+        raise ValueError(f'{heading(text)}正文为空或超出字数上限')
+    stats = {'non_space_chars': size, 'keyword_count': len(terms)}
+    if options.get('count_words'):
+        stats['words'] = len(body.split())
+    return stats
+
+
+def citation_labels(text):
+    protected = re.compile(
+        r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[ \t]*$"
+        r"|\$\$.*?\$\$|(`+)[^\n]*?\2|\$(?!\$)(?:\\.|[^$\n])+\$",
+        re.M | re.S,
+    )
+    return re.findall(r"(?<!\\)\[\^(ref-\d+)\]", protected.sub("", without_notes(text)[0]))
+
+
+def bibliography(text, before, after):
+    records = {}
+    for line in text.splitlines()[1:]:
+        if not line.strip():
+            continue
+        item = re.fullmatch(r'\[(\d+)\][ \t]+(.+)', line)
+        if not item or int(item[1]) < 1 or not item[2].strip():
+            raise ValueError(f'题录须为正整数方括号编号和一行正文: {line[:40]}')
+        label = f'ref-{int(item[1]):02d}'
+        if label in records:
+            raise ValueError(f'重复文献键: {label}')
+        records[label] = item[2].strip()
+    used = list(dict.fromkeys(citation_labels(before)))
+    late = set(citation_labels(after)).difference(used)
+    missing = set(used).difference(records)
+    if not used or late or missing:
+        raise ValueError(f'缺少正文首引或文献项。附录首引={sorted(late)}，未定义={sorted(missing)}')
+    parts = ['# '+heading(text)] + [f'[^{key}]: {records[key]}' for key in used]
+    return '\n\n'.join(parts), {key: i for i, key in enumerate(used, 1)}
+
+
+def captions(text, cfg):
+    text,_=without_notes(text)
+    fig, tab = map(re.escape, (cfg['figure'], cfg['table']))
+    pending = re.escape(cfg['pending'])
+    num = r'(?:\d+|[A-Z])-\d+'
+    legacy = re.compile(r'> \*\*('+fig+num+r')（'+pending+r'）\*\*\s*(.+?)。(.*)')
+    native = re.compile(r'!\[('+fig+num+r')\s+([^\]]+)\]\(([^()]*)\)')
+    comment = re.compile(r'<!--\s*'+pending+r'[：:]\s*(.*?)\s*-->')
+    figures, native_count = [], 0
+    lines = text.splitlines()+['']
+    skip=0
+    for i, raw in enumerate(lines[:-1]):
+        if i<skip: continue
+        line = raw.strip()
+        if g := group(lines,i):
+            skip=g.stop
+            number,name='图'+g.number,g.title
+            plan=g.layout+'。'+'。'.join(t+' '+(p or '待补') for t,p in g.panels)
+            native_count+=len(g.panels)
+        elif m := legacy.fullmatch(line):
+            number, name, plan = m.groups()
+            if not plan.strip():
+                raise ValueError(f'{number}缺少绘图要求')
+            plan = plan.removeprefix(cfg['hint'])
+        elif m := native.fullmatch(line):
+            number, name, url = m.groups()
+            url = url.strip()
+            if url:
+                from word_media import image_path
+                image_path(None, url)
+            note = comment.fullmatch(lines[i+1].strip())
+            plan = note[1] if note else ''
+            if url:
+                plan = cfg['path']+url+('。'+plan if plan else '')
+            native_count += 1
+        elif line.startswith(('![', '> **'+cfg['figure'], '**'+cfg['figure'])):
+            raise ValueError(f'无效图题: {line}')
+        else:
+            continue
+        if not name.strip() or '|' in name:
+            raise ValueError('图题为空或含有表格分隔符: '+number)
+        figures.append((number, name.strip(), re.sub(r'(?<!\\)\|', r'\\|', plan)))
+    tables = re.findall(r'^\*\*('+tab+num+r')[　 ]+(.+?)\*\*$', text, re.M)
+    index = ['# '+cfg['inventory']]
+    for rows, key, columns in ((figures, 'figure', 'figure_columns'), (tables, 'table', 'table_columns')):
+        if len({row[0] for row in rows}) != len(rows):
+            raise ValueError('图表编号重复')
+        index.extend(['', '## '+cfg[key], ''])
+        for row in [cfg[columns], ['---']*len(cfg[columns]), *rows]:
+            index.append('| '+' | '.join(row)+' |')
+    return figures, tables, native_count, '\n'.join(index)+'\n'
+
+
+def assemble(manifest_path, config_override, check):
+    manifest = json.loads(read(manifest_path))
+    root = manifest_path.parent
+    config_path = config_override.resolve() if config_override else resolve(root, manifest['config'])
+    config = json.loads(read(config_path))
+    labels = config['sections']
+    protected = {manifest_path, config_path}
+
+    def source(name):
+        path = resolve(root, name)
+        if path in protected:
+            raise ValueError(f'重复使用源文件: {name}')
+        protected.add(path)
+        value = read(path).strip()
+        heading(value)
+        return value
+
+    title = source(manifest['title'])
+    if not re.fullmatch(r'# [^\n]+\n\n## [^\n]+', title):
+        raise ValueError('题名文件需依次包含一级和二级标题，中间空一行')
+    body = manifest['body']
+    keys = [item['kind'] for item in body]
+    counts = Counter(keys)
+    if counts['references'] != 1:
+        raise ValueError('需要一个文献源表')
+    texts = []
+    for item in body:
+        key = item['kind']
+        value = source(item['file'])
+        name = heading(value)
+        if key+'_pattern' in labels:
+            if not re.match(labels[key+'_pattern'], name):
+                raise ValueError(f'{item["file"]}一级标题不符合{key}模式')
+        elif name != labels[key]:
+            raise ValueError(f'{item["file"]}一级标题与{key}格式约定不符')
+        texts.append(value)
+    ix = keys.index('references')
+    texts[ix], numbers = bibliography(texts[ix], '\n\n'.join(texts[:ix]), '\n\n'.join(texts[ix+1:]))
+    depth = int(config['toc_depth'])
+    if not 1 <= depth <= 6:
+        raise ValueError('目录深度超出Markdown范围')
+    visible = '\n\n'.join(s for item,s in zip(body,texts) if item.get('toc'))
+    headings = re.findall(r'^(#{1,'+str(depth)+r'}) (.+)$',visible,re.M)
+    toc = '# '+labels['toc']+'\n\n'+'\n'.join(
+        '  '*(len(level)-1)+'- '+name for level,name in headings)
+    figures, tables, native_count, inventory = captions('\n\n'.join(texts), manifest['captions'])
+    cache = {'toc':toc}
+    for key, rows in [('figure_list', figures), ('table_list', tables)]:
+        cache[key] = '# '+labels[key]
+        if rows:
+            cache[key] += '\n\n'+'\n'.join('- '+row[0]+manifest['captions']['separator']+row[1] for row in rows)
+    parts = [title+'\n']
+    abstract_info = {}
+    order = labels['front_order']
+    if len(order)!=len(set(order)) or set(order)!=set(manifest['front']):
+        raise ValueError('前置顺序与稿件清单不对应或键重复')
+    for key in order:
+        item = manifest['front'][key]
+        if key in cache:
+            value = cache[key]
+        else:
+            value = source(item['file'])
+            if heading(value) != labels[key]:
+                raise ValueError(f'{item["file"]}标题与{key}格式约定不符')
+            if 'keywords' in item:
+                abstract_info[key] = inspect_abstract(value,item,labels,manifest['keywords'])
+        parts.append(value + ('' if item.get('compact') else '\n'))
+    if len({a['keyword_count'] for a in abstract_info.values()}) > 1:
+        raise ValueError('双语关键词数量不一致')
+    parts.extend(s + ('' if item.get('compact') else '\n') for item,s in zip(body,texts))
+    draft = '\n\n'.join(parts).rstrip()+'\n'
+    _,editorial=without_notes(draft)
+    if 'draft' in manifest['outputs']:
+        raise ValueError('合稿路径只由配置文件的paths.draft定义')
+    outputs = {'draft':config['paths']['draft'], **manifest['outputs']}
+    values = {'draft':draft, 'toc':toc+'\n', 'captions':inventory}
+    files = {}
+    for k, name in outputs.items():
+        p = resolve(root, name)
+        if p in protected or p in files or p.suffix.lower() != '.md':
+            raise ValueError(f'输出文件与输入冲突、重复或不是Markdown: {name}')
+        files[p] = values[k].encode('utf-8')
+    stale = [p for p, data in files.items() if not p.is_file() or p.read_bytes() != data]
+    if check and stale:
+        raise ValueError('源文件与派生文件不一致: '+', '.join(str(p) for p in stale))
+    for p in stale:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(files[p])
+    print(json.dumps({'mode':'check' if check else 'write',
+                      'sha256':hashlib.sha256(draft.encode('utf-8')).hexdigest(),
+                      'body_sections':dict(counts),'abstracts':abstract_info,
+                      'figures':len(figures),'figure_notes':len(editorial),'markdown_images':native_count,'tables':len(tables),
+                      'endnote_definitions':len(numbers),'citation_number_by_label':numbers},
+                     ensure_ascii=False))
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    location = cli.add_mutually_exclusive_group()
+    location.add_argument('--manifest',type=Path,help='显式指定清单路径，优先于THESIS_MANIFEST')
+    location.add_argument('--root',type=Path,help='从所给目录或其上一层查找manifest.json')
+    cli.add_argument('--config',type=Path,help='本次使用的配置，覆盖清单的config')
+    cli.add_argument('--check',action='store_true',help='只读比对所有派生文件')
+    opts = cli.parse_args()
+    if opts.root:
+        path = opts.root/'manifest.json'
+        if not path.is_file():
+            path = opts.root.parent/'manifest.json'
+    else:
+        path = opts.manifest or Path(os.environ.get('THESIS_MANIFEST','manifest.json'))
+    try:
+        assemble(path.expanduser().resolve(), opts.config, opts.check)
+    except (OSError, KeyError, ValueError, TypeError, re.error) as e:
+        cli.error(str(e))
+
+
+if __name__ == '__main__':
+    main()

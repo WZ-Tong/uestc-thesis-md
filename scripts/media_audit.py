@@ -1,0 +1,227 @@
+"""Read-only inspection of caption ownership, layout, image parts and EMF records."""
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+import re
+import struct
+
+W='{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+R='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
+WP='{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}'
+SVG='{http://schemas.microsoft.com/office/drawing/2016/SVG/main}'
+SVG_ID='{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
+
+def field(p,path,name='val'):
+    node=p.find('/'.join(W+x for x in path.split('/')))
+    return node.get(W+name,'') if node is not None else ''
+
+def require(ok,description):
+    if not ok: raise ValueError(description)
+
+def emf_records(data,source):
+    """Check record boundaries, selected objects, labels and primitive counts without playback."""
+    require(len(data)>88 and data[40:44]==b' EMF','EMF签名错误')
+    size,count,slots=struct.unpack_from('<IIH',data,48)
+    require(size==len(data) and slots>0,'EMF大小或句柄数量错误')
+    _,_,fw,fh=struct.unpack_from('<4i',data,24)
+    require(min(fw,fh)>0,'EMF物理尺寸错误')
+    idx=0; handles=set(); types=[]; labels=[]; geometry=Counter()
+    brushes={0x80000005:None};pens={0x80000008:None};paths=[]
+    brush=pen=None
+    while idx<len(data):
+        k,n=struct.unpack_from('<II',data,idx)
+        require(k in (1,3,4,14,18,19,22,24,37,39,42,43,82,84,95),'EMF出现非预期或非矢量记录')
+        require(n>=8 and n%4==0 and idx+n<=len(data),'EMF记录错位')
+        record=data[idx:idx+n]
+        if k in (39,82,95):
+            h=struct.unpack_from('<I',record,8)[0]
+            require(h not in handles and 0<h<slots,'EMF句柄错误')
+            handles.add(h)
+            if k==39:
+                require(n==24 and struct.unpack_from('<I',record,12)[0]==0,'EMF填充画刷格式有误')
+                brushes[h]=struct.unpack_from('<I',record,16)[0]
+            if k==95:
+                require(struct.unpack_from('<I',record,16)[0]==0 and
+                        struct.unpack_from('<I',record,24)[0]==0,'EMF画笔含位图')
+                style,wide,solid,rgb,hatch,n_dash=struct.unpack_from('<6I',record,28)
+                require(solid==0 and hatch==0 and n_dash<=32 and 52+4*n_dash==n,'EMF虚线记录无效')
+                pens[h]=(style,wide,rgb,struct.unpack_from('<'+'I'*n_dash,record,52))
+        if k==37:
+            h=struct.unpack_from('<I',record,8)[0]
+            require(h in handles or h in (0x80000008,0x80000005),'EMF对象未定义')
+            if h in brushes: brush=brushes[h]
+            if h in pens: pen=pens[h]
+        if k in (3,4):
+            point_count=struct.unpack_from('<I',record,24)[0]
+            require(n==28+8*point_count,'EMF折线或多边形点数错误')
+            paths.append((k,list(struct.iter_unpack('<ii',record[28:])),brush,pen))
+        if k in (42,43):
+            require(n==24,'EMF矩形或椭圆记录无效')
+            paths.append((k,list(struct.iter_unpack('<ii',record[8:])),brush,pen))
+        if k==84:
+            length,off=struct.unpack_from('<II',record,44)
+            require(76<=off and off+2*length<=len(record),'EMF文字偏移不符')
+            labels.append(record[off:off+2*length].decode('utf-16le'))
+        if k in (3,4,42,43,84): geometry[k]+=1
+        types.append(k);idx+=n
+    require(len(types)==count and types[0]==1 and types[-1]==14 and len(handles)+1==slots,'EMF首尾或总数错误')
+    from word_svg import parse
+    dims,view,items=parse(source)
+    expected=Counter({'text':84,'line':4,'polyline':4,'polygon':3,'rect':43,'ellipse':42,'circle':42}[x[0]] for x in items)
+    require(geometry==expected and labels==[item[1].text for item in items if item[0]=='text'],'EMF图元或文字与SVG不一致')
+    require([fw,fh]==[round(v*100) for v in dims],'EMF画框与SVG不符')
+    x0,y0,w,h=view
+    x,y,right,bottom=struct.unpack_from('<4i',data,8)
+    width_units,height_units=right+1,bottom+1
+    dx,dy,mx,my=struct.unpack_from('<4i',data,72)
+    require(x==0 and y==0 and min(dx,dy,mx,my,width_units,height_units)>0 and
+            abs(width_units*mx/dx-fw/100)<=.005001 and abs(height_units*my/dy-fh/100)<=.005001,
+            'EMF设备、坐标系与物理尺寸不符')
+    def step(v): return max(1,round(v*(width_units/w)))
+    ordered=[i for i in items if i[0]!='text']
+    for (record,points,brush,pen),(tag,node,xy,fill,stroke,width) in zip(paths,ordered,strict=True):
+        require(record=={'polygon':3,'polyline':4,'line':4,'rect':43,'ellipse':42,'circle':42}[tag] and
+                brush==fill and points==[(round((x-x0)*(width_units/w)),round((y-y0)*height_units/h)) for x,y in xy],
+                'EMF几何坐标、顺序或填充色与SVG不一致')
+        expected_pen=None
+        if stroke is not None:
+            dash=[step(float(s)) for s in re.split(r'[,\s]+',node.get('stroke-dasharray','').strip()) if s]
+            if len(dash)%2: dash*=2
+            cap={'butt':2,'round':0,'square':1}[node.get('stroke-linecap','butt')]
+            join={'miter':2,'round':0,'bevel':1}[node.get('stroke-linejoin','miter')]
+            expected_pen=(0x10000+cap*256+join*4096+(7 if dash else 0),step(width),stroke,tuple(dash))
+        require(pen==expected_pen,'EMF线色、宽度、线端、折角或虚线节距不一致')
+    return dict(records=count,labels=len(labels),primitives=sum(geometry.values()),
+                shape_checks=len(paths),dashed=sum(bool(p and p[3]) for _,_,_,p in paths))
+
+def sources(md):
+    result={};current=None
+    for line in md.splitlines():
+        line=line.strip()
+        if m:=re.fullmatch(r'<!-- 分图 F([\dA-Z]+-\d+) (rows|cols)=([0-9,/]+)(?: widths=([0-9,]+))? -->',line):
+            key,mode,fmt,widths=m.groups()
+            if mode=='rows':
+                grid=[[(int(w),1) for w in row.split(',')] for row in fmt.split('/')]
+            else:
+                counts=fmt.split(',')
+                sizes=widths.split(',') if widths else ['1']*len(counts)
+                grid=[[(int(w),int(n)) for w,n in zip(sizes,counts,strict=True)]]
+            current=result[key]=dict(grid=grid,assets=[])
+        elif m:=re.fullmatch(r'!\[图([\dA-Z]+-\d+)\s+([^\]]+)\]\((.*)\)',line):
+            result[m[1]]=dict(grid=[],assets=[(m[2].strip(),m[3].strip())])
+        elif m:=re.fullmatch(r'> \*\*图([\dA-Z]+-\d+)（待绘）\*\*.*',line):
+            result[m[1]]=dict(grid=[],assets=[('','')])
+        elif current and (m:=re.fullmatch(r'!\[([^\]]+)\]\((.*)\)',line)):
+            current['assets'].append((m[1].strip(),m[2].strip()))
+        elif line.startswith('**图'): current=None
+    return result
+
+def check_grid(grid,expected,limit):
+    require(field(grid,'tblPr/jc')=='center' and field(grid,'tblPr/tblLayout','type')=='fixed','图组非居中定宽')
+    require(all(field(grid,'tblPr/tblBorders/'+k)=='nil' for k in ('left','top','bottom','right','insideV','insideH')),'图组边框未关闭')
+    cols=[int(c.get(W+'w')) for c in grid.find(W+'tblGrid')]
+    require(abs(sum(cols)*25.4/1440-limit)<.02 and min(cols)>0,'图组宽度超限')
+    slots=[]
+    for tr,row in zip(grid.findall(W+'tr'),expected,strict=True):
+        require(tr.find(W+'trPr/'+W+'cantSplit') is not None,'分图行未防拆')
+        ix=0
+        for j,(tc,(weight,count)) in enumerate(zip(tr.findall(W+'tc'),row,strict=True)):
+            span=int(field(tc,'tcPr/gridSpan') or '1')
+            outer=int(field(tc,'tcPr/tcW','w'))
+            require(field(tc,'tcPr/vAlign')=='center' and outer==sum(cols[ix:ix+span]),'分图单元格宽度或对齐有误')
+            ix+=span
+            left,right=[int(field(tc,'tcPr/tcMar/'+k,'w'))*25.4/1440 for k in ('left','right')]
+            require(abs(left-(2 if j else 0))<.02 and abs(right-(2 if j<len(row)-1 else 0))<.02,'分图栏距有误')
+            width=outer*25.4/1440-left-right
+            require(abs(width-(limit-4*(len(row)-1))*weight/sum(k[0] for k in row))<.06,'分图宽度占比不符')
+            ps=tc.findall(W+'p')
+            require(len(ps)==2*count,'分图及分题段落数不符')
+            for p,label in zip(ps[::2],ps[1::2]):
+                require(field(p,'pPr/pStyle') in ('PanelPending','FigurePanel') and
+                        field(label,'pPr/pStyle')=='PanelCaption' and not list(label.iter(W+'bookmarkStart')),'分图与分题样式或书签不符')
+                slots.append((p,width))
+        require(ix==len(cols),'分图网格未填满')
+    return slots
+
+def inspect_media(docx,source,body,md,targets,config):
+    from word_media import image_path,dimensions
+    items=sources(md)
+    groups=[k for k,v in items.items() if v['grid']]
+    expected_media=set();rows=[];errors=[];seen=[]
+    limit,max_h=config['image_max_mm']
+    with ZipFile(docx) as archive:
+        cts=ET.fromstring(archive.read('[Content_Types].xml'))
+        bypart={s.get('PartName','').lstrip('/'):s.get('ContentType','') for s in cts}
+        byext={s.get('Extension'):s.get('ContentType','') for s in cts}
+        rels=ET.fromstring(archive.read('word/_rels/document.xml.rels'))
+        images={r.get('Id') for r in rels if r.get('Type')==R[1:-1]+'/image'}
+        regular={name for name in archive.namelist() if name.startswith('word/media/figure')}
+        def read_part(rid,kind):
+            name=targets[rid]
+            expected='image/'+{'svg':'svg+xml','emf':'x-emf','jpg':'jpeg'}.get(kind,kind)
+            require(rid in images and name not in expected_media and name in regular and name.endswith('.'+kind)
+                and bypart.get(name,byext.get(kind))==expected,'图片部件、格式或关系异常')
+            expected_media.add(name)
+            return archive.read(name)
+        for i,cap in enumerate(body):
+            if field(cap,'pPr/pStyle')!='FigureCaption': continue
+            key='?'
+            try:
+                key=re.match(r'图([0-9A-Z]+-\d+)',''.join(t.text or '' for t in cap.iter(W+'t')))[1]
+                before=body[i-1];description=items[key]
+                seen.append(key)
+                if description['grid']:
+                    require(field(before,'tblPr/tblCaption')=='Panels F'+key,'分图表与父题未相邻或编号不一致')
+                    slots=check_grid(before,description['grid'],limit)
+                else:
+                    require(field(before,'pPr/pStyle')=='FigurePlaceholder','单图与题注未相邻')
+                    slots=[(before,limit)]
+                for j,((p,width),(subtitle,addr)) in enumerate(zip(slots,description['assets'],strict=True)):
+                    label=key+(chr(97+j) if description['grid'] else '')
+                    drawings=list(p.iter(W+'drawing'))
+                    if not drawings:
+                        require(not addr or not regular,'缺少应嵌入的图片 '+label)
+                        continue
+                    require(len(drawings)==1 and addr,'未列入源稿的图片')
+                    ext=Path(addr).suffix.lower()
+                    local=image_path(source.parent,addr)
+                    inline=drawings[0].find(WP+'inline')
+                    require(inline is not None and inline.find(WP+'docPr').get('descr')==subtitle,'行内图描述不符')
+                    blip=inline.find('.//'+A+'blip')
+                    base=blip.get(R+'embed')
+                    svg=blip.find(A+'extLst/'+A+'ext/'+SVG+'svgBlip')
+                    detail={'item':label,'file':addr,'format':ext[1:]}
+                    if ext=='.svg':
+                        require(svg is not None and blip.find(A+'extLst/'+A+'ext').get('uri')==SVG_ID,'SVG扩展缺失或无效')
+                        data=read_part(svg.get(R+'embed'),'svg')
+                        fallback=read_part(base,'emf')
+                        detail['emf']=emf_records(fallback,data)
+                    else:
+                        require(svg is None,'原图不应转成SVG')
+                        data=read_part(base,ext[1:])
+                    require(local is not None and data==local.read_bytes(),'插图与本地原件字节不同')
+                    size=inline.find(WP+'extent')
+                    require(inline.find('.//'+A+'xfrm/'+A+'ext').attrib==size.attrib,'外框与内框尺寸不同')
+                    cx,cy=[int(size.get(k)) for k in ('cx','cy')]
+                    w,h=dimensions(data,ext)
+                    require(min(cx,cy)>0 and cx<=width*36000+1 and cy<=max_h*36000+1 and
+                            abs(cx*h-cy*w)<=max(w,h)+.01,'图幅超限或比例不符')
+                    detail.update(sha256=sha256(data).hexdigest(),width_mm=round(cx/36000,4),height_mm=round(cy/36000,4))
+                    rows.append(detail)
+            except (ValueError,TypeError,IndexError,KeyError,AttributeError,struct.error,OSError) as err:
+                errors.append(f'F{key} {err}')
+        if expected_media!=regular: errors.append('额外或缺失图片部件 '+str(sorted(regular^expected_media)[:6]))
+    if list(items)!=seen: errors.append('图题顺序或数量不符')
+    if groups:
+        with ZipFile(docx) as archive: styles=ET.fromstring(archive.read('word/styles.xml'))
+        for sid in ('PanelCaption','FigurePanel','PanelPending'):
+            style=styles.find(W+'style[@'+W+'styleId="'+sid+'"]')
+            if (style is None or field(style,'pPr/jc')!='center' or style.find(W+'pPr/'+W+'keepNext') is None or
+                    (sid=='PanelCaption' and field(style,'rPr/sz')!='21')):
+                errors.append('分图样式无效 '+sid)
+    return dict(figures=len(items),groups=len(groups),panels=sum(len(items[k]['assets']) for k in groups),
+        embedded=len(rows),by_format=Counter(r['format'] for r in rows),images=rows,errors=errors)
+

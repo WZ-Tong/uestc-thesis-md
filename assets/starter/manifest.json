@@ -1,0 +1,91 @@
+{
+  "config": "word_config.json",
+  "outputs": {
+    "toc": "generated/toc.md",
+    "captions": "generated/captions.md"
+  },
+  "keywords": {
+    "min": 3,
+    "max": 5
+  },
+  "captions": {
+    "figure": "图",
+    "table": "表",
+    "pending": "待绘",
+    "hint": "拟绘内容：",
+    "path": "图片路径：",
+    "separator": "　",
+    "inventory": "图表规划清单",
+    "figure_columns": [
+      "图号",
+      "题名",
+      "待绘内容及依据"
+    ],
+    "table_columns": [
+      "表号",
+      "题名"
+    ]
+  },
+  "title": "thesis/frontmatter/title.md",
+  "front": {
+    "abstract_zh": {
+      "file": "thesis/frontmatter/abstract_zh.md",
+      "keywords": "keywords_zh",
+      "separator": "；",
+      "character_limit": 800
+    },
+    "abstract_en": {
+      "file": "thesis/frontmatter/abstract_en.md",
+      "keywords": "keywords_en",
+      "separator": ";",
+      "count_words": true
+    },
+    "toc": {},
+    "figure_list": {
+      "compact": true
+    },
+    "table_list": {
+      "compact": true
+    },
+    "symbols": {
+      "file": "thesis/frontmatter/symbols.md",
+      "compact": true
+    },
+    "abbreviations": {
+      "file": "thesis/frontmatter/abbreviations.md",
+      "compact": true
+    }
+  },
+  "body": [
+    {
+      "kind": "chapter",
+      "file": "thesis/chapter.md",
+      "toc": true
+    },
+    {
+      "kind": "acknowledgements",
+      "file": "thesis/acknowledgements.md",
+      "toc": true
+    },
+    {
+      "kind": "references",
+      "file": "thesis/references.md",
+      "toc": true
+    },
+    {
+      "kind": "appendix",
+      "file": "thesis/appendix_a.md",
+      "toc": true
+    },
+    {
+      "kind": "appendix",
+      "file": "thesis/appendix_b.md",
+      "toc": true
+    },
+    {
+      "kind": "achievements",
+      "file": "thesis/achievements.md",
+      "toc": true
+    }
+  ]
+}

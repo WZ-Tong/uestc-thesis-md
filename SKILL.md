@@ -1,0 +1,53 @@
+---
+name: uestc-thesis-md
+description: 编辑电子科技大学中文学术硕士论文 Markdown，合并分章、导出 DOCX，处理原生图片链接、待绘图位、分图、SVG 矢量后备、题注、交叉引用和文献尾注。支持单篇合稿或分章稿的结构核验及分章正文汉字统计。
+---
+
+# 电子科技大学学术硕士论文
+
+以用户指定的 Markdown 稿为准。先确认分章源和合稿哪一份包含最新修改。DOCX 可重建，导出前保留用户修改过的文件及历史版本。新建稿件时将 [starter 文件夹](assets/starter/manifest.json) 整体复制到可写工作目录，替换示例，勿将私人稿件及成品写入安装目录。
+
+- 编辑题名、摘要、各级标题、表格、公式与文献时，读 [Markdown 语法与清单](references/markdown.md)。中英文摘要分别以独立关键词段落结束。保留用户要求单列的结构栏目，依据研究问题和证据决定其他章节的拆分与合并。重排后同步章、节、附录、题注、公式及正文指代。
+- 编排插图时，读 [图片链接、分图与矢量格式](references/figures.md)。可直接按 [章节示例](assets/starter/thesis/chapter.md) 写标准图片链接。待补地址留空，分图另加布局注释和一条父题。使用 [逐图素材清单](assets/starter/materials/figures.json) 时，同步图号和相邻注释。
+- 导出前核对 [配置](assets/starter/word_config.json) 的路径、封面字段和模板指纹。工作目录下的 `templates` 默认存放校方学术学位硕士封面及中国学生论文撰写规范两份 DOCX。模板不随包分发，缺失时仍可完成 Markdown 装配及图件预检。封面、域、诊断、统计与可选页码核对见 [Word 导出与核验](references/word.md)。
+
+## 运行
+
+在本工具包根目录使用 PowerShell 7 和 Python 3.10 及以上版本，转换仅依赖标准库。以下命令需按实际路径调整。先核对 `Get-ChildItem Env:THESIS_*`，避免沿用旧工作目录、输入文件或输出文件。
+
+~~~powershell
+$python = 'python'
+& $python --version
+$work = 'D:\论文工作副本'
+$env:THESIS_CONFIG = Join-Path $work 'word_config.json'
+$env:THESIS_MANIFEST = Join-Path $work 'manifest.json'
+$env:THESIS_PROJECT_ROOT = $work
+$cfg = Get-Content -LiteralPath $env:THESIS_CONFIG -Encoding utf8 -Raw | ConvertFrom-Json
+$docx = [IO.Path]::GetFullPath($cfg.paths.docx, $work)
+~~~
+
+1. 分章稿先只读检查。若派生稿缺失或已过期，先确认合稿没有独立改动，再去掉 `--check` 执行一次装配，随后复查。单篇稿直接使用配置中的 `paths.draft`，跳过装配及素材清单同步。
+
+~~~powershell
+& $python -B -X utf8 scripts/assemble_md.py --check
+~~~
+
+2. 有配套素材清单时，装配后执行第一条。需要嵌入原图时执行第二条，可一次给出多个分章或直接传入合稿路径。`check_figures.py` 需要显式传入配置。
+
+~~~powershell
+& $python -B -X utf8 scripts/figure_notes.py --notes (Join-Path $work 'materials/figures.json') --check
+& $python -B -X utf8 scripts/check_figures.py --config $env:THESIS_CONFIG ([IO.Path]::GetFullPath($cfg.paths.draft, $work))
+~~~
+
+3. 核对新输出路径。每步退出码为 0 再继续。下例嵌入已有本地图片。只需占位时将 `$images` 设为 `@()`，生成和重建核验采用相同设置。仅核验原始导出时跳过生成命令。
+
+~~~powershell
+$images = @('--embed-images')
+& $python -B -X utf8 scripts/build_word.py --strict-cover @images
+& $python -B -X utf8 scripts/build_word.py --check $docx @images
+& $python -B -X utf8 scripts/audit_word.py
+& $python -B -X utf8 scripts/body_stats.py
+~~~
+
+4. 复核构建报告中的 `cover_pending_fields`、`image_status`、`image_counts` 及 `panel_layout`。正式提交可用 `--require-cover` 拦截缺项和容量风险。查看 `WORD_AUDIT.md`、`BODY_STATS.md` 和配套 JSON，说明缺图、未填项及核验范围。日常流程不启动排版程序，不渲染、不估页、不导入历史页数。离线核验无法确认实际显示、分页或域刷新结果。
+5. 论文进度答复使用本次 `body_stats.json` 的 `current.prose_han` 和对应稿件版本。只计第一章至末章的普通段落。尚未重建时说明统计来自哪一稿。
