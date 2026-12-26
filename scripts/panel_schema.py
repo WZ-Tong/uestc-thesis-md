@@ -22,7 +22,7 @@ def numbers(s):
         raise ValueError('每行须为一至三项正整数 '+s)
     return list(map(int,s.split(',')))
 
-def group(lines,start):
+def group(lines,start,*,source_paths=False):
     raw=lines[start].strip()
     m=START.fullmatch(raw)
     if not m:
@@ -59,7 +59,7 @@ def group(lines,start):
         addr=sub[2].strip()
         if addr:
             from word_media import image_path
-            image_path(None,addr)
+            image_path(None,re.sub(r'^(?:\.\./|\./)+','',addr) if source_paths else addr)
             if addr.casefold() in used: raise ValueError('组内图片地址重复 F'+key)
             used.add(addr.casefold())
         panels.append((sub[1].strip(),addr))

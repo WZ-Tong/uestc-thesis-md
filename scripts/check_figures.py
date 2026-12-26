@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from hashlib import sha256
 import json
+import os
 import re
 from pathlib import Path
 from figure_notes import BLOCK,without_notes
@@ -10,6 +11,7 @@ from word_media import image_path,measured
 from word_panels import prepare_group
 from word_svg import vectors
 from media_audit import emf_records
+from markdown_paths import rebase, source_base
 
 def measured_figure(data,path):
     report={'sha256':sha256(data).hexdigest()}
@@ -19,9 +21,11 @@ def measured_figure(data,path):
         report['emf_sha256']=sha256(encoded).hexdigest()
     return report
 
-def chapter(path,image_dir,maximum,selection=None):
+def chapter(path,image_dir,maximum,selection=None,*,origin=None):
     raw=path.read_bytes()
     md,notes=without_notes(raw.decode('utf-8-sig'))
+    if origin is not None:
+        md=rebase(md,origin,image_dir,image_dir)
     lines=md.splitlines()
     reports={}
     i=0
@@ -71,12 +75,17 @@ def main():
     ap=ArgumentParser(description=__doc__)
     ap.add_argument('md',type=Path,nargs='+')
     ap.add_argument('--config',type=Path,default=Path(__file__).resolve().parents[1]/'word_config.json')
+    ap.add_argument('--manifest',type=Path,help='分章清单，默认取THESIS_MANIFEST或配置旁的manifest.json')
     ap.add_argument('--figure',action='append',default=[],help='可重复指定图号，如 2-7、F2-8')
     args=ap.parse_args()
     cfg=json.loads(args.config.read_text(encoding='utf-8-sig'))
-    image_dir=(args.config.parent/cfg['paths']['draft']).resolve().parent
+    manifest_arg=args.manifest or os.environ.get('THESIS_MANIFEST')
+    manifest_path=Path(manifest_arg).resolve() if manifest_arg else args.config.resolve().with_name('manifest.json')
+    manifest=json.loads(manifest_path.read_text(encoding='utf-8-sig')) if manifest_arg or manifest_path.is_file() else {}
+    draft=((manifest_path.parent if manifest else args.config.resolve().parent)/cfg['paths']['draft']).resolve()
     chosen={key.removeprefix('F') for key in args.figure}
-    reports=[chapter(p,image_dir,cfg['image_max_mm'],chosen) for p in args.md]
+    reports=[chapter(p,draft.parent,cfg['image_max_mm'],chosen,
+                     origin=source_base(manifest,p.resolve(),draft)) for p in args.md]
     keys=[k for report in reports for k in report['figures']]
     if len(keys)!=len(set(keys)): ap.error('分章中有重复图号')
     if chosen-set(keys): ap.error('指定图号未找到 '+str(sorted(chosen-set(keys))))

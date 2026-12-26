@@ -28,6 +28,8 @@ $docx = [IO.Path]::GetFullPath($cfg.paths.docx, $work)
 
 1. 分章稿先只读检查。若派生稿缺失或已过期，先确认合稿没有独立改动，再去掉 `--check` 执行一次装配，随后复查。单篇稿直接使用配置中的 `paths.draft`，跳过装配及素材清单同步。
 
+新分章工程使用清单的 `source_link_base: source`，让每个源稿就地预览。需要同步分章文献定义时，用 `--sync-source-citations` 装配。项目可直接调用安装目录内的脚本，运行目录和输入输出仍由项目配置决定。
+
 ~~~powershell
 & $python -B -X utf8 scripts/assemble_md.py --check
 ~~~

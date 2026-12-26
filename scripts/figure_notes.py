@@ -46,7 +46,7 @@ def scan(md):
         if (m:=FENCE.match(raw)):
             fence=m[1]
             continue
-        if panel_group:=group(lines,i):
+        if panel_group:=group(lines,i,source_paths=True):
             key=panel_group.number
             if key in keys: raise ValueError('重复图号 '+key)
             keys.add(key)

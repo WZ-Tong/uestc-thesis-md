@@ -41,6 +41,8 @@ English abstract.
 
 单图用 `![图1-1　样品编码位置](figures/label.svg)`，地址暂缺用 `![图1-1　样品编码位置]()`。每幅一行。分图的每个面板也用原生图片链接，另用一行布局注释和一条父题。见 [单图、分图和矢量嵌入](figures.md) 及 [可直接装配的样稿](../assets/starter/thesis/chapter.md)。需要在 Word 中保留独立待补段时写 `> 【待补】核对记录后填写数量。`。这些待补段不计入正文段落汉字数。
 
+清单设置 `"source_link_base": "source"` 后，普通 Markdown 文件链接及链接定义也以各自分章为基准，装配时重定位。外部URL、同页锚点和代码示例维持原样。分章引用继续使用稳定键。若要在支持 Markdown 脚注的阅读器中就地查看题录，运行 `assemble_md.py --sync-source-citations`，从文献源表同步章末预览定义。预览编号由阅读器按本页顺序决定，合稿与Word继续按全文首引编号。修改题录后重新同步生成区。
+
 ## 表格及公式
 
 ~~~markdown

@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from figure_notes import without_notes
 from panel_schema import group
+from markdown_paths import rebase, source_base
 
 
 def read(path):
@@ -62,7 +63,24 @@ def citation_labels(text):
     return re.findall(r"(?<!\\)\[\^(ref-\d+)\]", protected.sub("", without_notes(text)[0]))
 
 
-def bibliography(text, before, after):
+SOURCE_NOTES_START = '<!-- 分章预览文献：由 assemble_md.py 维护 -->'
+SOURCE_NOTES_END = '<!-- 分章预览文献结束 -->'
+
+
+def split_source_notes(text):
+    """Remove only the managed footnote definitions at the end of a source."""
+    body, marker, end = text.partition('\n'+SOURCE_NOTES_START+'\n')
+    if not marker:
+        return text, ''
+    notes, closing, tail = end.partition('\n'+SOURCE_NOTES_END)
+    if not closing or tail.strip() or not all(
+        re.fullmatch(r'\[\^ref-\d+\]: .+', line) for line in notes.splitlines() if line.strip()
+    ):
+        raise ValueError('分章预览文献区格式有误')
+    return body, notes.strip()
+
+
+def bibliography_records(text):
     records = {}
     for line in text.splitlines()[1:]:
         if not line.strip():
@@ -74,6 +92,11 @@ def bibliography(text, before, after):
         if label in records:
             raise ValueError(f'重复文献键: {label}')
         records[label] = item[2].strip()
+    return records
+
+
+def bibliography(text, before, after):
+    records = bibliography_records(text)
     used = list(dict.fromkeys(citation_labels(before)))
     late = set(citation_labels(after)).difference(used)
     missing = set(used).difference(records)
@@ -136,11 +159,12 @@ def captions(text, cfg):
     return figures, tables, native_count, '\n'.join(index)+'\n'
 
 
-def assemble(manifest_path, config_override, check):
+def assemble(manifest_path, config_override, check, sync_source_citations=False):
     manifest = json.loads(read(manifest_path))
     root = manifest_path.parent
     config_path = config_override.resolve() if config_override else resolve(root, manifest['config'])
     config = json.loads(read(config_path))
+    draft_path = resolve(root, config['paths']['draft'])
     labels = config['sections']
     protected = {manifest_path, config_path}
 
@@ -149,9 +173,9 @@ def assemble(manifest_path, config_override, check):
         if path in protected:
             raise ValueError(f'重复使用源文件: {name}')
         protected.add(path)
-        value = read(path).strip()
+        value = split_source_notes(read(path))[0].strip()
         heading(value)
-        return value
+        return rebase(value, source_base(manifest, path, draft_path), draft_path.parent, draft_path.parent)
 
     title = source(manifest['title'])
     if not re.fullmatch(r'# [^\n]+\n\n## [^\n]+', title):
@@ -173,6 +197,7 @@ def assemble(manifest_path, config_override, check):
             raise ValueError(f'{item["file"]}一级标题与{key}格式约定不符')
         texts.append(value)
     ix = keys.index('references')
+    records = bibliography_records(texts[ix])
     texts[ix], numbers = bibliography(texts[ix], '\n\n'.join(texts[:ix]), '\n\n'.join(texts[ix+1:]))
     depth = int(config['toc_depth'])
     if not 1 <= depth <= 6:
@@ -224,6 +249,24 @@ def assemble(manifest_path, config_override, check):
     for p in stale:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(files[p])
+    if sync_source_citations:
+        for item in body:
+            if item['kind'] not in ('chapter', 'appendix'):
+                continue
+            path = resolve(root, item['file'])
+            raw = read(path)
+            content, _ = split_source_notes(raw)
+            labels_used = list(dict.fromkeys(citation_labels(content)))
+            if not labels_used and content == raw:
+                continue
+            notes = '\n\n'.join(
+                f'[^{key}]: '+rebase(records[key], draft_path.parent, path.parent, draft_path.parent)
+                for key in labels_used
+            )
+            block = '\n\n'+SOURCE_NOTES_START+'\n'+notes+'\n'+SOURCE_NOTES_END if notes else ''
+            updated = content.rstrip()+block+'\n'
+            if updated != raw:
+                path.write_text(updated, encoding='utf-8', newline='\n')
     print(json.dumps({'mode':'check' if check else 'write',
                       'sha256':hashlib.sha256(draft.encode('utf-8')).hexdigest(),
                       'body_sections':dict(counts),'abstracts':abstract_info,
@@ -238,7 +281,9 @@ def main():
     location.add_argument('--manifest',type=Path,help='显式指定清单路径，优先于THESIS_MANIFEST')
     location.add_argument('--root',type=Path,help='从所给目录或其上一层查找manifest.json')
     cli.add_argument('--config',type=Path,help='本次使用的配置，覆盖清单的config')
-    cli.add_argument('--check',action='store_true',help='只读比对所有派生文件')
+    action = cli.add_mutually_exclusive_group()
+    action.add_argument('--check',action='store_true',help='只读比对所有派生文件')
+    action.add_argument('--sync-source-citations',action='store_true',help='装配并同步分章预览所需的本地文献定义')
     opts = cli.parse_args()
     if opts.root:
         path = opts.root/'manifest.json'
@@ -247,7 +292,7 @@ def main():
     else:
         path = opts.manifest or Path(os.environ.get('THESIS_MANIFEST','manifest.json'))
     try:
-        assemble(path.expanduser().resolve(), opts.config, opts.check)
+        assemble(path.expanduser().resolve(), opts.config, opts.check, opts.sync_source_citations)
     except (OSError, KeyError, ValueError, TypeError, re.error) as e:
         cli.error(str(e))
 

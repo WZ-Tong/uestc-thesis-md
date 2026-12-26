@@ -8,6 +8,11 @@ import zipfile
 from word_parts import WQ as w, MQ as m
 
 
+def source_media(name):
+    # Word may replace the vector compatibility fallback when saving.
+    return name.startswith("word/media/") and name.lower().endswith((".svg",".png",".jpg",".jpeg"))
+
+
 def fingerprint(obj):
     payload=json.dumps(obj,ensure_ascii=False,sort_keys=True,separators=(",",":"))
     return sha256(payload.encode("utf8")).hexdigest()
@@ -87,12 +92,23 @@ def read_pages(saved,doc,parts,targets):
         other=ET.fromstring(z.read("word/document.xml"))
         saved_styles=ET.fromstring(z.read("word/styles.xml"))
         saved_notes=ET.fromstring(z.read("word/endnotes.xml"))
-    _,now=body_parts(doc)
+        saved_media=Counter(sha256(z.read(name)).digest() for name in z.namelist() if source_media(name))
+    current_media=Counter(sha256(data).digest() for name,data in parts.items() if source_media(name))
+    if current_media-saved_media:
+        raise ValueError("已保存稿的原图缺失或已变化")
+    front,now=body_parts(doc)
     prefix,old=body_parts(other)
     if len(now)!=len(old): raise ValueError("已保存稿与当前正文块数不同")
+    def front_text(blocks,styles):
+        directory_styles={attr(e,"styleId") for e in styles.iter(w+"style")
+                          if re.fullmatch(r"toc \d+|table of figures",attr(e.find(w+"name")).casefold())}
+        return [visible(block) for block in blocks if sty(block) not in directory_styles and visible(block)]
+    current_styles=ET.fromstring(parts["word/styles.xml"])
+    if front_text(front,current_styles)!=front_text(prefix,saved_styles):
+        raise ValueError("封面或前置文字与已保存稿不符")
     if visible(saved_notes)!=visible(ET.fromstring(parts["word/endnotes.xml"])):
         raise ValueError("尾注内容不匹配")
-    a=core_shape(now,ET.fromstring(parts["word/styles.xml"]))
+    a=core_shape(now,current_styles)
     b=core_shape(old,saved_styles)
     for key in a:
         if a[key]!=b[key]:
@@ -119,6 +135,7 @@ def read_pages(saved,doc,parts,targets):
             direct[anchor]=("".join(before),int(n))
     cursor=0
     indexed=[]
+    matched=set()
     for original,current in zip(old,now):
         anchors=[attr(e,"name") for e in current.iter(w+"bookmarkStart") if attr(e,"name") in targets]
         breaks=list(original.iter(w+"lastRenderedPageBreak"))
@@ -129,7 +146,11 @@ def read_pages(saved,doc,parts,targets):
             saved_anchors=[attr(e,"name") for e in original.iter(w+"bookmarkStart") if attr(e,"name") in direct]
             pg=None
             if saved_anchors:
-                label,pg=direct[saved_anchors[0]]
+                if len(saved_anchors)!=1 or saved_anchors[0] in matched:
+                    raise ValueError("同一目录域重复指向题名 "+key)
+                anchor=saved_anchors[0]
+                matched.add(anchor)
+                label,pg=direct[anchor]
                 if label!=targets[key]: raise ValueError("目录与实际题名不符 "+key)
             position=cursor
             for e in original.iter():
@@ -140,6 +161,14 @@ def read_pages(saved,doc,parts,targets):
     if not cursor: raise ValueError("未发现Word保存的分页标记")
     if len(indexed)!=len(targets): raise ValueError("标题或题注书签未全部定位")
     if not indexed or indexed[0][1]!=1: raise ValueError("第一章未从第1页起排")
+    if not len(matched)==len(direct): raise ValueError("存在无法定位到当前稿件的目录页码")
+    known=[r for r in indexed if r[1] is not None]
+    if any(a[1]>b[1] for a,b in zip(known,known[1:])):
+        raise ValueError("已保存目录页码与正文顺序不一致")
+    # Word may omit a rendered break at the start of a kept-together block.
+    # A complete set of directly matched PAGEREF results needs no interpolation.
+    if len(known)==len(indexed):
+        return {key:{"page":pg,"source":"PAGEREF"} for key,pg,_,_ in known}
     pages={}
     for i,(key,pg,pos,ambiguous) in enumerate(indexed):
         if pg is not None:
@@ -154,7 +183,6 @@ def read_pages(saved,doc,parts,targets):
         if prev[1]<=left==right<=nxt[1]:
             pages[key]={"page":left,"source":"same_page" if prev[1]==nxt[1] else "lastRenderedPageBreak",
                         "anchors":[prev[0],nxt[0]],"offsets":[pos-prev[2],pos-nxt[2]]}
-    known=[r for r in indexed if r[1] is not None]
     # The endnote story may add pages absent from the main text stream. Only allow a positive gap
     # at that explicit section boundary. Interpolation across it has already been rejected above.
     refkey=next((k for part in now if part.find(w+"pPr/"+w+"sectPr") is not None and sty(part)=="Heading1"
@@ -166,12 +194,11 @@ def read_pages(saved,doc,parts,targets):
 
 
 def load_pages(doc,parts,targets,path,saved=None):
-    _,core=body_parts(doc)
     signature=fingerprint(dict(
-        core=[sha256(ET.tostring(p)).hexdigest() for p in core],targets=targets,
+        document=sha256(ET.tostring(doc)).hexdigest(),targets=targets,
         components={k:sha256(v).hexdigest() for k,v in parts.items()
                     if k in {"word/styles.xml","word/settings.xml","word/endnotes.xml","word/footnotes.xml"}
-                    or k.startswith(("word/header","word/footer","word/media/figure"))}))
+                    or k.startswith(("word/header","word/footer","word/media/"))}))
     result={"layout_sha256":signature,"targets":len(targets),"status":"matched","warnings":[]}
     if saved:
         try:

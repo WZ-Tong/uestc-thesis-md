@@ -616,6 +616,7 @@ def main():
     ap.add_argument("--json",type=Path)
     ap.add_argument("--page-cache",type=Path,help="已核实的分页缓存JSON")
     ap.add_argument("--pages-from",type=Path,help="只读导入用户已刷新、保存的Word目录和分页证据")
+    ap.add_argument("--require-pages",action="store_true",help="使用分页缓存，缺少可核实的目录页码时不发布DOCX")
     a=ap.parse_args()
     try:
         a.config,config=load_config(a.config)
@@ -626,7 +627,7 @@ def main():
     report=a.json or paths["check_report" if a.check else "build_report"]
     target=(a.check or a.out or paths["docx"]).resolve()
     raw=paths["template_dir"]
-    page_cache=(a.page_cache or paths["page_cache"]).resolve() if a.page_cache or a.pages_from else None
+    page_cache=(a.page_cache or paths["page_cache"]).resolve() if a.page_cache or a.pages_from or a.require_pages else None
     if page_cache and (page_cache.suffix.lower()!=".json" or page_cache in {a.config.resolve(),report.resolve(),a.from_draft.resolve()}):
         ap.error("请为目录缓存指定独立的JSON文件")
     if a.pages_from and (a.check or a.pages_from.resolve() in {target,report.resolve(),page_cache} or a.pages_from.suffix.lower()!=".docx"):
@@ -657,6 +658,8 @@ def main():
             tmp=Path(work)/target.name
             result.update(builder.build(tmp,page_cache,a.pages_from))
             for msg in result["pagination"]["warnings"]: print("WARNING",msg)
+            if a.require_pages and (result["pagination"]["status"]!="matched" or result["pagination"]["missing"]):
+                raise ValueError("分页缓存缺失、已失效或不完整，未发布DOCX")
             result.update(inspect_file(target if a.check else tmp,builder.pkg.parts))
             if result['markdown_sha256']!=digest(a.from_draft) or result['config_sha256']!=digest(a.config):
                 raise ValueError("生成期间输入发生变化，请重试")
