@@ -26,7 +26,9 @@ def cli_inputs(parser, with_source=False):
     if not a.config:
         parser.error('请指定--config或THESIS_CONFIG')
     a.config=a.config.expanduser().resolve()
+    from word_media import load_crops
     config=json.loads(a.config.read_text(encoding='utf-8-sig'))
+    config['figure_crops']=load_crops(a.config,config)
     for key,path_key in [('docx','docx'),('out','audit_dir')]+([('source','draft')] if with_source else []):
         path=getattr(a,key) or a.config.parent/config['paths'][path_key]
         setattr(a,key,path.expanduser().resolve())
@@ -49,6 +51,40 @@ def val(n, path, key='val'):
 
 def plain(s):
     return re.sub(r'\s+', '', s)
+
+
+def norm_formula(formula):
+    """Compare the TeX subset with visible Office Math text, independently of the writer."""
+    symbols = {
+        'Delta': 'Δ', 'cap': '∩', 'cdot': '·', 'ell': 'ℓ', 'pi': 'π', 'land': '∧',
+        'lor': '∨', 'le': '≤', 'leq': '≤', 'ge': '≥', 'geq': '≥', 'oplus': '⊕',
+        'times': '×', 'min': 'min', 'int': '∫', 'in': '∈', 'approx': '≈',
+        'pm': '±', 'delta': 'δ', 'mu': 'µ', 'Omega': 'Ω', 'cdots': '⋯',
+        'ldots': '…', 'infty': '∞',
+    }
+    # Structural commands and grouping braces are not m:t text. Escaped braces are.
+    structural = {'mathrm', 'text', 'operatorname', 'frac', 'binom', 'big', 'left',
+                  'right', 'qquad', 'quad'}
+    def token(match):
+        value = match[0]
+        if value.startswith(('\\tag{', '\\begin{', '\\end{')):
+            return ''
+        if value.startswith(('\\mathrm{', '\\text{', '\\operatorname{')):
+            return value.partition('{')[2][:-1]
+        if value.startswith('\\'):
+            name = value[1:]
+            if name in structural or name in {'\\', ' ', ',', ':', ';'}:
+                return ''
+            if name in {'{', '}', '_', '&', '%', '$', '#'}:
+                return name
+            if name in symbols:
+                return symbols[name]
+            raise ValueError('公式核对不支持此命令 '+value)
+        return '−' if value == '-' else ''
+    pattern = (r'\\(?:tag|begin|end)\{[^{}]*\}'
+               r'|\\(?:mathrm|text|operatorname)\{[^{}]*\}'
+               r'|\\(?:[a-zA-Z]+|.)|[-_^{}&]')
+    return plain(re.sub(pattern, token, formula))
 
 
 def split_sections(body):
@@ -401,7 +437,7 @@ class Audit:
                     [str(pre*20),str(post*20),'240' if single else '400','auto' if single else 'exact'])
         self.check('正文及中英摘要小四、首行2字符、两端对齐、固定20磅，附录五号',
                    all(test(i,24,'both',indent=200) for i in ('Normal','AbstractZH','AbstractEN')) and
-                   test('AppendixBody',21,'both',indent=200))
+                   (not self.appendices or test('AppendixBody',21,'both',indent=200)))
         words={}; kw_ok=True
         for lang in ('zh','en'):
             k='Key'+lang.upper()
@@ -769,12 +805,6 @@ class Audit:
                    expected==actual,dict(expected=len(expected),actual=len(actual),
                                          missing=[s[:60] for s in list((Counter(expected)-Counter(actual)).elements())[:5]],
                                          extra=[s[:60] for s in list((Counter(actual)-Counter(expected)).elements())[:5]]))
-        symbols=dict(Delta='Δ',cap='∩',cdot='·',ell='ℓ',pi='π',land='∧',lor='∨',le='≤',leq='≤',oplus='⊕',
-                     times='×',min='min',int='∫',**{'in':'∈'})
-        def norm_formula(f):
-            f=re.sub(r'\\(?:tag|begin|end)\{[^}]*\}','',f)
-            f=re.sub(r'\\([a-zA-Z]+)',lambda m:symbols.get(m[1],''),f)
-            return plain(re.sub(r'\\[, ]?|[_^{}&]','',f).replace('-','−'))
         formulae=[norm_formula(f) for f in forms]
         self.check('逐个Office Math核对符号及操作数顺序，不评估数学推导或视觉布局',formulae==math,
                    dict(expected=len(formulae),actual=len(math),diff=[(a,b) for a,b in zip(formulae,math) if a!=b][:5]))

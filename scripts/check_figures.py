@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from figure_notes import BLOCK,without_notes
 from panel_schema import group
-from word_media import image_path,measured
+from word_media import image_path,measured,load_crops
 from word_panels import prepare_group
 from word_svg import vectors
 from media_audit import emf_records
@@ -21,7 +21,8 @@ def measured_figure(data,path):
         report['emf_sha256']=sha256(encoded).hexdigest()
     return report
 
-def chapter(path,image_dir,maximum,selection=None,*,origin=None):
+def chapter(path,image_dir,maximum,selection=None,*,origin=None,crops=None):
+    crops=crops or {}
     raw=path.read_bytes()
     md,notes=without_notes(raw.decode('utf-8-sig'))
     if origin is not None:
@@ -40,7 +41,7 @@ def chapter(path,image_dir,maximum,selection=None,*,origin=None):
             key=g.number
             i=g.stop
             if selection and key not in selection: continue
-            _,_,_,sources,_,report=prepare_group(g,image_dir,maximum)
+            _,_,_,sources,_,report=prepare_group(g,image_dir,maximum,crops)
             for ix,(p,item) in sources.items():
                 entry=report['panels'][ix]
                 if p:
@@ -55,8 +56,10 @@ def chapter(path,image_dir,maximum,selection=None,*,origin=None):
             if addr:
                 p=image_path(image_dir,addr)
                 if p is None: raise ValueError('缺少图件 F'+key+' '+addr)
-                data,(x,y)=measured(p,maximum)
-                report.update(status='ready',width_mm=round(x,4),height_mm=round(y,4),
+                data,(x,y)=measured(p,maximum,crops.get(addr))
+                if addr in crops: report["crop"]=crops[addr]
+                report.update(status='ready',width_mm=round(round(x*36000)/36000,4),
+                              height_mm=round(round(y*36000)/36000,4),
                               **measured_figure(data,p))
         elif match:=BLOCK.fullmatch(line):
             i+=1
@@ -84,8 +87,9 @@ def main():
     manifest=json.loads(manifest_path.read_text(encoding='utf-8-sig')) if manifest_arg or manifest_path.is_file() else {}
     draft=((manifest_path.parent if manifest else args.config.resolve().parent)/cfg['paths']['draft']).resolve()
     chosen={key.removeprefix('F') for key in args.figure}
+    crops=load_crops(args.config,cfg)
     reports=[chapter(p,draft.parent,cfg['image_max_mm'],chosen,
-                     origin=source_base(manifest,p.resolve(),draft)) for p in args.md]
+                     origin=source_base(manifest,p.resolve(),draft),crops=crops) for p in args.md]
     keys=[k for report in reports for k in report['figures']]
     if len(keys)!=len(set(keys)): ap.error('分章中有重复图号')
     if chosen-set(keys): ap.error('指定图号未找到 '+str(sorted(chosen-set(keys))))

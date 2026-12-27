@@ -9,6 +9,7 @@ import re
 from figure_notes import without_notes
 from panel_schema import group
 from markdown_paths import rebase, source_base
+from editions import project, profiles, no_appendix, check_appendix_targets, RESERVED
 
 
 def read(path):
@@ -159,11 +160,23 @@ def captions(text, cfg):
     return figures, tables, native_count, '\n'.join(index)+'\n'
 
 
-def assemble(manifest_path, config_override, check, sync_source_citations=False):
+def assemble(manifest_path, config_override, check, sync_source_citations=False, edition=None, preview=None):
     manifest = json.loads(read(manifest_path))
     root = manifest_path.parent
     config_path = config_override.resolve() if config_override else resolve(root, manifest['config'])
     config = json.loads(read(config_path))
+    include=True
+    edits=[]
+    if edition is not None:
+        choices=profiles(manifest,config)
+        if edition not in choices:
+            raise ValueError('未知版本 '+edition)
+        spec=choices[edition]
+        include=spec['include_appendices']
+        if not include and (sync_source_citations or preview):
+            raise ValueError('同步分章文献预览请使用包含所有附录的版本')
+        config['paths']['draft']=spec['draft']
+        manifest['outputs']=spec['outputs']
     draft_path = resolve(root, config['paths']['draft'])
     labels = config['sections']
     protected = {manifest_path, config_path}
@@ -174,13 +187,16 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False)
             raise ValueError(f'重复使用源文件: {name}')
         protected.add(path)
         value = split_source_notes(read(path))[0].strip()
+        if not include or RESERVED.search(value):
+            value = project(value,include,name,edits)
         heading(value)
         return rebase(value, source_base(manifest, path, draft_path), draft_path.parent, draft_path.parent)
 
     title = source(manifest['title'])
     if not re.fullmatch(r'# [^\n]+\n\n## [^\n]+', title):
         raise ValueError('题名文件需依次包含一级和二级标题，中间空一行')
-    body = manifest['body']
+    body = [item for item in manifest['body'] if include or item['kind']!='appendix']
+    protected.update(resolve(root,e['file']) for e in manifest['body'] if e not in body)
     keys = [item['kind'] for item in body]
     counts = Counter(keys)
     if counts['references'] != 1:
@@ -233,6 +249,12 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False)
     parts.extend(s + ('' if item.get('compact') else '\n') for item,s in zip(body,texts))
     draft = '\n\n'.join(parts).rstrip()+'\n'
     _,editorial=without_notes(draft)
+    details={}
+    if edition is not None:
+        if not include:
+            no_appendix(draft,'合稿')
+        details=dict(edition=edition,include_appendices=include,conditions=edits,
+                     appendix_targets=check_appendix_targets(draft,labels))
     if 'draft' in manifest['outputs']:
         raise ValueError('合稿路径只由配置文件的paths.draft定义')
     outputs = {'draft':config['paths']['draft'], **manifest['outputs']}
@@ -246,10 +268,12 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False)
     stale = [p for p, data in files.items() if not p.is_file() or p.read_bytes() != data]
     if check and stale:
         raise ValueError('源文件与派生文件不一致: '+', '.join(str(p) for p in stale))
-    for p in stale:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(files[p])
-    if sync_source_citations:
+    if not preview:
+        for p in stale:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(files[p])
+    if sync_source_citations or preview:
+        edits={}
         for item in body:
             if item['kind'] not in ('chapter', 'appendix'):
                 continue
@@ -266,8 +290,18 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False)
             block = '\n\n'+SOURCE_NOTES_START+'\n'+notes+'\n'+SOURCE_NOTES_END if notes else ''
             updated = content.rstrip()+block+'\n'
             if updated != raw:
-                path.write_text(updated, encoding='utf-8', newline='\n')
-    print(json.dumps({'mode':'check' if check else 'write',
+                edits[path]=(raw,updated)
+        if edits and preview=='check':
+            raise ValueError('分章预览文献需要同步 '+', '.join(p.name for p in edits))
+        for path,(raw,updated) in edits.items():
+            saved=path.read_bytes()
+            if raw!=read(path):
+                raise ValueError('同步前分章内容发生变化 '+path.name)
+            newline='\r\n' if b'\r\n' in saved else '\n'
+            bom=b'\xef\xbb\xbf' if saved.startswith(b'\xef\xbb\xbf') else b''
+            path.write_bytes(bom+updated.replace('\n',newline).encode('utf-8'))
+        details['updated_previews']=[str(p.relative_to(root)) for p in edits]
+    print(json.dumps({**details,'mode':'preview-'+preview if preview else 'check' if check else 'write',
                       'sha256':hashlib.sha256(draft.encode('utf-8')).hexdigest(),
                       'body_sections':dict(counts),'abstracts':abstract_info,
                       'figures':len(figures),'figure_notes':len(editorial),'markdown_images':native_count,'tables':len(tables),
@@ -281,9 +315,12 @@ def main():
     location.add_argument('--manifest',type=Path,help='显式指定清单路径，优先于THESIS_MANIFEST')
     location.add_argument('--root',type=Path,help='从所给目录或其上一层查找manifest.json')
     cli.add_argument('--config',type=Path,help='本次使用的配置，覆盖清单的config')
+    cli.add_argument('--edition',help='从清单 editions 选择独立的输出组')
     action = cli.add_mutually_exclusive_group()
     action.add_argument('--check',action='store_true',help='只读比对所有派生文件')
     action.add_argument('--sync-source-citations',action='store_true',help='装配并同步分章预览所需的本地文献定义')
+    action.add_argument('--sync-preview',dest='preview',action='store_const',const='sync',help='仅同步分章文献定义，不写合稿和目录')
+    action.add_argument('--check-preview',dest='preview',action='store_const',const='check',help='只读检查分章文献定义，不要求已有合稿')
     opts = cli.parse_args()
     if opts.root:
         path = opts.root/'manifest.json'
@@ -292,7 +329,7 @@ def main():
     else:
         path = opts.manifest or Path(os.environ.get('THESIS_MANIFEST','manifest.json'))
     try:
-        assemble(path.expanduser().resolve(), opts.config, opts.check, opts.sync_source_citations)
+        assemble(path.expanduser().resolve(), opts.config, opts.check, opts.sync_source_citations,opts.edition,opts.preview)
     except (OSError, KeyError, ValueError, TypeError, re.error) as e:
         cli.error(str(e))
 

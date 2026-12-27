@@ -1,5 +1,9 @@
 """Read existing local image bytes and construct DrawingML. Never download, decode pixels or render."""
 from pathlib import Path, PureWindowsPath
+from hashlib import sha256
+import json
+import math
+import re
 import stat
 import struct
 import xml.etree.ElementTree as ET
@@ -74,20 +78,61 @@ def dimensions(data,ext):
     raise ValueError("JPEG帧尺寸不可读")
 
 
-def measured(image,max_mm):
+def load_crops(config_file, config):
+    """Read optional PNG masks relative to the config. Keys use merged Markdown paths."""
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("裁边清单键重复 "+key)
+            result[key] = value
+        return result
+    crops = config.get("figure_crops", {})
+    if isinstance(crops, str):
+        root = Path(config_file).resolve().parent
+        if (not crops or "\\" in crops or ":" in crops or crops.startswith("/")
+                or any(part in ("", ".", "..") for part in crops.split("/"))):
+            raise ValueError("裁边清单须为配置目录内的相对路径")
+        target = (root/crops).resolve()
+        if not target.is_relative_to(root) or target.suffix.lower() != ".json" or target.stat().st_size > 2**22:
+            raise ValueError("裁边清单越界、过大或格式有误")
+        crops = json.loads(target.read_text(encoding="utf-8-sig"), object_pairs_hook=unique)
+    if not isinstance(crops, dict):
+        raise ValueError("裁边清单须按原图片地址索引")
+    for addr, c in crops.items():
+        image_path(None,addr)
+        if (not addr.lower().endswith(".png") or not isinstance(c,dict)
+                or set(c)-{"max_width_mm"} != {"sha256", *"ltrb"} or not isinstance(c["sha256"], str)
+                or not re.fullmatch("[0-9a-f]{64}",c["sha256"])
+                or any(type(c[k]) is not int or c[k] < 0 for k in "ltrb")
+                or ("max_width_mm" in c and (type(c["max_width_mm"]) not in (int,float)
+                    or not 0 < c["max_width_mm"] <= 10000 or not math.isfinite(c["max_width_mm"])))
+                or (not any(c[k] for k in "ltrb") and "max_width_mm" not in c)
+                or max(c["l"]+c["r"],c["t"]+c["b"]) >= 100000):
+            raise ValueError("PNG 裁边参数有误 "+addr)
+    return crops
+
+
+def measured(image,max_mm,crop=None):
     with image.open('rb') as stream:
         data=stream.read(MAX_BYTES+1)
     if len(data)>MAX_BYTES: raise ValueError("图片超过50MiB")
     ext=image.suffix.lower()
     width,height=dimensions(data,ext)
     if min(width,height)<=0 or width*height>150_000_000: raise ValueError("不合理的图片尺寸")
+    if crop:
+        if ext!=".png" or sha256(data).hexdigest()!=crop["sha256"]:
+            raise ValueError("裁边清单与原件指纹不符 "+image.name)
+        width *= (100000-crop["l"]-crop["r"])/100000
+        height *= (100000-crop["t"]-crop["b"])/100000
+        max_mm=(min(max_mm[0],crop.get("max_width_mm",max_mm[0])),max_mm[1])
     scale=min(max_mm[0]/width,max_mm[1]/height)
     if ext!='.svg': scale=min(25.4/96,scale)
     elif not css_extent(data): scale=min(1,scale)
     return data,(width*scale,height*scale)
 
-def insert_image(p,package,image,ident,description,max_mm,prepared=None):
-    data,mm=prepared or measured(image,max_mm)
+def insert_image(p,package,image,ident,description,max_mm,prepared=None,*,crop=None):
+    data,mm=prepared or measured(image,max_mm,crop)
     ext=image.suffix.lower()
     cx,cy=(str(round(n*36000)) for n in mm)
     if min(int(cx),int(cy))<1: raise ValueError("图片宽高比异常")
@@ -112,11 +157,18 @@ def insert_image(p,package,image,ident,description,max_mm,prepared=None):
         el(svgel,ASVG,"svgBlip").set("{"+R+"}embed",rid)
     else:
         blip.set("{"+R+"}embed",rid)
+    if crop:
+        if ext!=".png" or sha256(data).hexdigest()!=crop["sha256"]:
+            raise ValueError("裁边清单与嵌入图件不一致 "+image.name)
+        if any(crop[k] for k in "ltrb"):
+            el(fill,A,"srcRect",**{k:str(crop[k]) for k in "ltrb"})
     el(el(fill,A,"stretch"),A,"fillRect")
     shape=el(pic,PIC,"spPr")
     transform=el(shape,A,"xfrm")
     el(transform,A,"off",x='0',y='0')
     el(transform,A,"ext",cx=cx,cy=cy)
     el(el(shape,A,"prstGeom",prst="rect"),A,"avLst")
-    return dict(width_mm=round(int(cx)/36000,4),height_mm=round(int(cy)/36000,4),kind=ext[1:])
+    report=dict(width_mm=round(int(cx)/36000,4),height_mm=round(int(cy)/36000,4),kind=ext[1:])
+    if crop: report["crop"]=crop
+    return report
 

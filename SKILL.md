@@ -1,6 +1,6 @@
 ---
 name: uestc-thesis-md
-description: 编辑电子科技大学中文学术硕士论文 Markdown，合并分章、导出 DOCX，处理原生图片链接、待绘图位、分图、SVG 矢量后备、题注、交叉引用和文献尾注。支持单篇合稿或分章稿的结构核验及分章正文汉字统计。
+description: 编辑电子科技大学中文学术硕士论文 Markdown。由同一组分章生成完整版和无附录版，或导出单篇 DOCX。支持分图、原图保真裁边、SVG 矢量后备、题注、交叉引用、文献尾注、结构核验与分章正文汉字统计。
 ---
 
 # 电子科技大学学术硕士论文
@@ -10,6 +10,7 @@ description: 编辑电子科技大学中文学术硕士论文 Markdown，合并�
 - 编辑题名、摘要、各级标题、表格、公式与文献时，读 [Markdown 语法与清单](references/markdown.md)。中英文摘要分别以独立关键词段落结束。保留用户要求单列的结构栏目，依据研究问题和证据决定其他章节的拆分与合并。重排后同步章、节、附录、题注、公式及正文指代。
 - 编排插图时，读 [图片链接、分图与矢量格式](references/figures.md)。可直接按 [章节示例](assets/starter/thesis/chapter.md) 写标准图片链接。待补地址留空，分图另加布局注释和一条父题。使用 [逐图素材清单](assets/starter/materials/figures.json) 时，同步图号和相邻注释。
 - 导出前核对 [配置](assets/starter/word_config.json) 的路径、封面字段和模板指纹。工作目录下的 `templates` 默认存放校方学术学位硕士封面及中国学生论文撰写规范两份 DOCX。模板不随包分发，缺失时仍可完成 Markdown 装配及图件预检。封面、域、诊断、统计与可选页码核对见 [Word 导出与核验](references/word.md)。
+- 需要同一份正文导出多个版本时，先读 [多版本装配](references/editions.md)。给正文中的附录专用语句加成对注释。直接用新工作副本和 `export_editions.py` 完成分版装配、重建、独立核验及统计，跳过下方单稿生成步骤。保留历史输出及作者另存文件。
 
 ## 运行
 

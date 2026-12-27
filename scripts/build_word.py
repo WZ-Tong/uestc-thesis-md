@@ -15,7 +15,7 @@ from word_parts import (WQ as w, R, W, M, child, paragraph, text, tab, field,
                         field_start, field_end, cover_parts, math_element, styles)
 from word_notes import Notes, CITATIONS
 from word_numbering import Numbering
-from word_media import image_path, insert_image
+from word_media import image_path, insert_image, load_crops
 from panel_schema import group
 from word_panels import emit_group
 
@@ -163,6 +163,9 @@ class Builder:
     def __init__(self,md,config,raw,image_dir=None):
         from figure_notes import without_notes
         md,self.figure_notes=without_notes(md)
+        from editions import RESERVED
+        if RESERVED.search(md):
+            raise ValueError("合稿中仍有版本标记，请先用 assemble_md 处理")
         self.config=config
         self.labels=config["sections"]
         self.front=[self.labels[k] for k in self.labels["front_order"]]
@@ -186,6 +189,7 @@ class Builder:
         self.anchor_id=0
         self.cover,self.logo,self.templates,self.cover_info=cover_parts(raw,config,self.zh,self.en)
         self.image_dir=image_dir
+        self.crops=config.get("figure_crops",{})
         self.last_id=max([int(e.get('id')) for el in self.cover for e in el.iter() if e.tag.endswith('}docPr')]+[0])
         self.width_height=config["image_max_mm"]
         if len(self.width_height)!=2 or not all(0<n<=bound for n,bound in zip(self.width_height,self.layout["placeholder_image_limit_mm"])):
@@ -460,7 +464,8 @@ class Builder:
                 local=image_path(self.image_dir,addr) if addr else None
                 if local:
                     self.last_id+=1
-                    self.single_layout[number]=insert_image(p,self.pkg,local,self.last_id,label,self.width_height)
+                    self.single_layout[number]=insert_image(p,self.pkg,local,self.last_id,label,self.width_height,
+                                                           crop=self.crops.get(addr))
                     self.image_status[number]="embedded"
                 else:
                     self.inline(p,self.labels["figure_placeholder"]+(hint or label))
@@ -510,7 +515,11 @@ class Builder:
         if self.foot_used!=set(self.foot_defs): raise ValueError("未使用脚注")
         if bad:=set(self.uses)-self.bookmarks: raise ValueError(f"交叉引用缺目标 {bad}")
         self.pkg.add("media/image1.png","image",self.logo,"rLogo")
-        self.pkg.add("styles.xml","styles",styles(self.config,self.notes))
+        style_part=styles(self.config,self.notes)
+        if not any(re.match(self.labels["appendix_pattern"],t) for t,_ in self.sections):
+            for st in list(style_part):
+                if st.get(w+"styleId")=="AppendixBody": style_part.remove(st)
+        self.pkg.add("styles.xml","styles",style_part)
         self.pkg.add("settings.xml","settings",settings(self.notes))
         self.pkg.add("footnotes.xml","footnotes",self.footnotes)
         self.pkg.add("endnotes.xml","endnotes",self.notes.xml())
@@ -591,7 +600,10 @@ def inspect_file(path,expected_parts):
 def load_config(path):
     if not path: raise ValueError("请通过--config或THESIS_CONFIG指定配置文件")
     path=Path(path).expanduser().resolve()
-    return path,json.loads(read(path))
+    cfg=json.loads(read(path))
+    if "figure_crops" in cfg:
+        cfg["figure_crops"]=load_crops(path,cfg)
+    return path,cfg
 
 
 def configured_paths(path,config,project=None):
@@ -661,7 +673,8 @@ def main():
             if a.require_pages and (result["pagination"]["status"]!="matched" or result["pagination"]["missing"]):
                 raise ValueError("分页缓存缺失、已失效或不完整，未发布DOCX")
             result.update(inspect_file(target if a.check else tmp,builder.pkg.parts))
-            if result['markdown_sha256']!=digest(a.from_draft) or result['config_sha256']!=digest(a.config):
+            if (result['markdown_sha256']!=digest(a.from_draft) or result['config_sha256']!=digest(a.config)
+                    or load_config(a.config)[1].get("figure_crops",{})!=builder.crops):
                 raise ValueError("生成期间输入发生变化，请重试")
             if not a.check:
                 if builder.export_cache is not None:

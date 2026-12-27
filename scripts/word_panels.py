@@ -30,9 +30,10 @@ def grid_plan(group,limit):
         rows.append(cells)
     return total,sorted(stops),rows
 
-def prepare_group(g,image_dir,max_mm):
+def prepare_group(g,image_dir,max_mm,crops=None):
     """Shared by a chapter-only dimensions check and the writer. No document I/O."""
     maxw,maxh=max_mm
+    crops=crops or {}
     total,stops,rows=grid_plan(g,maxw)
     sources={}
     fixed={}
@@ -44,7 +45,7 @@ def prepare_group(g,image_dir,max_mm):
                 path=image_path(image_dir,addr) if addr else None
                 if image_dir is not None and addr and path is None:
                     raise ValueError('分图文件未找到 F'+g.number+' '+addr)
-                sources[ix]=(path,measured(path,[width,100000]) if path else None)
+                sources[ix]=(path,measured(path,[width,100000],crops.get(addr)) if path else None)
                 panel_widths[ix]=width
                 # Include in-cell title lines, spacing, picture baseline and planned empty slots.
                 em=sum(1.0 if east_asian_width(c) in ('F','W') else .62 for c in subtitle)
@@ -69,6 +70,7 @@ def prepare_group(g,image_dir,max_mm):
         entry={'title':title,'source':addr,'cell_mm':round(panel_widths[i],4)}
         if path:
             x,y=item[1]
+            if addr in crops: entry['crop']=crops[addr]
             entry.update(status='embedded',kind=path.suffix.lower()[1:],
                          width_mm=round(round(x*scale*36000)/36000,4),
                          height_mm=round(round(y*scale*36000)/36000,4))
@@ -80,7 +82,7 @@ def prepare_group(g,image_dir,max_mm):
     return total,stops,rows,sources,scale,report
 
 def emit_group(doc,g):
-    total,stops,rows,sources,scale,report=prepare_group(g,doc.image_dir,doc.width_height)
+    total,stops,rows,sources,scale,report=prepare_group(g,doc.image_dir,doc.width_height,doc.crops)
     table=child(doc.body,'tbl')
     pr=child(table,'tblPr')
     child(pr,'tblW',w=total,type='dxa')
@@ -113,7 +115,7 @@ def emit_group(doc,g):
                     doc.last_id+=1
                     p=paragraph(cell,'FigurePanel')
                     actual=insert_image(p,doc.pkg,path,doc.last_id,title,(width,doc.width_height[1]),
-                        prepared=(data,(x*scale,y*scale)))
+                        prepared=(data,(x*scale,y*scale)),crop=doc.crops.get(addr))
                     if any(report['panels'][ix][k]!=v for k,v in actual.items()):
                         raise ValueError('分图预检与导出尺寸不同 F'+g.number)
                 else:

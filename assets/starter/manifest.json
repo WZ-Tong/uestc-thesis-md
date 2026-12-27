@@ -1,6 +1,19 @@
 {
   "config": "word_config.json",
   "source_link_base": "source",
+  "editions": {
+    "full": {"include_appendices": true},
+    "no_appendix": {
+      "include_appendices": false,
+      "draft": "thesis/draft_no_appendix.md",
+      "docx": "build/thesis_no_appendix.docx",
+      "audit_dir": "validation/no_appendix",
+      "outputs": {
+        "toc": "generated/no_appendix/toc.md",
+        "captions": "generated/no_appendix/captions.md"
+      }
+    }
+  },
   "outputs": {
     "toc": "generated/toc.md",
     "captions": "generated/captions.md"

@@ -207,6 +207,21 @@ def inspect_media(docx,source,body,md,targets,config):
                     require(inline.find('.//'+A+'xfrm/'+A+'ext').attrib==size.attrib,'外框与内框尺寸不同')
                     cx,cy=[int(size.get(k)) for k in ('cx','cy')]
                     w,h=dimensions(data,ext)
+                    mask=config.get('figure_crops',{}).get(addr)
+                    rects=list(inline.iter(A+'srcRect'))
+                    cropped=bool(mask and any(mask[k] for k in 'ltrb'))
+                    require(len(rects)==int(cropped),'裁边标记缺失或多余')
+                    if mask:
+                        fill=inline.find('.//{http://schemas.openxmlformats.org/drawingml/2006/picture}blipFill')
+                        require(ext=='.png' and sha256(data).hexdigest()==mask['sha256'],'裁边清单与原图不符')
+                        if cropped:
+                            require([el.tag for el in fill]==[A+'blip',A+'srcRect',A+'stretch'] and
+                                    rects[0].attrib=={k:str(mask[k]) for k in 'ltrb'},'裁边清单与显示范围不一致')
+                        width=min(width,mask.get('max_width_mm',width))
+                        detail.update(crop=mask,original_pixels=[w,h],cropped=cropped)
+                        w=w*(100000-mask['l']-mask['r'])/100000
+                        h=h*(100000-mask['t']-mask['b'])/100000
+                        detail['visible_pixels']=[round(w,5),round(h,5)]
                     require(min(cx,cy)>0 and cx<=width*36000+1 and cy<=max_h*36000+1 and
                             abs(cx*h-cy*w)<=max(w,h)+.01,'图幅超限或比例不符')
                     detail.update(sha256=sha256(data).hexdigest(),width_mm=round(cx/36000,4),height_mm=round(cy/36000,4))
@@ -223,5 +238,7 @@ def inspect_media(docx,source,body,md,targets,config):
                     (sid=='PanelCaption' and field(style,'rPr/sz')!='21')):
                 errors.append('分图样式无效 '+sid)
     return dict(figures=len(items),groups=len(groups),panels=sum(len(items[k]['assets']) for k in groups),
-        embedded=len(rows),by_format=Counter(r['format'] for r in rows),images=rows,errors=errors)
+        embedded=len(rows),cropped=sum(r.get('cropped',False) for r in rows),
+        limited=sum('max_width_mm' in r.get('crop',{}) for r in rows),
+        by_format=Counter(r['format'] for r in rows),images=rows,errors=errors)
 

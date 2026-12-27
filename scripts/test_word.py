@@ -316,7 +316,7 @@ def main():
         with zipfile.ZipFile(out) as z:
             check('oversize_warning_and_full_value',bool(r['cover_layout']['overflow']) and cfg['cover']['author'] in
                   xmltext(ET.fromstring(z.read("word/document.xml"))))
-        cfg=json.loads(read(a.config))
+        cfg=load_config(a.config)[1]
         cache=d/paths["page_cache"].name
         cfg["paths"]["page_cache"]=str(cache)
         source.write_text(md,encoding="utf8")
@@ -339,7 +339,7 @@ def main():
                 cfg["layout"]["margin"]-=1
                 cfg["typography"]["paragraph_styles"]["Normal"]["fs"]=cfg["typography"]["paragraph_defaults"]["fs"]+1
                 check("font_invalidates_pages",run()["pagination"]["status"]=="fallback")
-                cfg=json.loads(read(a.config))
+                cfg=load_config(a.config)[1]
                 cfg["paths"]["page_cache"]=str(cache)
                 source.write_text(md.replace(marker,unit+"\n\n"+marker,1),encoding="utf8")
                 check("body_invalidates_pages",run()["pagination"]["status"]=="fallback")
