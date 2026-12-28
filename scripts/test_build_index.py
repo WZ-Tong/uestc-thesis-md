@@ -48,21 +48,118 @@ class BuildIndexTests(unittest.TestCase):
         path.write_text(json.dumps(data), encoding="utf8")
         return path
 
+    def reading_receipt(self, data):
+        return bi.encode(dict(data, receipt_sha256=bi.sha256(bi.encode(data)).hexdigest()))
+
+    def reading(self, oid, name="front"):
+        folder = self.build / oid[:12] / "reading" / name
+        folder.mkdir(parents=True)
+        excluded = ["chapters", "appendices"]
+        data = dict(schema="thesis-reading/1", commit=oid, name=name,
+                    source="论文 #1.docx", source_sha256="0"*64, exclude=excluded,
+                    file=f"论文 #1-{name}.docx", sha256="1"*64,
+                    audit=dict(ok=True, warning_count=1, excluded=excluded,
+                               automatic=["directories", "references"], warnings=["Secret"]),
+                    title="<script>Secret</script>")
+        (folder / data["file"]).write_bytes(b"Secret")
+        path = folder / "reading.json"
+        path.write_bytes(self.reading_receipt(data))
+        return path, data
+
+    def test_readings_belong_to_the_matching_version(self):
+        self.deliver(self.first)
+        self.reading(self.first)
+        self.reading(self.first, "other")
+        second = self.commit()
+        self.deliver(second)
+        self.assertEqual(bi.publish(self.root)["deliveries"], 2)
+        data = json.loads((self.build / "index.json").read_bytes())
+        newer, older = (row["versions"][0] for row in data["entries"])
+        self.assertEqual(newer["readings"], [])
+        self.assertEqual([v["name"] for v in older["readings"]], ["front", "other"])
+        self.assertEqual(older["readings"][0]["warnings"], 1)
+        html = self.page.read_text("utf8")
+        self.assertNotIn("Secret", html + str(data))
+        self.assertIn(self.first[:12] + "/reading/front/reading.json", html)
+        self.assertIn("%20%231-front.docx", html)
+        self.assertIn("节选阅读稿 · front", html)
+        self.assertIn("1 条提示", html)
+        self.assertEqual(html.count("节选阅读稿 · "), 2)
+
+    def test_invalid_reading_never_hides_original_or_links_private_paths(self):
+        self.deliver(self.first)
+        receipt, data = self.reading(self.first)
+        for changed in ({"name": "wrong"}, {"commit": "0"*40}, {"source_sha256": "f"*64},
+                        {"file": "../Secret.docx"}, {"exclude": ["Secret"]}, {"audit": {"ok": False}}):
+            receipt.write_bytes(self.reading_receipt(dict(data, **changed)))
+            self.assertEqual(bi.publish(self.root)["deliveries"], 1)
+            html = self.page.read_text("utf8")
+            self.assertIn("节选回执异常", html)
+            self.assertNotIn("/reading/", html)
+            self.assertNotIn("Secret", html)
+            self.assertIn("%20%231.docx", html)
+        receipt.write_bytes(bi.encode(dict(data, receipt_sha256="0"*64)))
+        bi.publish(self.root)
+        self.assertIn("节选回执异常", self.page.read_text("utf8"))
+        receipt.write_bytes(self.reading_receipt(data))
+        (receipt.parent / data["file"]).unlink()
+        bi.publish(self.root)
+        html = self.page.read_text("utf8")
+        self.assertIn("成品缺失或路径异常", html)
+        self.assertNotIn("-front.docx", html)
+        self.assertIn("/reading/front/reading.json", html)
+
+    def test_block_linked_reading(self):
+        self.deliver(self.first)
+        parent = self.build / self.first[:12] / "reading"
+        parent.mkdir()
+        target = self.root / "outside"
+        target.mkdir()
+        link = parent / "alias"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+        else:
+            link.symlink_to(target, target_is_directory=True)
+        self.assertEqual(bi.publish(self.root)["deliveries"], 1)
+        self.assertNotIn("/reading/", self.page.read_text("utf8"))
+        self.assertIn("节选回执异常", self.page.read_text("utf8"))
+
+    def test_recover_first_page_in_fresh_clone(self):
+        from project import starter
+        for rel, content in starter().items():
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        self.git("add", ".")
+        self.git("commit", "-qm", "public")
+        with TemporaryDirectory() as temp:
+            clone = Path(temp).resolve() / "clone"
+            self.git("clone", "-q", "--no-hardlinks", str(self.root), str(clone))
+            self.assertFalse((clone / "build").exists())
+            from contextlib import redirect_stdout
+            from io import StringIO
+            with redirect_stdout(StringIO()):
+                self.assertEqual(bi.main(["--root", str(clone), "--refresh-overview"]), 0)
+            self.assertTrue((clone / "source/overview.md").is_file())
+            self.assertTrue((clone / "build/index.json").is_file())
+            self.assertIn("无本格式交付", (clone / "build/index.html").read_text("utf8"))
+            self.assertEqual(self.git("-C", str(clone), "status", "--porcelain"), "")
+
     def test_revisions_order_labels_missing_and_refresh(self):
-        self.git("tag", "thesis-baseline-v1")
+        self.git("tag", "19")
         self.deliver(self.first, False)
         bi.publish(self.root)
         second = self.commit()
-        self.git("tag", "-a", "thesis-version-1a", "-m", "Secret")
-        self.git("tag", "thesis-turn-1")
+        self.git("tag", "-a", "19a", "-m", "Secret")
+        self.git("tag", "19.1")
         self.deliver(second)
         latest = self.commit()
         self.assertEqual(bi.publish(self.root)["deliveries"], 2)
         html = self.page.read_text(encoding="utf8")
         self.assertLess(html.index(latest[:12]), html.index(second[:12]))
         self.assertLess(html.index(second[:12]), html.index(self.first[:12]))
-        for term in ["无本格式交付", "缺少诊断", "thesis-baseline-v1", "thesis-version-1a",
-                     "thesis-turn-1", "3141", "0 / 8 / 2", "review.html", "outline.md", "figure-notes.json", "提纲", "图件说明", "%20%231.docx"]:
+        for term in ["无本格式交付", "缺少诊断", "版本 19<", "版本 19a<", "版本 19.1<", "3141", "0 / 8 / 2", "review.html", "outline.md", "figure-notes.json", "提纲", "图件说明", "%20%231.docx"]:
             self.assertIn(term, html)
         self.assertNotIn("Secret", html)
         for file in ("notes.md", "notes.json", "chapters.html", "index.json"):
@@ -72,6 +169,8 @@ class BuildIndexTests(unittest.TestCase):
         data = json.loads(raw)
         self.assertEqual([v["commit"] for v in data["entries"]], [latest, second, self.first])
         self.assertEqual(data["working_notes"]["state"], "missing")
+        self.assertEqual([v["labels"] for v in data["entries"]], [[], ["19.1", "19a"], ["19"]])
+        self.assertIn("--refresh-overview", html)
         self.assertFalse(bi.publish(self.root)["changed"])
 
     def test_protect_author_file_and_changed_generated_page(self):

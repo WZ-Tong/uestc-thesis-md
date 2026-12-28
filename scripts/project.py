@@ -70,55 +70,46 @@ def repository(root, *, empty):
                 "仓库已有引用、暂存内容或稀疏检出，不能初始化。")
 
 
-VERSION = r"[vV]?[0-9][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*"
-MARKER = re.compile(r"thesis-(?:(turn)-([1-9][0-9]*)|(baseline|version)-("+VERSION+r"))")
+VERSION_TAG = re.compile(r"(?:0|[1-9][0-9]{0,3})(?:\.[0-9]{1,4}){0,2}[a-zA-Z]?")
 
 
-def last_markers(root):
-    """Nearest local tags by kind on HEAD's first-parent chain. Never read tag messages."""
-    result = dict(last_turn=None, last_baseline=None, last_version=None)
-    try:
-        refs = git(root, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)",
-                   "refs/tags/thesis-turn-*", "refs/tags/thesis-baseline-*", "refs/tags/thesis-version-*")
-        by_commit = {}
-        for row in refs.splitlines():
-            ref, direct, peeled = row.split(" ", 2)
-            tag = ref.removeprefix("refs/tags/")
-            match = MARKER.fullmatch(tag)
-            if not match:
-                continue
-            kind = "last_" + (match[1] or match[3])
-            info = dict(number=int(match[2])) if match[1] else dict(version=match[4])
-            commit = peeled or direct
-            by_commit.setdefault(commit, {}).setdefault(kind, []).append(dict(info, tag=tag, commit=commit))
-        if not by_commit:
-            return result
-        chain = git(root, "rev-list", "--first-parent", "HEAD", "--")
-    except Refusal:
-        return result
-    for commit in chain.splitlines():
-        for kind, entries in by_commit.get(commit, {}).items():
-            if result[kind] is not None:
-                continue
-            if kind == "last_turn":
-                require(len(entries) == 1, "同一提交有多个收轮标签，无法确认最近轮次。请人工核对。")
-            # Multiple names on one snapshot are aliases, never additional closed turns.
-            result[kind] = entries[0]
-            if len(entries) > 1:
-                result[kind]["aliases"] = [item["tag"] for item in entries[1:]]
-        if all(result.values()):
-            break
-    return result
+def version_tags(root):
+    """Group short local version labels by target without reading their annotations."""
+    by_commit = {}
+    rows = git(root, "for-each-ref", "--sort=refname", "--format=%(refname) %(objectname) %(*objectname)",
+               "refs/tags/[0-9]*")
+    for row in rows.splitlines():
+        ref, direct, peeled = row.split(" ", 2)
+        tag = ref.removeprefix("refs/tags/")
+        if VERSION_TAG.fullmatch(tag):
+            by_commit.setdefault(peeled or direct, []).append(tag)
+    return by_commit
 
 
-def last_turn(root):
-    return last_markers(root)["last_turn"]
+def last_version(root):
+    """Return the nearest labelled first-parent commit. Tags never determine the writing round."""
+    tags = version_tags(root)
+    if tags and git(root, "rev-parse", "--verify", "--quiet", "HEAD", allowed=(0, 1)).strip():
+        for commit in git(root, "rev-list", "--first-parent", "HEAD", "--").splitlines():
+            if names := tags.get(commit):
+                item = dict(version=names[0], tag=names[0], commit=commit)
+                if len(names) > 1:
+                    item["aliases"] = names[1:]
+                return item
+    return None
 
 
-def layout(root, reason, manifest=None, markers=None):
+def version_notice(snapshot):
+    if not snapshot:
+        return "最近可见版本　暂无版本号标签"
+    names = [snapshot["tag"], *snapshot.get("aliases", [])]
+    return f"最近可见版本　{'、'.join(names)}　{snapshot['commit']}"
+
+
+def layout(root, reason, manifest=None, version=None):
     return dict(mode="git", reason=reason, entry=ENTRY if (root / ENTRY).is_file() else None,
                 handoff=HANDOFF if (root / HANDOFF).is_file() else None, manifest=manifest,
-                **(markers or dict(last_turn=None, last_baseline=None, last_version=None)))
+                last_version=version)
 
 
 def detect(root):
@@ -135,11 +126,7 @@ def detect(root):
             require(stat.S_ISREG(ordinary(root / note).st_mode), "入口和交接页必须是普通文件。")
     require(MANIFEST in names and stat.S_ISREG(ordinary(root / MANIFEST).st_mode),
             "请确认仓库根目录中有普通文件 manifest.json。")
-    markers = last_markers(root)
-    reason = "根清单与独立 Git 工作树同级。"
-    if not markers["last_turn"]:
-        reason += "未核实本地第一父链上的收轮标签，请查看根入口。"
-    return layout(root, reason, MANIFEST, markers)
+    return layout(root, "根清单与独立 Git 工作树同级。", MANIFEST, last_version(root))
 
 
 def starter():
@@ -270,7 +257,7 @@ def main(argv=None):
     args = cli.parse_args(argv)
     creating = args.action == "init"
     report = dict(ok=False, action=args.action, mode="unknown", entry=None, handoff=None,
-                  manifest=None, last_turn=None, last_baseline=None, last_version=None)
+                  manifest=None, last_version=None)
     try:
         root = explicit(args.root)
         require(root.parent != root and ".git" not in [s.lower() for s in root.parts])
@@ -305,11 +292,8 @@ def main(argv=None):
             print("写作交接", report["handoff"])
         if report["manifest"]:
             print("工作清单", report["manifest"])
-        for key, label in (("last_baseline", "最近迁入基线"), ("last_version", "最近轮内版本")):
-            if snapshot := report[key]:
-                print(label, snapshot["tag"], snapshot["commit"])
-        if record := report["last_turn"]:
-            print("最近收轮", record["number"], record["tag"], record["commit"])
+        if report["ok"]:
+            print(version_notice(report["last_version"]))
     return 0 if report["ok"] else 1
 
 

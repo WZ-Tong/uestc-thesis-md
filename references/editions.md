@@ -1,6 +1,6 @@
 # 同一组分章生成多个版本
 
-日常只生成一份含附录稿。有额外交付要求时再配置其他版本。已有整篇 Markdown 且不需要分版时，直接按[单篇稿件](word.md#单篇稿件)处理。
+日常只生成一份含附录稿。如需临时隐藏整组内容，可直接[导出节选阅读稿](#按需导出节选阅读稿)。有额外交付要求时再配置其他版本。已有整篇 Markdown 且不需要分版时，直接按[单篇稿件](word.md#单篇稿件)处理。
 
 ## 输出路径
 
@@ -95,3 +95,41 @@
 - `--stats-dir` 指定清单目录内尚不存在的新目录。目录限制与文件格式同[分章统计](chapter-stats.md)，默认生成网页和 JSON，可另加 CSV 与 Markdown。未指定目录时，只有 `--stats-only` 可用 `--format`，限一种格式。
 - 普通 Word 导出始终在每版报告目录生成 `body_stats.json` 与 `BODY_STATS.md`，统计成品的正文。加 `--stats-dir` 后同时统计 Markdown 并核对两边的正文汉字数。加 `--tests` 可对 Word 导出执行回归。
 - `assembly.json` 记录各版条件范围、文献映射和附录指代。它可能含无附录成品中已经省略的原句，属于内部审稿材料。启用 `--embed-images` 才生成逐图核验记录 `figure_check.json`。`edition.json` 给出各自指纹和计数。核对 `word_audit.json` 中的 `unreferenced`、`section_mentions` 和警告。单版样式、缺项与域规则见[导出核验](word.md)。
+
+## 按需导出节选阅读稿
+
+只想少看几个部分时，可直接从当前提交已核验的完整 Word 生成独立副本。比如暂时隐藏附录、缩略词表或独创性声明。**节选阅读稿仅供阅读，不能作为提交稿或匿名评审稿。** 需要正式无附录版和重新排好的目录时，请按上节配置 `editions` 并重新装配。
+
+在受信任的技能安装目录执行。只看支持的键无需指定工程。加上 `--root` 可一并列出该工程清单中的方案，无需提交或 Word。
+
+~~~powershell
+$root = 'D:\work\paper'
+python -B -X utf8 scripts/reading.py --list
+python -B -X utf8 scripts/reading.py --root $root --list --json
+~~~
+
+可在工作区 `manifest.json` **根级**声明以下 `reading_copies`。它与 `editions` 同级，不改变正式稿的装配范围，也不会让提交钩子自动生成节选稿。
+
+~~~json
+{
+  "reading_copies": {
+    "brief": {"exclude": ["appendices"]},
+    "front": {"exclude": ["chapters", "appendices", "acknowledgements", "references", "achievements"]}
+  }
+}
+~~~
+
+`brief` 省略全部附录，`front` 保留原来的封面、扉页、声明、中英文摘要、符号表和缩略词表等前置内容。两者均省略目录、图目录和表目录。清单未声明方案时，可直接用 `--exclude` 临时指定。下列命令按需任选一条。
+
+~~~powershell
+python -B -X utf8 scripts/reading.py --root $root --name brief
+python -B -X utf8 scripts/reading.py --root $root --name front
+python -B -X utf8 scripts/reading.py --root $root --exclude appendices abbreviations
+python -B -X utf8 scripts/reading.py --root $root --name preview --exclude declaration,appendices --json
+~~~
+
+- `--name` 单独使用时必须对应清单方案。临时排除可用空格、逗号或重复的 `--exclude`。未命名时自动按排除组合生成稳定名称。名称以英文字母开头，最多 49 个字符，可含英文字母、数字、短横线和下划线，避开设备名和已有方案名。
+- 可选键为 `cover`、`declaration`、`abstract_zh`、`abstract_en`、`directories`、`symbols`、`abbreviations`、`chapters`、`acknowledgements`、`references`、`appendices`、`achievements`。`body` 是 `chapters` 的别名，排除正文时一并省略参考文献。按整个部分排除，不能单独点选某一小节。原稿没有所选部分或仅余封面和声明时会停止。
+- 实际导出要先获准读取该整份脱敏 Word。使用当前工作区清单中的节选方案，输入却固定为当前 Git 提交的 `build/<提交号前12位>/checkpoint.json` 所列完整 Word。脚本核对提交号和文件指纹，未提交的正文不会进入副本。缺少完整 Word、原文件被改动或分节结构无法识别时停止。不会启动 Word、读取个人档案或自动重建正式稿。
+- 成品和 `reading.json` 放在 `build/<提交号前12位>/reading/<名称>/`。文件名在原 Word 主名后加 `-<名称>.docx`。同一组输入和未改动的副本可安全复用。若需改变排除条件、发现副本被手改或目录已占用，请保留原件并另取名称。成功后尝试更新 [版本索引](iterations.md#每次提交的成品)，索引无法更新时可按命令返回的路径打开副本。
+- 阅读前查看回执中的显式排除项、联动省略项和警告。副本带节选提示，保留的图表、公式和引文沿用原稿编号。交叉引用可能指向已经省略的内容。脚本不核实分页，亦不会自动删除正文里提及所省略内容的句子。

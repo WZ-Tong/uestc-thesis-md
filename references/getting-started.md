@@ -42,7 +42,7 @@ $root = Read-Host '论文仓库根的绝对路径'
 python -B -X utf8 scripts/project.py inspect --root $root --json
 ~~~
 
-先看 `ok` 和 `reason`，再从 `entry` 和 `manifest` 找到入口及清单。`last_turn` 取第一父链上最近的本地[收轮标签](iterations.md#用提交记录一轮)，`last_baseline` 和 `last_version` 分别指向最近的迁入基线和审阅稿。缺失时按交接页判断进度。识别失败不要运行初始化覆盖旧稿。检查不会联网、迁移或提交。只读单章无需检查整个仓库。
+先看 `ok` 和 `reason`，再从 `entry` 和 `manifest` 找到入口及清单。当前进度以交接页和[验收提交](iterations.md#用提交记录一轮)为准。可选的短版本号仅供定位。识别失败不要运行初始化覆盖旧稿。检查不会联网、迁移或提交。只读单章无需检查整个仓库。
 
 ## 从材料到正文
 

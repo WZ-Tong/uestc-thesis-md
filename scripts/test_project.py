@@ -106,7 +106,7 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(handoff.count("## 下一步"), 1)
         for keyword in ("## 小迭代记录", "## 提交后编译", "## 收轮", "scripts/checkpoint.py",
                         "scripts/build_index.py", "build/index.html", "review.html", "source/templates/",
-                        "--assemble-only", "build/", "thesis-turn-1", "thesis-version-19b"):
+                        "--assemble-only", "build/", "版本号", "标签"):
             self.assertIn(keyword, handoff)
             self.assertNotIn(keyword, readme)
         self.assertEqual(self.git("check-attr", "text", "--", "source/chapters/ch01.md"),
@@ -185,7 +185,7 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(self.git("ls-files", "--cached"), "")
         seen = self.cli("inspect")
         self.assertEqual(seen["mode"], "git")
-        self.assertIsNone(seen["last_turn"])
+        self.assertIsNone(seen["last_version"])
         self.cli("init", ok=False)
         self.check_inputs()
 
@@ -232,7 +232,7 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(old_git, snapshot(self.root / ".git"))
         seen = self.cli("inspect")
         self.assertEqual(seen["mode"], "git")
-        self.assertIsNone(seen["last_turn"])
+        self.assertIsNone(seen["last_version"])
         self.cli("init", ok=False)
         self.check_inputs()
 
@@ -351,80 +351,38 @@ class ProjectCLI(unittest.TestCase):
         self.git("update-ref", ref, oid)
         return oid
 
-    def test_plain_commits_and_noncanonical_tags_do_not_close_turns(self):
+    def test_plain_commits_and_unrelated_labels(self):
         self.history()
-        self.revision(CANARY + "\n\nThesis-Turn: 8")
-        self.assertIsNone(self.cli("inspect")["last_turn"])
-        for tag in ("thesis-turn-01", "thesis-turn-0", "thesis-turn-1a", "other/thesis-turn-1"):
+        self.revision(CANARY)
+        self.assertIsNone(self.cli("inspect")["last_version"])
+        for tag in ("release-19", "v19", "19beta", "19-1", "other/19", "19.1.0.1", "19" + CANARY):
             self.git("tag", tag)
-        self.assertIsNone(self.cli("inspect")["last_turn"])
+        self.assertIsNone(self.cli("inspect")["last_version"])
 
-    def test_annotated_and_lightweight_tags_after_more_work(self):
+    def test_nearest_visible_version_on_first_parent(self):
         self.history()
-        first = self.revision("first")
-        self.git("tag", "-a", "thesis-turn-1", "-m", CANARY)
-        second = self.revision("ordinary", first)
-        self.assertEqual(self.cli("inspect")["last_turn"],
-                         dict(number=1, tag="thesis-turn-1", commit=first))
-        self.git("tag", "thesis-turn-2", second)
-        self.revision("more work", second)
-        self.assertEqual(self.cli("inspect")["last_turn"],
-                         dict(number=2, tag="thesis-turn-2", commit=second))
-
-    def test_merged_side_tag_is_not_a_first_parent_close(self):
-        self.history()
-        first = self.revision("base")
-        self.git("tag", "thesis-turn-1")
-        side = self.revision("side", first, ref="refs/heads/side")
-        self.git("tag", "thesis-turn-9", side)
-        main = self.revision("ordinary", first)
-        self.revision("merge", main, side)
-        self.assertEqual(self.cli("inspect")["last_turn"],
-                         dict(number=1, tag="thesis-turn-1", commit=first))
-
-    def test_baselines_and_versions_are_independent_of_turns(self):
-        self.history()
-        base = self.revision("base")
-        self.git("tag", "-a", "thesis-baseline-19a", "-m", CANARY)
-        self.assertIsNone(self.cli("inspect")["last_turn"])
-        version = self.revision("version", base)
-        self.git("tag", "thesis-version-19b")
+        base = self.revision("first")
+        self.git("tag", "-a", "19", "-m", CANARY)
         side = self.revision("side", base, ref="refs/heads/side")
-        self.git("tag", "thesis-version-99z", side)
-        self.git("tag", "thesis-baseline-88", side)
-        main = self.revision("merge", version, side)
-        self.git("tag", "thesis-turn-19")
-        for invalid in ("thesis-baseline-temp", "thesis-version-1/a", "external/thesis-baseline-22"):
-            self.git("tag", invalid)
-        info = self.cli("inspect")
-        self.assertEqual(info["last_turn"]["commit"], main)
-        self.assertEqual(info["last_baseline"], dict(version="19a", tag="thesis-baseline-19a", commit=base))
-        self.assertEqual(info["last_version"], dict(version="19b", tag="thesis-version-19b", commit=version))
-        later = self.revision("latest", main)
-        self.git("tag", "thesis-baseline-v1.2-rc.1")
-        self.git("tag", "-a", "thesis-version-2_3", "-m", CANARY)
-        info = self.cli("inspect")
-        self.assertEqual(info["last_turn"]["commit"], main)
-        self.assertEqual(info["last_baseline"]["commit"], later)
-        self.assertEqual(info["last_version"]["version"], "2_3")
+        self.git("tag", "99", side)
+        main = self.revision("ordinary", base)
+        merged = self.revision("merge", main, side)
+        self.assertEqual(self.cli("inspect")["last_version"],
+                         dict(version="19", tag="19", commit=base))
+        self.git("tag", "19.1", main)
+        self.assertEqual(self.cli("inspect")["last_version"],
+                         dict(version="19.1", tag="19.1", commit=main))
+        self.git("tag", "-a", "19a", "-m", CANARY)
+        self.git("tag", "19b")
+        self.revision("more work", merged)
+        self.assertEqual(self.cli("inspect")["last_version"],
+                         dict(version="19a", tag="19a", commit=merged, aliases=["19b"]))
 
-    def test_two_closing_tags_on_same_commit_are_ambiguous(self):
-        self.history()
-        first = self.revision("base")
-        self.git("tag", "thesis-turn-1")
-        self.git("tag", "-a", "thesis-turn-2", "-m", CANARY)
-        self.revision("ordinary", first)
-        report = self.cli("inspect", ok=False)
-        self.assertEqual(report["mode"], "unknown")
-        self.assertIsNone(report["last_turn"])
-
-    def test_nearest_closing_tag_not_largest_number(self):
-        # Keep tag selection testable when the Git executable is absent.
+    def test_nearest_visible_version_not_largest_number(self):
         old, new = "f" * 64, "a" * 64
-        tags = f"refs/tags/thesis-turn-8 {old} \nrefs/tags/thesis-turn-3 {new} \n"
-        with patch.object(project, "git", side_effect=[tags, new + "\n" + old + "\n"]):
-            self.assertEqual(project.last_turn(self.root),
-                             dict(number=3, tag="thesis-turn-3", commit=new))
+        tags = f"refs/tags/8 {old} \nrefs/tags/3 {new} \n"
+        with patch.object(project, "git", side_effect=[tags, new + "\n", new + "\n" + old + "\n"]):
+            self.assertEqual(project.last_version(self.root), dict(version="3", tag="3", commit=new))
 
     def test_distribution_scans_template_text_without_parsing_unexpanded_links(self):
         folder = self.root / "assets/project"

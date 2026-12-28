@@ -190,7 +190,12 @@ def existing(dest, commit, spec):
     require(found.issubset(names | required) and required <= found and found & names)
     require(old["mode"] in ("markdown", "word") and
             (Path(spec["docx"]).name in found) == (old["mode"] == "word"))
-    require({p.name for p in dest.iterdir()} == found | {SUMMARY}, "已有交付目录包含其他文件。")
+    expected = found | {SUMMARY}
+    # Explicit reading copies are separate, never opened or modified during a normal build.
+    if old["mode"] == "word" and ordinary(dest / "reading", missing=True) is not None:
+        require((dest / "reading").is_dir(), "节选阅读副本目录异常。")
+        expected.add("reading")
+    require({p.name for p in dest.iterdir()} == expected, "已有交付目录包含其他文件。")
     for name in found:
         require(digest(read(dest / name, private=True)) == old["outputs"][name],
                 "已有成品发生变化，未覆盖。")

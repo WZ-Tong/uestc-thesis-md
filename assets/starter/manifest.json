@@ -2,6 +2,10 @@
   "references_library": "references/metadata.json",
   "config": "word_config.json",
   "source_link_base": "source",
+  "reading_copies": {
+    "brief": {"exclude": ["appendices"]},
+    "front": {"exclude": ["chapters", "appendices", "acknowledgements", "references", "achievements"]}
+  },
   "editions": {
     "full": {"include_appendices": true}
   },

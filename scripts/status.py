@@ -10,7 +10,7 @@ if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from private_export import Refusal, decode, explicit, ordinary, read, relative, require
-from project import git, last_markers, notes_notice, notes_state, repository
+from project import git, last_version, notes_notice, notes_state, repository, version_notice
 
 
 RELATIONS = {"unborn": "尚无提交", "detached": "分离 HEAD", "no_upstream": "未配置上游",
@@ -118,9 +118,8 @@ def status(value):
                 relation = ("diverged" if ahead and behind else "ahead" if ahead else
                             "behind" if behind else "equal")
     counts = changes(root)
-    markers = last_markers(root) if head else dict(last_turn=None, last_baseline=None, last_version=None)
-    turn = markers["last_turn"]
-    local, more_local = requests(root, head, turn["commit"] if turn else None)
+    version = last_version(root) if head else None
+    local, more_local = requests(root, head, None)
     incoming, more_incoming = requests(root, upstream_head, head)
     from auto_build import state as hook_state
     auto_build = hook_state(root)
@@ -141,7 +140,7 @@ def status(value):
         advice.append("本提交缺少可核实的交付记录。")
     require(head == resolve(root, "HEAD"), "检查期间 HEAD 有变化，请重新查询。")
     return dict(ok=True, working_notes=working_notes, branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
-                relation=relation, ahead=ahead, behind=behind, changes=counts, **markers,
+                relation=relation, ahead=ahead, behind=behind, changes=counts, last_version=version,
                 checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
                 more_local=more_local, more_incoming=more_incoming), advice=advice)
 
@@ -155,10 +154,7 @@ def describe(row):
         lines[-1] += f"（领先 {row['ahead']}，落后 {row['behind']}）"
     lines.insert(0, notes_notice(row["working_notes"]))
     lines.append("暂存 {staged}，未暂存 {unstaged}，未跟踪 {untracked}，冲突 {conflicts}".format(**row["changes"]))
-    lines.append("最近收轮 " + (row["last_turn"] or {}).get("tag", "未核实"))
-    for key, label in (("last_baseline", "最近迁入基线"), ("last_version", "最近轮内版本")):
-        if snapshot := row.get(key):
-            lines.append(f"{label} {snapshot['tag']}  {snapshot['commit']}")
+    lines.append(version_notice(row["last_version"]))
     lines.append("自动构建 " + row["auto_build"]["reason"])
     info = row["checkpoint"]
     if info["mode"]:
@@ -172,7 +168,7 @@ def describe(row):
     if review := info.get("review"):
         lines.append(f"整稿审阅 错误 {review['errors']}，警告 {review['warnings']}，建议 {review['suggestions']}"
                      f"  {info['directory']}/review.html")
-    for key, label in (("local", "本地收轮后"), ("incoming", "缓存上游独有")):
+    for key, label in (("local", "本地历史中"), ("incoming", "缓存上游独有")):
         commits = row["requests"][key]
         if commits:
             lines.append(label + "的提示提交 " + "、".join(c[:12] for c in commits)
@@ -190,7 +186,7 @@ def main(argv=None):
     try:
         row = status(args.root)
     except (Refusal, OSError, ValueError):
-        row = dict(ok=False, error="本机仓库状态无法核实，请检查工作根、引用与收轮标签。")
+        row = dict(ok=False, error="本机仓库状态无法核实，请检查工作根和本地引用。")
     print(json.dumps(row, ensure_ascii=False) if args.json else describe(row))
     return 0 if row["ok"] else 1
 

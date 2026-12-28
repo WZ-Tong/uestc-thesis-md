@@ -281,6 +281,43 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual((self.dest / "draft.md").read_bytes(), old)
         self.assertEqual(self.cli()["status"], "reused")
         self.assertEqual(self.cli("--assemble-only")["mode"], "word")
+        reading = self.dest / "reading"
+        reading.mkdir()
+        item = reading / "front"
+        item.mkdir()
+        sample = item / "front.docx"
+        sample.write_bytes(b"independent data")
+        self.assertEqual(self.cli()["status"], "reused")
+        self.assertEqual(sample.read_bytes(), b"independent data")
+        (self.dest / "unexpected.docx").write_bytes(b"unrelated")
+        self.cli(ok=False)
+
+    def test_reading_directory_does_not_authorize_links_or_extra_files(self):
+        self.cli("--assemble-only")
+        # Only Word deliveries can own a reading directory.
+        (self.dest / "reading").mkdir()
+        self.cli("--assemble-only", ok=False)
+
+        other = self.base / "test-word"
+        other.mkdir()
+        names = {*cp.STATS, *cp.DERIVED, *cp.REVIEW, "full.docx"}
+        (other / cp.SUMMARY).write_bytes(cp.encode(dict(schema="thesis-checkpoint/1", commit=self.head,
+            mode="word", outputs={name: cp.digest(b"test") for name in names})))
+        for name in names:
+            (other / name).write_bytes(b"test")
+        spec = dict(draft="draft.md", docx="full.docx")
+        alias = other / "reading"
+        alias.write_bytes(b"authored file")
+        with self.assertRaises(cp.Refusal):
+            cp.existing(other, self.head, spec)
+        alias.unlink()
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.dest), str(alias))
+        else:
+            alias.symlink_to(self.dest, target_is_directory=True)
+        with self.assertRaises(cp.Refusal):
+            cp.existing(other, self.head, spec)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ $uestc-thesis-md 我改了概览，按批注更新正文，再同步概述和计
 <summary>更多对话示例</summary>
 
 ```text
+$uestc-thesis-md 只看前置页，生成一份节选 Word
+$uestc-thesis-md 给我一份省略附录和缩略词表的阅读稿
 $uestc-thesis-md 现在啥情况？先给我最值得做的两件事
 $uestc-thesis-md 检查本机是否适合提交后自动编译，条件满足就开启
 $uestc-thesis-md 立即更新当前文件
@@ -37,7 +39,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 **[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
 
-图表和公式可以[自动编号](references/markdown.md#自动编号)。每次论文提交后，Agent 可按 [Git 交付流程](references/iterations.md#每次提交的成品)生成该版 Word 与交互字数报告。支持按需开启[本机自动构建](references/iterations.md#本机自动构建)。
+图表和公式可以[自动编号](references/markdown.md#自动编号)。每次论文提交后，Agent 可按 [Git 交付流程](references/iterations.md#每次提交的成品)生成该版 Word 与交互字数报告。日常只生成完整版。[节选阅读稿](references/editions.md)按需生成，与原稿一起从本机版本首页打开。支持按需开启[本机自动构建](references/iterations.md#本机自动构建)。
 
 ## Word 排版效果
 
