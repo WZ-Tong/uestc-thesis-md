@@ -1,4 +1,4 @@
-"""Local, explicit private thesis export. Never read a default profile or print input values."""
+"""Author-only command. Resolve one local identity profile or use a blank cover."""
 import argparse
 from hashlib import sha256
 import json
@@ -20,7 +20,9 @@ from word_parts import cover_parts
 
 
 SCRIPTS = Path(__file__).resolve().parent
-BACK = ("acknowledgements", "achievements")
+PROFILE = "profile.json"
+USER_DIR = ".uestc"
+SCOPES = {"project": "项目级", "user": "用户级"}
 TEMPLATE_KEYS = ("cover_file", "declaration_file")
 
 
@@ -86,24 +88,59 @@ def write(path, data):
         f.write(data)
 
 
-def roots(manifest_arg, private_arg, init):
-    manifest, private = explicit(manifest_arg), explicit(private_arg)
-    root = manifest.parent
-    ordinary(manifest)
-    require(manifest.suffix.lower() == ".json" and len(private.parts) >= 2)
-    exists = ordinary(private, missing=init)
-    if exists:
-        require(stat.S_ISDIR(exists.st_mode))
-    private = private.resolve(strict=bool(exists))
+def roots(manifest_arg, root_arg):
+    manifest = explicit(manifest_arg)
+    require(stat.S_ISREG(ordinary(manifest).st_mode) and manifest.suffix.lower() == ".json"
+            and manifest.name.casefold() != PROFILE)
     manifest = manifest.resolve(strict=True)
-    root = manifest.parent
-    project = root.parent.parent if re.fullmatch(r"turn\d+", root.parent.name, re.I) else root
-    for public in (SCRIPTS.parent, project):
-        require(not private.is_relative_to(public) and not public.is_relative_to(private))
-    # No profile in a version-controlled tree, including a checkout above the manuscript.
-    for parent in (private, *private.parents):
-        require(not os.path.lexists(parent / ".git"))
-    return manifest, private
+    folder = manifest.parent
+    project = folder.parent.parent if re.fullmatch(r"turn\d+", folder.parent.name, re.I) else folder
+    root = explicit(root_arg) if root_arg is not None else project
+    ordinary(root)
+    root = root.resolve(strict=True)
+    require(folder.is_relative_to(root) and not root.is_relative_to(SCRIPTS.parent),
+            "迭代根须为稿件目录或其上级，且不能位于技能目录内。")
+    return manifest, root, (project, root, SCRIPTS.parent)
+
+
+def in_repository(path):
+    return any(os.path.lexists(item / ".git") for item in (path, *path.parents))
+
+
+def external(path, protected, create=False):
+    """Require an isolated local folder, rejecting aliases before resolving."""
+    path = explicit(str(path))
+    info = ordinary(path, missing=True)
+    require(not info or stat.S_ISDIR(info.st_mode))
+    path = path.resolve(strict=bool(info))
+    for public in protected:
+        require(not path.is_relative_to(public) and not public.is_relative_to(path),
+                "用户级资料和导出目录须与技能、工程分开。")
+    require(not in_repository(path), "用户级资料和导出目录不能在版本库中。")
+    if create and info is None:
+        path.mkdir(mode=0o700)
+    return path
+
+
+def identity(root, protected, scope=None):
+    """Init selects a destination. Otherwise the first existing profile is final."""
+    for level in ([scope] if scope else SCOPES):
+        folder = root if level == "project" else external(Path.home() / USER_DIR, protected)
+        path = folder / PROFILE
+        if scope or (folder.is_dir() and ordinary(path, missing=True) is not None):
+            if level == "project" and in_repository(folder):
+                print("项目位于版本库中，请忽略 profile.json 并确认该文件未被跟踪。")
+            print(f"已选择{SCOPES[level]}资料。")
+            return path
+    print("未填写个人资料，使用公开题名和占位封面。请用 init --scope project 或 init --scope user 初始化。")
+    return None
+
+
+def output_directory(value, protected):
+    if value is not None:
+        return external(value, protected, create=True)
+    folder = external(Path.home() / USER_DIR, protected, create=True)
+    return external(folder / "exports", protected, create=True)
 
 
 def cover_keys(cfg):
@@ -113,17 +150,20 @@ def cover_keys(cfg):
     return fields.keys()
 
 
-def init_profile(private, cfg):
+def init_profile(path, cfg):
     blank = {"title_zh": "", "title_en": "", "cover": dict.fromkeys(cover_keys(cfg), "")}
-    files = {"profile.json": encode(blank), **{key + ".md": b"" for key in BACK}}
-    require(not any(os.path.lexists(private / name) for name in files), "已有同名资料，未覆盖。")
-    private.mkdir(mode=0o700, exist_ok=True)
-    for name, content in files.items():
-        write(private / name, content)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    try:
+        write(path, encode(blank))
+    except FileExistsError:
+        raise Refusal("已有同名资料，未覆盖。") from None
 
 
-def personal(private, cfg):
-    p = decode(read(private / "profile.json", private=True))
+def personal(profile, cfg):
+    try:
+        p = decode(read(profile, private=True))
+    except (ValueError, OSError):
+        raise Refusal("选定资料无法读取或 JSON 格式无效，请修复后重试。") from None
     fields = cover_keys(cfg)
     titles = ("title_zh", "title_en")
     require(isinstance(p, dict) and set(p) == {"cover", *titles}
@@ -182,7 +222,7 @@ def templates(root, cfg):
     return location
 
 
-def collect(root, manifest, cfg, private, titles):
+def collect(root, manifest, cfg, titles):
     """No tree copies. Include only declared chapters and referenced local assets."""
     draft = root / relative(cfg["paths"]["draft"])
     folder = draft.parent
@@ -190,27 +230,13 @@ def collect(root, manifest, cfg, private, titles):
     sources = [("title", manifest["title"])]
     sources.extend((k, v["file"]) for k, v in manifest["front"].items() if "file" in v)
     sources.extend((row["kind"], row["file"]) for row in manifest["body"])
-    replacements = {}
-    for kind in BACK:
-        extra = private / (kind + ".md")
-        if not os.path.lexists(extra):
-            continue
-        value = read(extra, private=True).decode("utf-8-sig").strip()
-        if value:
-            require(sum(row["kind"] == kind for row in manifest["body"]) == 1,
-                    f"{kind} 在清单中必须有且仅有一个对应章节。")
-            require(not re.search(r"^\s*#(?:\s|$)|!\[|<!--", value, re.M),
-                    f"{kind} 只接受正文，请去除一级标题、图片或写作标记。")
-            replacements[kind] = ("# " + cfg["sections"][kind] + "\n\n" + value + "\n").encode("utf-8")
     for kind, filename in sources:
         rel = relative(filename)
         require(rel.suffix.lower() == ".md" and rel not in files)
         source = root / rel
         data = read(source)
-        if kind == "title":
+        if kind == "title" and titles is not None:
             data = ("# %s\n\n## %s\n" % titles).encode("utf-8")
-        elif kind in replacements:
-            data = replacements[kind]
         files[rel] = data
         origin = source_base(manifest, source, draft)
         content = strip_overview(data.decode("utf-8-sig"), filename)
@@ -251,8 +277,8 @@ def selected_profiles(source, cfg, requested, all_editions):
     return {name: profiles_by_name[name] for name in selected}
 
 
-def export(private, source, cfg, specs, files, location, manifest_name):
-    with tempfile.TemporaryDirectory(prefix=".work-", dir=private) as temp:
+def export(directory, source, cfg, specs, files, location, manifest_name, stub=False):
+    with tempfile.TemporaryDirectory(prefix=".work-", dir=directory) as temp:
         stage = Path(temp)
         # Only this temporary configuration uses an absolute path. The exporter
         # checks both template fingerprints again before reading their parts.
@@ -267,7 +293,8 @@ def export(private, source, cfg, specs, files, location, manifest_name):
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("THESIS_", "PYTHON"))}
         env.update(TEMP=temp, TMPDIR=temp, TMP=temp, PYTHONNOUSERSITE="1")
         cmd = [sys.executable, "-B", "-s", "-X", "utf8", str(SCRIPTS / "export_editions.py"),
-               "--manifest", str(stage / manifest_name), "--embed-images", "--require-cover"]
+               "--manifest", str(stage / manifest_name), "--embed-images",
+               "--strict-cover" if stub else "--require-cover"]
         for name in specs:
             cmd.extend(("--edition", name))
         result = subprocess.run(cmd, cwd=stage, env=env, stdin=subprocess.DEVNULL,
@@ -276,7 +303,7 @@ def export(private, source, cfg, specs, files, location, manifest_name):
         paths = [relative(spec["docx"]) for spec in specs.values()]
         documents = {path: read(stage / path, private=True) for path in paths}
     # A unique directory is created only after all edition checks and staging cleanup.
-    output = Path(tempfile.mkdtemp(prefix="export-", dir=private))
+    output = Path(tempfile.mkdtemp(prefix="export-", dir=directory))
     for rel, data in documents.items():
         target = output / rel
         target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -286,15 +313,16 @@ def export(private, source, cfg, specs, files, location, manifest_name):
 
 
 def perform(args):
-    manifest, private = roots(args.manifest, args.private, args.operation == "init")
+    manifest, project, protected = roots(args.manifest, args.root)
     root = manifest.parent
     source = decode(read(manifest))
     config = relative(source["config"])
     require(config.parent == Path(".") and config.suffix.lower() == ".json"
-            and config.name.casefold() != manifest.name.casefold())
+            and config.name.casefold() not in (manifest.name.casefold(), PROFILE))
     cfg = decode(read(root / config))
+    profile = identity(project, protected, args.scope)
     if args.operation == "init":
-        init_profile(private, cfg)
+        init_profile(profile, cfg)
         return
     paths = cfg["paths"]
     require(paths["project_root"] == ".")
@@ -305,9 +333,20 @@ def perform(args):
     if not any(spec["include_appendices"] for spec in specs.values()):
         source["body"] = [row for row in source["body"] if row["kind"] != "appendix"]
     location = templates(root, cfg)
-    titles = personal(private, cfg)
-    files = collect(root, source, cfg, private, titles)
+    if profile is None:
+        cfg["cover"] = dict.fromkeys(cover_keys(cfg), "")
+        titles = None
+    else:
+        titles = personal(profile, cfg)
+    files = collect(root, source, cfg, titles)
     if args.operation == "check":
+        if titles is None:
+            from assemble_md import split_source_notes
+            data = files[relative(source["title"])].decode("utf-8-sig").replace("\r\n", "\n")
+            visible = strip_overview(split_source_notes(data)[0], source["title"]).strip()
+            match = re.fullmatch(r"# ([^\n]+)\n\n## ([^\n]+)", visible)
+            require(match, "请核对公开稿的中英文题名。")
+            titles = match.groups()
         info = cover_parts(location, cfg, *titles)[-1]
         if info["overflow"]:
             position = re.match(r"(\d+)\.(\d+) ", info["overflow"][0])
@@ -315,12 +354,13 @@ def perform(args):
                 raise Refusal(f"封面第 {position[1]} 页第 {position[2]} 行超出估算容量。")
             raise Refusal("封面超出估算容量。")
     else:
-        export(private, source, cfg, specs, files, location, relative(manifest.name))
+        directory = output_directory(args.out_dir, protected)
+        export(directory, source, cfg, specs, files, location, relative(manifest.name), stub=profile is None)
 
 
 class QuietParser(argparse.ArgumentParser):
     def error(self, message):
-        raise Refusal("请指定操作、--manifest 和 --private。--edition 与 --all-editions 互斥。")
+        raise Refusal("请核对操作、--manifest 和选项，--edition 与 --all-editions 互斥。")
 
 
 def main(argv=None):
@@ -328,11 +368,16 @@ def main(argv=None):
         parser = QuietParser(description=__doc__, allow_abbrev=False)
         parser.add_argument("operation", choices=("init", "check", "export"))
         parser.add_argument("--manifest", required=True)
-        parser.add_argument("--private", required=True)
+        parser.add_argument("--root", help="迭代根目录，默认由清单路径确定")
+        parser.add_argument("--scope", choices=SCOPES, help="仅初始化时必选资料层级")
+        parser.add_argument("--out-dir", help="仅导出时可选的外部保存目录")
         versions = parser.add_mutually_exclusive_group()
         versions.add_argument("--edition", action="append", help="选择清单中的版本，可重复指定不同名称")
         versions.add_argument("--all-editions", action="store_true", help="选择清单中全部版本")
         args = parser.parse_args(argv)
+        require((args.operation == "init") == bool(args.scope),
+                "仅 init 须指定 --scope project 或 --scope user。")
+        require(args.operation == "export" or args.out_dir is None, "仅 export 可使用 --out-dir。")
         require(args.operation != "init" or not (args.edition or args.all_editions),
                 "初始化不需要选择版本。")
         if os.name != "nt":

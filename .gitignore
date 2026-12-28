@@ -1,13 +1,9 @@
-# Private profiles, transient builds and local Word exports
+# Author-only input and local Word output
 profile.json
-private-thesis/
+.uestc/
 .work-*/
 export-*/
 *.docx
-acknowledgements.md
-achievements.md
-!/assets/starter/thesis/acknowledgements.md
-!/assets/starter/thesis/achievements.md
 
 # Python cache
 __pycache__/
