@@ -25,7 +25,7 @@ TEMPLATE_KEYS = ("cover_file", "declaration_file")
 
 
 class Refusal(Exception):
-    """Only fixed messages, never source values, can reach the terminal."""
+    """Only fixed guidance or validated public field names may reach the terminal."""
 
 
 def require(ok, reason="路径或文件不符合隔离要求。"):
@@ -106,11 +106,15 @@ def roots(manifest_arg, private_arg, init):
     return manifest, private
 
 
-def init_profile(private, cfg):
+def cover_keys(cfg):
     fields = cfg["cover"]
     require(isinstance(fields, dict) and fields
             and all(re.fullmatch(r"[a-z][a-z0-9_]*", k) for k in fields))
-    blank = {"title_zh": "", "title_en": "", "cover": dict.fromkeys(fields, "")}
+    return fields.keys()
+
+
+def init_profile(private, cfg):
+    blank = {"title_zh": "", "title_en": "", "cover": dict.fromkeys(cover_keys(cfg), "")}
     files = {"profile.json": encode(blank), **{key + ".md": b"" for key in BACK}}
     require(not any(os.path.lexists(private / name) for name in files), "已有同名资料，未覆盖。")
     private.mkdir(mode=0o700, exist_ok=True)
@@ -120,17 +124,21 @@ def init_profile(private, cfg):
 
 def personal(private, cfg):
     p = decode(read(private / "profile.json", private=True))
-    require(isinstance(p, dict) and set(p) == {"cover", "title_zh", "title_en"}
-            and isinstance(p["cover"], dict) and p["cover"].keys() == cfg["cover"].keys(),
-            "请核对私有资料的字段结构。")
+    fields = cover_keys(cfg)
+    titles = ("title_zh", "title_en")
+    require(isinstance(p, dict) and set(p) == {"cover", *titles}
+            and isinstance(p["cover"], dict), "资料必须包含 cover、title_zh 和 title_en。")
+    require(p["cover"].keys() == fields, "cover 字段与公开配置不符，请保留全部原始键。")
     tpl = cfg["template"]
     required = set(tpl["required_fields"])
-    require(required and required <= p["cover"].keys())
-    for key, val in [*p["cover"].items(), ("title_zh", p["title_zh"]), ("title_en", p["title_en"])]:
-        require(isinstance(val, str) and not re.search(r"[\x00-\x1f\x7f]", val)
-                and not any(token in val for token in tpl["unfilled_tokens"])
-                and (val.strip() or key not in required | {"title_zh", "title_en"}),
-                "请核对题名、封面必填项和占位符。")
+    require(required and required <= fields)
+    # Derive labels only from the public schema, never from a supplied key.
+    for key in (*titles, *fields):
+        label, val = (key, p[key]) if key in titles else ("cover." + key, p["cover"][key])
+        require(isinstance(val, str) and not re.search(r"[\x00-\x1f\x7f]", val),
+                f"{label} 请填写单行字符串。")
+        require(val.strip() or (key not in titles and key not in required), f"{label} 是必填项。")
+        require(not any(token in val for token in tpl["unfilled_tokens"]), f"{label} 请替换占位符。")
     cfg["cover"] = p["cover"]
     cfg["title_break_before"] = {"zh": "auto", "en": "auto"}
     return p["title_zh"].strip(), p["title_en"].strip()
@@ -182,6 +190,18 @@ def collect(root, manifest, cfg, private, titles):
     sources = [("title", manifest["title"])]
     sources.extend((k, v["file"]) for k, v in manifest["front"].items() if "file" in v)
     sources.extend((row["kind"], row["file"]) for row in manifest["body"])
+    replacements = {}
+    for kind in BACK:
+        extra = private / (kind + ".md")
+        if not os.path.lexists(extra):
+            continue
+        value = read(extra, private=True).decode("utf-8-sig").strip()
+        if value:
+            require(sum(row["kind"] == kind for row in manifest["body"]) == 1,
+                    f"{kind} 在清单中必须有且仅有一个对应章节。")
+            require(not re.search(r"^\s*#(?:\s|$)|!\[|<!--", value, re.M),
+                    f"{kind} 只接受正文，请去除一级标题、图片或写作标记。")
+            replacements[kind] = ("# " + cfg["sections"][kind] + "\n\n" + value + "\n").encode("utf-8")
     for kind, filename in sources:
         rel = relative(filename)
         require(rel.suffix.lower() == ".md" and rel not in files)
@@ -189,14 +209,8 @@ def collect(root, manifest, cfg, private, titles):
         data = read(source)
         if kind == "title":
             data = ("# %s\n\n## %s\n" % titles).encode("utf-8")
-        elif kind in BACK:
-            extra = private / (kind + ".md")
-            if os.path.lexists(extra):
-                value = read(extra, private=True).decode("utf-8-sig").strip()
-                if value:
-                    require(not re.search(r"^# |!\[|<!--", value, re.M),
-                            "私有后置材料只接受正文，请去除一级标题、图片或写作标记。")
-                    data = ("# " + cfg["sections"][kind] + "\n\n" + value + "\n").encode("utf-8")
+        elif kind in replacements:
+            data = replacements[kind]
         files[rel] = data
         origin = source_base(manifest, source, draft)
         content = strip_overview(data.decode("utf-8-sig"), filename)
@@ -295,7 +309,11 @@ def perform(args):
     files = collect(root, source, cfg, private, titles)
     if args.operation == "check":
         info = cover_parts(location, cfg, *titles)[-1]
-        require(not info["overflow"], "封面字段超出容量。")
+        if info["overflow"]:
+            position = re.match(r"(\d+)\.(\d+) ", info["overflow"][0])
+            if position:
+                raise Refusal(f"封面第 {position[1]} 页第 {position[2]} 行超出估算容量。")
+            raise Refusal("封面超出估算容量。")
     else:
         export(private, source, cfg, specs, files, location, relative(manifest.name))
 

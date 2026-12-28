@@ -1,0 +1,14 @@
+# Private profiles, transient builds and local Word exports
+profile.json
+private-thesis/
+.work-*/
+export-*/
+*.docx
+acknowledgements.md
+achievements.md
+!/assets/starter/thesis/acknowledgements.md
+!/assets/starter/thesis/achievements.md
+
+# Python cache
+__pycache__/
+*.py[cod]

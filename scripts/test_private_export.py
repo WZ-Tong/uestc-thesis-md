@@ -1,5 +1,6 @@
 """Private export tests. Only synthetic inputs and explicitly supplied public templates."""
 from hashlib import sha256
+from xml.etree import ElementTree as ET
 import json
 import os
 from pathlib import Path
@@ -57,6 +58,7 @@ class PrivateTest(unittest.TestCase):
         self.assertEqual(result.returncode == 0, success, log)
         if self.private.is_dir() and not self.private.is_symlink():
             self.assertFalse(any(self.private.glob(".work-*")))
+        return log
 
     def fill(self):
         self.invoke("init", True)
@@ -95,6 +97,82 @@ class PrivateTest(unittest.TestCase):
         self.invoke("init", private=HERE / "profile")
         self.invoke("init", private=self.base / "other" / ".." / SECRET)
         self.assertFalse((self.root / "profile").exists())
+
+    def test_no_private_git_tree(self):
+        repo = self.base / "checkout"
+        repo.mkdir()
+        for directory in (True, False):
+            marker = repo / ".git"
+            if directory:
+                marker.mkdir()
+            else:
+                marker.write_text("gitdir: not-followed", encoding="ascii")
+            self.invoke("init", private=repo / "vault")
+            self.assertFalse((repo / "vault").exists())
+            if directory:
+                marker.rmdir()
+            else:
+                marker.unlink()
+
+    def test_private_field_errors(self):
+        self.fill()
+        saved = self.profile.read_bytes()
+        for label, value in (("title_en", ""), ("title_zh", SECRET + "\n"),
+                             ("cover.student_id", 123), ("cover.discipline", self.config["template"]["placeholder"])):
+            data = json.loads(saved)
+            if label.startswith("cover."):
+                data["cover"][label.split(".")[1]] = value
+            else:
+                data[label] = value
+            write_json(self.profile, data)
+            with self.assertRaises(private_export.Refusal) as exc:
+                private_export.personal(self.private, self.config)
+            self.assertIn(label, str(exc.exception))
+            self.assertNotIn(SECRET, str(exc.exception))
+        data = json.loads(saved)
+        data["cover"][SECRET] = SECRET
+        write_json(self.profile, data)
+        with self.assertRaises(private_export.Refusal) as exc:
+            private_export.personal(self.private, self.config)
+        self.assertNotIn(SECRET, str(exc.exception))
+
+    def test_optional_backmatter(self):
+        self.fill()
+        data = json.loads(self.manifest.read_bytes())
+        titles = private_export.personal(self.private, self.config)
+        def collect():
+            return private_export.collect(self.root, data, self.config, self.private, titles)
+        for kind in private_export.BACK:
+            extra = self.private / (kind + ".md")
+            row = next(r for r in data["body"] if r["kind"] == kind)
+            path = Path(row["file"])
+            self.assertIn(extra.read_bytes(), collect()[path])
+            data["body"].remove(row)
+            with self.assertRaises(private_export.Refusal):
+                collect()
+            data["body"].append(row)
+            extra.write_text("  # " + SECRET, encoding="utf-8")
+            with self.assertRaises(private_export.Refusal):
+                collect()
+            extra.write_text("  \n", encoding="utf-8")
+            self.assertEqual(collect()[path], (self.root/path).read_bytes())
+            extra.unlink()
+            self.assertEqual(collect()[path], (self.root/path).read_bytes())
+
+    @unittest.skipUnless(os.name == "nt", "Windows junction")
+    def test_frozen_template_junction(self):
+        import _winapi
+        shared = self.base / "shared/templates"
+        shared.mkdir(parents=True)
+        for target in (shared, self.root):
+            book = self.base / "turn" / target.name
+            book.mkdir(parents=True)
+            _winapi.CreateJunction(str(target), str(book / "templates"))
+            if target == shared:
+                self.assertEqual(private_export.template_dir(book, "templates"), shared)
+            else:
+                with self.assertRaises(private_export.Refusal):
+                    private_export.template_dir(book, "templates")
 
     def test_tampered_template_hash(self):
         self.fill()
@@ -207,7 +285,7 @@ class PrivateTest(unittest.TestCase):
         data = json.loads(initial)
         data["cover"]["author"] = ""
         write_json(self.profile, data)
-        self.invoke("export")
+        self.assertIn("cover.author", self.invoke("export"))
         self.profile.write_bytes(initial)
         alias = self.base / "alias"
         os.link(self.profile, alias)
@@ -249,7 +327,9 @@ class PrivateTest(unittest.TestCase):
         for doc in added:
             with ZipFile(self.private / doc) as z:
                 xml = z.read("word/document.xml").decode("utf-8")
-                for term in (SECRET, "虚构感谢", "虚构成果", "虚构测试题名"):
+                props = ET.fromstring(z.read("docProps/core.xml"))
+                self.assertEqual(props.findtext("{http://purl.org/dc/elements/1.1/}title"), "虚构测试题名")
+                for term in (SECRET, "虚构感谢", "虚构成果", "虚构测试题名", "Synthetic Thesis"):
                     self.assertTrue(term in xml, "Missing synthetic content")
                 self.assertFalse("NotAllowedInPrivateWord" in xml)
                 self.assertFalse("appendix-only" in xml)
