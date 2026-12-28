@@ -1,17 +1,21 @@
 ---
 name: uestc-thesis-md
-description: 辅助构思、撰写与审校电子科技大学中文学术硕士论文，按校方格式将分章或单篇 Markdown 导出为 Word。用于章节定位、审读交接、图表公式和引用检查、字数统计、成品核验与作者本机填写指导。
+description: 辅助构思、撰写与审校电子科技大学中文学术硕士论文，按校方格式将分章或单篇 Markdown 导出为 Word。用于分章建稿、按目录或 Git 记录轮次、章节定位、审读交接、图表公式和引用检查、字数统计、成品核验与作者本机填写指导。
 ---
 
 # 电子科技大学学术硕士论文
 
 帮助作者把研究材料写成可核验的论文，按需排版为 Word。在 Codex 中输入 `$uestc-thesis-md`，说明要解决的问题、可用材料和允许改动的范围。交付用户所要的大纲、修订稿、核查意见或成品即可，只查阅对应任务的说明。
 
+## 首次建稿先定目录
+
+只需构思、写片段或改已有稿时，直接处理材料。用户要新建分章工程时，在技能目录外选[论文根与轮次管理方式](references/getting-started.md#首次建稿)。在技能根运行 `python -B -X utf8 scripts/project.py init --root <新论文根>`。普通新目录或空目录按轮建 `turn01/work/manifest.json`，共用 `shared/templates/`。独立空 Git 仓库在根目录维护 `manifest.json`、`templates/` 和一份 README，靠[收轮提交](references/iterations.md#用提交记录一轮)区分轮次。
+
 ## 接续已有论文先读什么
 
-**仅在获准接续项目时**，先读论文根 `README.md` 的「接手」，再按链接查看当前轮的「下一步」，核对验收目标、可编辑源和最近冻结稿。单目录项目沿用根页。用户只指定一章或片段时，直接处理指定内容，不为接手扩大读取范围。
+**仅在获准接续项目时**，先读论文根 `README.md` 的「接手」，再按链接查看当前轮的「下一步」，核对验收目标、可编辑源和最近冻结稿。目录模式看轮页，Git 模式看同一根页。结构不明时可用 `python -B -X utf8 scripts/project.py inspect --root <论文根> --json` 只读辨认，不在旧稿上初始化或迁移。用户只指定一章或片段时，直接处理指定内容，不为接手扩大读取范围。
 
-每次实质小迭代后，在获准更新的[同一份轮内记录](references/iterations.md#一轮怎么做)保留结果、实查范围、未决和当时建议，更新唯一有效的「下一步」。冻结一稿可以继续本轮，达到本轮目标后再按[收轮清单](references/iterations.md#何时收轮)处理。纯阅读不改入口，未获写入授权时在答复中给出建议。
+每次实质小迭代后，在获准更新的[同一份轮内记录](references/iterations.md#一轮怎么做)保留结果、实查范围、未决和当时建议，更新唯一有效的「下一步」。冻结一稿可以继续本轮，达到本轮目标后再按[收轮清单](references/iterations.md#何时收轮)处理。纯阅读不改入口，未获写入授权时在答复中给出建议。未经明确授权不提交或推送。
 
 ## 从用户给的材料开始
 
@@ -33,7 +37,7 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 
 ## 按任务查阅
 
-- **初次使用或新建**　见[安装](references/getting-started.md#安装技能)、[对话示例](references/getting-started.md#对话用法)与[快速开始](references/getting-started.md#快速开始)。从[起步示例](assets/starter/manifest.json)取必要输入到技能目录外的[工作目录](references/getting-started.md#工作目录)。
+- **初次使用或新建**　见[安装](references/getting-started.md#安装技能)、[对话示例](references/getting-started.md#对话用法)与[快速开始](references/getting-started.md#快速开始)。[起步清单](assets/starter/manifest.json)列出各章相对[工作目录](references/getting-started.md#工作目录)的路径。
 - **写作与定位**　[分章概览](references/overview.md)读取全部正文和附录。按 [Markdown 约定](references/markdown.md)处理标题、文献和公式。如 `$n=a+b$` 或独立一行的 `$$ n=a+b \tag{1-1} $$`。[图片路径](references/figures.md)相对分章。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
 - **作者资料**　只提供[本机填写指引](references/private.md)。不查找或读取档案和私人成品，不代跑 `private_export.py`。致谢只用获准的脱敏提纲，成果只润色已有事实，不推断署名、归属或发表状态。
@@ -42,7 +46,7 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 
 ## 运行
 
-直接调用安装目录的脚本。以下示例在技能根目录用 PowerShell 7 和 Python 3.10 或更高版本运行。按实际工作稿调整文件名，单篇稿可略去 `$manifest`。显式传参，无需设置环境变量。
+直接调用安装目录的脚本。以下示例在技能根目录用 PowerShell 7 和 Python 3.10 或更高版本运行。按实际工作稿调整文件名，`$work` 指含清单的工作目录，目录模式通常是 `turn01/work/`，Git 模式是仓库根。单篇稿可略去 `$manifest`。显式传参，无需设置环境变量。
 
 ~~~powershell
 $python = 'python'

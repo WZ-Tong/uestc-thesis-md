@@ -1,0 +1,302 @@
+"""Exercise project setup in isolated temporary roots with only public inputs."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from urllib.parse import unquote
+
+import check_skill
+import project
+
+
+SCRIPTS = Path(__file__).resolve().parent
+GIT = shutil.which("git")
+CANARY = "SyntheticOnlyQ7"
+
+
+def snapshot(root):
+    return {p.relative_to(root): (p.stat().st_mtime_ns, p.read_bytes()) if p.is_file() else None
+            for p in root.rglob("*")}
+
+
+class ProjectCLI(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.root = self.base / ("试稿 " + CANARY)
+        home = self.base / "home"
+        (home / ".uestc").mkdir(parents=True)
+        (home / ".uestc/profile.json").write_text(CANARY, encoding="utf-8")
+        self.env = {k: v for k, v in os.environ.items()
+                    if not k.upper().startswith(("GIT_", "THESIS_", "PYTHON", "XDG_"))}
+        self.env.update(HOME=str(home), USERPROFILE=str(home), APPDATA=str(home),
+                        LOCALAPPDATA=str(home), XDG_CONFIG_HOME=str(home), HOMEDRIVE=home.drive,
+                        HOMEPATH=str(home)[len(home.drive):], TEMP=str(self.base), TMP=str(self.base),
+                        TMPDIR=str(self.base), GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                        GIT_TERMINAL_PROMPT="0", GIT_CEILING_DIRECTORIES=str(self.base))
+
+    def command(self, *args):
+        return subprocess.run(args, cwd=self.base, env=self.env, text=True, encoding="utf-8",
+                              capture_output=True, timeout=30)
+
+    def cli(self, action, *flags, ok=True):
+        before = snapshot(self.base) if action == "inspect" or not ok else None
+        result = self.command(sys.executable, "-B", "-X", "utf8", SCRIPTS / "project.py",
+                              action, "--root", self.root, "--json", *flags)
+        self.assertNotIn(CANARY, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 0 if ok else 1, result.stderr or result.stdout)
+        data = json.loads(result.stdout)
+        self.assertIs(data["ok"], ok)
+        self.assertEqual(data["action"], action)
+        if before is not None:
+            self.assertEqual(snapshot(self.base), before)
+        return data
+
+    def repository(self, root):
+        if not GIT:
+            self.skipTest("requires Git for temporary repository setup")
+        result = self.command(GIT, "init", "--quiet", "--template=", root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def check_links(self, readme):
+        text = readme.read_text(encoding="utf-8")
+        self.assertNotIn(CANARY, text)
+        _, links = check_skill.markdown(text)
+        self.assertTrue(links, readme)
+        for _, addr, _ in links:
+            if addr.startswith(("https://", "http://")):
+                continue
+            name, _, anchor = unquote(addr).partition("#")
+            dest = (readme.parent / name).resolve() if name else readme
+            self.assertTrue(dest.is_relative_to(self.root) and dest.exists(), addr)
+            if anchor:
+                self.assertIn(anchor, check_skill.markdown(dest.read_text(encoding="utf-8"))[0])
+
+    def check_inputs(self, relative, templates):
+        manifest = self.root / relative
+        meta = json.loads(manifest.read_bytes())
+        config = json.loads((manifest.parent / meta["config"]).read_bytes())
+        self.assertFalse(any(config["cover"].values()))
+        self.assertEqual(config["paths"]["template_dir"], templates)
+        self.assertTrue((manifest.parent / templates).resolve().is_dir())
+        self.assertTrue((self.root / ".gitignore").is_file())
+        ignore = (self.root / ".gitignore").read_text(encoding="utf-8")
+        for rule in ("profile.json", "*.docx", "templates/"):
+            self.assertIn(rule, ignore)
+        starter = SCRIPTS.parent / "assets/starter"
+        names = ["manifest.json", meta["title"], "materials/figures.json",
+                 *(v["file"] for v in meta["front"].values() if "file" in v),
+                 *(v["file"] for v in meta["body"])]
+        for name in names:
+            source, copy = starter / name, manifest.parent / name
+            self.assertEqual(source.read_bytes(), copy.read_bytes())
+            self.assertFalse(source.samefile(copy))
+        self.assertFalse(list(self.root.rglob("profile.json")))
+        self.assertFalse(list(self.root.rglob("*.docx")))
+        self.check_links(self.root / "README.md")
+        draft = manifest.parent / config["paths"]["draft"]
+        self.assertFalse(draft.exists())
+        for tool, flags in [("check_project", ["--json"]), ("assemble_md", []),
+                            ("assemble_md", ["--check"])]:
+            result = self.command(sys.executable, "-B", "-X", "utf8", SCRIPTS / (tool + ".py"),
+                                  "--manifest", manifest, *flags)
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+            data = json.loads(result.stdout)
+            if tool == "check_project":
+                self.assertEqual(data["errors"], 0)
+            else:
+                self.assertTrue(data["include_appendices"])
+        self.assertTrue(draft.is_file())
+
+    def test_new_root_without_git(self):
+        self.env["PATH"] = ""
+        info = self.cli("init")
+        self.assertEqual(info["mode"], "folders")
+        self.assertEqual(info["entry"], "README.md")
+        self.assertEqual(info["manifest"], "turn01/work/manifest.json")
+        self.check_links(self.root / "turn01/README.md")
+        seen = self.cli("inspect")
+        self.assertEqual(seen["mode"], "folders")
+        self.assertIsNone(seen["manifest"])
+        self.assertIsNone(seen["last_turn"])
+        self.cli("init", ok=False)
+        self.check_inputs(info["manifest"], "../../shared/templates")
+
+    def test_existing_empty_directory(self):
+        self.root.mkdir()
+        info = self.cli("inspect")
+        self.assertEqual(info["mode"], "folders")
+        self.assertIsNone(info["entry"])
+        self.cli("init", "--mode", "git", ok=False)
+        self.assertEqual(self.cli("init", "--mode", "folders")["mode"], "folders")
+
+    def test_never_infer_git_from_parent(self):
+        parent = self.base / "parent"
+        self.repository(parent)
+        self.root = parent / "child"
+        self.root.mkdir()
+        self.assertEqual(self.cli("inspect")["mode"], "folders")
+        self.cli("init", "--mode", "git", ok=False)
+        self.assertEqual(self.cli("init")["mode"], "folders")
+
+    def test_empty_repository(self):
+        self.repository(self.root)
+        old_git = snapshot(self.root / ".git")
+        self.assertEqual(self.cli("inspect")["mode"], "git")
+        info = self.cli("init")
+        self.assertEqual(info["mode"], "git")
+        self.assertEqual(info["manifest"], "manifest.json")
+        self.assertFalse((self.root / "turn01").exists())
+        self.assertEqual(old_git, snapshot(self.root / ".git"))
+        seen = self.cli("inspect")
+        self.assertEqual(seen["mode"], "git")
+        self.assertIsNone(seen["last_turn"])
+        self.cli("init", ok=False)
+        self.check_inputs(info["manifest"], "templates")
+
+    def test_folder_project_stays_folders_in_git(self):
+        self.repository(self.root)
+        (self.root / "turn02").mkdir()
+        (self.root / "turn19").mkdir()
+        seen = self.cli("inspect")
+        self.assertEqual(seen["mode"], "folders")
+        self.assertIsNone(seen["manifest"])
+        self.cli("init", "--mode", "git", ok=False)
+
+    def test_existing_single_and_mixed_layout(self):
+        self.root.mkdir()
+        (self.root / "manifest.json").write_text(CANARY, encoding="utf-8")
+        info = self.cli("inspect")
+        self.assertEqual(info["mode"], "single")
+        self.assertEqual(info["manifest"], "manifest.json")
+        self.cli("init", ok=False)
+        (self.root / "turn01").mkdir()
+        self.assertEqual(self.cli("inspect", ok=False)["mode"], "unknown")
+        self.cli("init", "--mode", "folders", ok=False)
+
+    def test_protect_existing_files(self):
+        for name in ("README.md", "profile.json", "word_config.json", CANARY + ".md"):
+            with self.subTest(file=name):
+                self.root = self.base / name.replace(".", "-")
+                self.root.mkdir()
+                (self.root / name).write_text(CANARY, encoding="utf-8")
+                self.cli("init", ok=False)
+
+    def test_relative_root_and_invalid_arguments(self):
+        self.root.mkdir()
+        info = self.command(sys.executable, "-B", "-X", "utf8", SCRIPTS / "project.py",
+                            "inspect", "--root", self.root.name, "--json")
+        self.assertEqual(info.returncode, 0, info.stderr)
+        self.assertEqual(json.loads(info.stdout)["mode"], "folders")
+        for flags in [("inspect",), ("init", "--root", self.root, "--mode", "other")]:
+            result = self.command(sys.executable, "-B", "-X", "utf8", SCRIPTS / "project.py", *flags)
+            self.assertEqual(result.returncode, 2)
+        self.assertFalse(any(self.root.iterdir()))
+
+    def test_root_must_be_directory(self):
+        self.root.write_text(CANARY, encoding="utf-8")
+        self.cli("inspect", ok=False)
+        self.cli("init", ok=False)
+
+    def test_reject_git_without_executable(self):
+        (self.root / ".git").mkdir(parents=True)
+        self.env["PATH"] = ""
+        self.cli("inspect", ok=False)
+        self.cli("init", ok=False)
+
+    def test_forced_folders_in_empty_repository(self):
+        self.repository(self.root)
+        self.assertEqual(self.cli("init", "--mode", "folders")["mode"], "folders")
+        self.assertEqual(self.cli("inspect")["mode"], "folders")
+
+    def test_git_requires_empty_work_tree(self):
+        self.repository(self.root)
+        (self.root / ".gitignore").write_text(CANARY, encoding="utf-8")
+        self.cli("init", "--mode", "git", ok=False)
+        self.cli("init", ok=False)
+
+    def test_bad_path_and_missing_parent(self):
+        parent = self.root
+        self.root = parent / "child"
+        self.cli("init", ok=False)
+        parent.mkdir()
+        self.root = parent / ".." / "other"
+        self.cli("init", ok=False)
+
+    def test_last_turn_only_uses_first_parent_trailers(self):
+        sha = "a" * 40
+        log = "b" * 40 + "\t\n" + sha + "\tThesis-Turn: 2\n" + "c" * 40 + "\tThesis-Turn: 1\n"
+        with patch.object(project, "git", return_value=log) as call:
+            self.assertEqual(project.last_turn(self.root), dict(number=2, commit=sha))
+            self.assertIn("--first-parent", call.call_args.args)
+        for marker in ("", "Thesis-Turn: 0", "Thesis-Turn: 3 draft", "Thesis-Turn: 2,Thesis-Turn: 3"):
+            with self.subTest(marker=marker), patch.object(project, "git",
+                                                           return_value=sha + "\t" + marker + "\n"):
+                self.assertIsNone(project.last_turn(self.root))
+
+    def test_distribution_scans_template_text_without_parsing_unexpanded_links(self):
+        folder = self.root / "assets/project"
+        folder.mkdir(parents=True)
+        template = folder / "README.md.in"
+        template.write_text("[input](work/manifest.json)\napi_key=" + CANARY, encoding="utf-8")
+        errors = check_skill.check(self.root)["errors"]
+        self.assertEqual([e["code"] for e in errors if e["file"] == "assets/project/README.md.in"],
+                         ["private-text"])
+
+    def test_partial_failure_keeps_concurrent_file(self):
+        self.root.mkdir()
+        owner = self.root / "README.md"
+        original = Path.open
+
+        def competing_open(path, mode="r", *args, **kwargs):
+            if path == owner and mode == "xb":
+                with original(path, "xb") as stream:
+                    stream.write(b"independent")
+            return original(path, mode, *args, **kwargs)
+
+        with patch.object(Path, "open", competing_open), self.assertRaises(FileExistsError):
+            project.initialize(self.root, {"mode": "folders"})
+        self.assertEqual(list(self.root.iterdir()), [owner])
+        self.assertEqual(owner.read_bytes(), b"independent")
+
+    def test_inspect_uses_names_only(self):
+        self.root.mkdir()
+        for name in ("README.md", "profile.json", "manifest.json"):
+            (self.root / name).write_bytes(b"\xff")
+        with patch.object(Path, "open", side_effect=AssertionError("unexpected read")):
+            self.assertEqual(project.detect(self.root)["mode"], "single")
+
+    def test_reparse_point_cannot_supply_a_turn(self):
+        turn = self.root / "turn01"
+        turn.mkdir(parents=True)
+        original = Path.lstat
+
+        def flagged(path):
+            info = original(path)
+            if path == turn:
+                return SimpleNamespace(st_mode=info.st_mode, st_file_attributes=0x400)
+            return info
+
+        with patch.object(Path, "lstat", flagged), self.assertRaises(project.Refusal):
+            project.detect(self.root)
+
+    def test_no_symlink_root(self):
+        target = self.base / "target"
+        target.mkdir()
+        try:
+            self.root.symlink_to(target, target_is_directory=True)
+        except OSError:
+            self.skipTest("symlinks unavailable")
+        self.cli("inspect", ok=False)
+        self.cli("init", ok=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

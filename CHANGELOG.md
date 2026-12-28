@@ -1,3 +1,9 @@
+# 19.2.0 按目录或 Git 提交管理论文轮次
+
+- 新增 [`project.py init`](references/getting-started.md#首次建稿)，为普通空目录或独立空 Git 仓库准备分章工程、接手说明与模板目录。[`inspect`](references/getting-started.md#辨认已有工程) 只读辨认已有结构，不迁移旧稿。
+- 说明[轮内多次修订与收轮](references/iterations.md#用提交记录一轮)。Git 模式通过收轮提交的 `Thesis-Turn` 尾注找回历史。建稿和检查均不自动提交或推送。
+- 明确[工作源、试导出与冻结依据](references/iterations.md#跨稿共享与归档)，保留实际交付件的核验结果和存档位置，个人资料与 Word 不进入公开仓库。
+
 # 19.1.2 项目续作与收轮
 
 - 在[技能入口](SKILL.md#接续已有论文先读什么)说明项目续作的阅读顺序。单章或片段任务仍按授权范围处理。

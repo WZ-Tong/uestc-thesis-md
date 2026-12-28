@@ -1,0 +1,14 @@
+# Local profile, templates and private exports
+profile.json
+.uestc/
+templates/
+*.docx
+.work-*/
+export-*/
+
+# Derived files
+build/
+generated/
+validation/
+counts/
+**/thesis/draft*.md

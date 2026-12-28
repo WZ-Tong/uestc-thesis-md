@@ -90,7 +90,7 @@ def inventory(root, error):
             elif stat.S_ISDIR(info.st_mode):
                 if folder == root and name not in PUBLIC_DIRS:
                     continue
-                if folder == root / "assets" and name not in {"starter", "demo", "screenshots"}:
+                if folder == root / "assets" and name not in {"starter", "demo", "screenshots", "project"}:
                     continue
                 dirs.add(rel)
                 pending.append(path)
@@ -129,7 +129,8 @@ def check(root):
             if name.startswith(GALLERY):
                 error(name, 1, "gallery", "截图目录仅收录 PNG 文件")
                 continue
-            if path.suffix.lower() not in {".md", ".yaml", ".yml", ".json", ".svg", ".html", ".py"}:
+            template = name.startswith("assets/project/") and path.suffix.lower() == ".in"
+            if not template and path.suffix.lower() not in {".md", ".yaml", ".yml", ".json", ".svg", ".html", ".py"}:
                 continue
             text = path.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeError):

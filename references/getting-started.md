@@ -1,8 +1,49 @@
 # 安装、对话与命令行
 
-第一次使用时，先用一段材料写清一个结论。准备好问题和获准使用的记录即可，不需要建工程、下载模板或学习参数。读者能从正文找到计算依据和适用范围，这次写作就有了可交付的结果。
+只需一段文字时，直接从[材料与研究问题](#从材料到正文)开始。准备长期写作时，先选论文根目录和轮次管理方式。已有稿件请[辨认现有结构](#辨认已有工程)，保留原路径和独立修改。
 
-[安装技能](#安装技能) · [从材料到正文](#从材料到正文) · [修改已有稿](#对话用法) · [工作目录](#工作目录) · [终端试用](#快速开始) · [选版](#选择导出版本) · [作者填写](private.md)
+[安装技能](#安装技能) · [首次建稿](#首次建稿) · [工作目录](#工作目录) · [修改已有稿](#对话用法) · [终端试用](#快速开始) · [选版](#选择导出版本) · [作者填写](private.md)
+
+## 首次建稿
+
+**论文根**放整个项目的接手入口。**工作目录**放清单、配置和可编辑分章。先选一种方式。两种方式使用相同的排版规则。目录模式按轮保留工作副本，Git 模式在稳定路径修订并用提交保存历史。
+
+| 选择 | 论文根的初始状态 | 工作目录 | 模板位置（相对论文根） |
+| --- | --- | --- | --- |
+| 按目录 `folders` | 新路径或空目录 | `turn01/work/`，以后按轮保存 | `shared/templates/` |
+| 按提交 `git` | 已准备好的独立空 Git 仓库，仅有 `.git` | 仓库根，文件位置保持稳定 | `templates/` |
+
+在 Codex 对话中可直接请求建稿。例如，下面的 `paper/` 是技能目录外的新路径。
+
+~~~text
+$uestc-thesis-md 在 paper/ 按目录建立第一轮分章工程。目标是让读者能从两组记录复算总体合格率。告诉我第一章在哪里写，保留待补项，不导出。
+~~~
+
+也可在技能根目录打开 PowerShell 7，使用 Python 3.10 或更高版本。下面是同一任务的建稿命令，选对话或终端其中一种即可。
+
+~~~powershell
+$root = Read-Host '新论文根的绝对路径，父目录须已存在'
+python -B -X utf8 scripts/project.py init --root $root
+~~~
+
+默认 `--mode auto` 按表选择。上级目录属于 Git 仓库不会使普通子目录自动成为 Git 模式。要明确限定，可追加 `--mode folders` 或 `--mode git`。后者需要可用的 Git 和独立空仓库，脚本不会替你初始化 Git。仓库不能已有提交、引用、暂存内容、稀疏检出或 `.git` 之外的文件。如仓库已有文件，在原结构中继续写作。不要清空目录来运行 `init`。
+
+**建稿成功后**，从根 `README.md` 的「接手」进入「下一步」。目录模式在 `turn01/README.md` 记第一轮目标，Git 模式在根页记录。先将目标、收轮条件和「下一步」的示例换成本轮任务。再按返回的清单打开相对清单目录的 `thesis/chapters/ch01.md`，将示例文字、图位和题录换成自己的材料。未核实的内容标为待补。模板目录初始为空，写作和单章检查无需校方模板。建稿没有冻结任何版本。如何在同一轮多次修改、留存成品和收轮，见[论文迭代与交接](iterations.md#一轮怎么做)。
+
+## 辨认已有工程
+
+仅在获准查看项目结构时，从技能根运行以下只读命令。指定论文根，避免误把某个工作目录当作全项目。Git 模式还会读取当前分支第一父链上的提交号和轮次尾注，需有查看提交历史的权限。只查一章时直接使用该章文件或已授权的清单。
+
+~~~powershell
+$root = Read-Host '已有论文根的绝对路径'
+python -B -X utf8 scripts/project.py inspect --root $root --json
+~~~
+
+- `folders` 表示有按轮目录的结构，即便根是 Git 仓库也优先沿用。检查不会猜哪一轮在写，`manifest` 为空时沿根页的「接手」链接查找。
+- `git` 使用根清单和根 README。`last_turn` 返回可核实的最近一次[收轮记录](iterations.md#用提交记录一轮)的轮号和提交号。为空时回到根页确认，不据此推断当前轮号。
+- 既有 `single` 工程按原清单和同页说明继续。若同时存在根清单和轮目录，或无法识别结构，会返回 `unknown` 并以非零状态退出。按用户指定的源文件和交接记录定位，不运行初始化覆盖旧稿。
+
+`inspect` 也可在建稿前预览模式。新路径或空目录会返回 `folders`，独立空仓库返回 `git`，此时还没有入口和清单。两条命令都支持 `--json`，检查 `ok` 和 `reason` 后，再根据 `entry` 和 `manifest` 定位实际文件。路径应在技能目录外，使用实际目录，避开 `..` 和联接。识别目录不意味着可以读取全部文件。两种方式都不自动提交、推送或迁移论文。
 
 ## 从材料到正文
 
@@ -42,39 +83,33 @@ $uestc-thesis-md 可以读取 work/thesis/chapters/ch02.md 全章。只改 2.2 �
 
 ### 按需选择其他任务
 
-以下每条可单独发送。新建时用空目录，读取现有稿时说明授权和脱敏范围。
-
-**新建**
-
-~~~text
-$uestc-thesis-md 请用公开起步示例在 work/ 新建脱敏分章工程，保留空白封面字段和待绘图位，说明各章在哪里编辑。
-~~~
+以下每条可单独发送。假设在论文根打开对话，目录模式以第一轮为例。Git 模式把 `turn01/work/manifest.json` 换为 `manifest.json`。已有工程沿用实际路径。
 
 **只查一章**
 
 ~~~text
-$uestc-thesis-md 只读 work/manifest.json 和其中的第一章，检查标题层级、公式和待补内容，标出文件名和行号，不打开其他分章。
+$uestc-thesis-md 只读 turn01/work/manifest.json 和其中的第一章，检查标题层级、公式和待补内容，标出文件名和行号，不打开其他分章。
 ~~~
 
 **整稿预检**
 
 ~~~text
-$uestc-thesis-md work/manifest.json 对应工程已整体脱敏，含致谢与科研成果。请只读检查全稿，列出引文、图表和公式问题的文件名、行号与修复建议，不改稿、不导出。
+$uestc-thesis-md turn01/work/manifest.json 对应工程已整体脱敏，含致谢与科研成果。请只读检查全稿，列出引文、图表和公式问题的文件名、行号与修复建议，不改稿、不导出。
 ~~~
 
 **统计**
 
 ~~~text
-$uestc-thesis-md 请按 work/manifest.json 读取脱敏正文和附录，统计各章汉字数，附录单列，在新目录 counts/review/ 生成交互网页和 JSON。
+$uestc-thesis-md 请按 turn01/work/manifest.json 读取脱敏正文和附录，统计各章汉字数，附录单列，在新目录 counts/review/ 生成交互网页和 JSON。
 ~~~
 
 **导出**
 
 ~~~text
-$uestc-thesis-md 请按 work/manifest.json 核对整套脱敏稿和模板，嵌入已有本地图件，导出完整版 Word，报告成品路径、正文汉字数和待填项，保留已有输出。
+$uestc-thesis-md 请按 turn01/work/manifest.json 核对整套脱敏稿和模板，嵌入已有本地图件，导出完整版 Word，报告成品路径、正文汉字数和待填项，保留已有输出。
 ~~~
 
-起步工程的示例统计网页在 `work/counts/review/index.html`，完整版 Word 在 `work/build/thesis.docx`。已有工程以清单和配置为准。
+输出路径相对清单目录。示例统计网页在 `counts/review/index.html`，完整版 Word 在 `build/thesis.docx`。已有工程以清单和配置为准。
 
 ## 工作目录
 
@@ -82,10 +117,10 @@ $uestc-thesis-md 请按 work/manifest.json 核对整套脱敏稿和模板，嵌�
 
 如果作者一直在同一个 Markdown 文件里维护题名、摘要、正文及后置部分，这份[完整单篇稿](word.md#单篇稿件)本身就是编辑源，不需要为它建立分章清单。
 
-一个工作稿只维护一套分章和图片。下图以起步工程为例，加入演示图片和装配结果后，目录如下。
+一个工作稿只维护一套分章和图片。下面展示加入演示图与装配结果后的工作目录内部。目录模式在 `turn01/work/` 下，Git 模式直接在仓库根。
 
 ~~~text
-work/
+工作目录/
 ├─ manifest.json               分章顺序、版别与输出
 ├─ word_config.json            模板、样式与默认路径
 ├─ thesis/
@@ -99,15 +134,15 @@ work/
 └─ build/                      导出的 Word
 ~~~
 
-在 `thesis/chapters/ch01.md` 中用 `../figures/samples/group-a.svg` 引图。该路径相对分章所在目录，装配为 `thesis/draft.md` 时自动改为 `figures/samples/group-a.svg`。可[复现演示](../assets/demo/README.md)查看实际效果。图件按稳定主题分子目录，正文和附录可引用同一文件。各版从清单装配，合稿位于 `thesis/` 下。校方模板和原始证据可在迭代根共享，插入论文的文件须保留在稿内。详见[图件路径](figures.md)和[跨稿归档](iterations.md#跨稿共享与归档)。
+在 `thesis/chapters/ch01.md` 中用 `../figures/samples/group-a.svg` 引图。该路径相对分章所在目录，装配为 `thesis/draft.md` 时自动改为 `figures/samples/group-a.svg`。可[复现演示](../assets/demo/README.md)查看实际效果。图件按稳定主题分子目录，正文和附录可引用同一文件。各版从清单装配，合稿位于 `thesis/` 下。目录模式在清单同级配置中以 `../../shared/templates` 引用模板，Git 模式使用本地 `templates`。两种模式都按原始出处保留证据，插入论文的图件放在稿内。详见[图件路径](figures.md)和[跨稿归档](iterations.md#跨稿共享与归档)。
 
 ## 私有资料由作者在本机合入
 
-真实题名和封面由[作者本人填写](private.md)。致谢和科研成果在清单指定的分章中，普通合稿和 Word 也会带入。交给 Agent 前先脱敏相关分章和衍生文件，不提供个人档案或实名成品。
+真实题名和封面由[作者本人填写](private.md)。致谢和科研成果在清单指定的分章中，普通合稿和 Word 也会带入。交给 Agent 前先脱敏相关分章和衍生文件，不提供个人档案或实名成品。初始 `.gitignore` 已覆盖个人档案、模板与常用导出路径。提交前仍须核对实际文件，Word、个人档案和未脱敏材料不提交到公开仓库。
 
 ## 安装技能
 
-准备 Git 和 Python 3.10 及以上版本。在**终端**执行下面的 PowerShell 7 命令，安装到当前用户的技能目录。若只供一个仓库使用，在仓库根目录将第一行的 `$HOME` 换成 `$PWD`。两种位置任选其一，已安装则跳过。
+下面的克隆命令需要 Git，运行脚本使用 Python 3.10 或更高版本。在**终端**执行下面的 PowerShell 7 命令，安装到当前用户的技能目录。若只供一个仓库使用，在仓库根目录将第一行的 `$HOME` 换成 `$PWD`。两种位置任选其一，已安装则跳过。若要用 Git 模式新建论文，请先用用户级安装，避免预先在空论文仓库写入技能目录。
 
 ~~~powershell
 $skill = Join-Path $HOME '.agents/skills/uestc-thesis-md'
@@ -135,11 +170,13 @@ python -B -X utf8 scripts/review.py --manifest assets/starter/manifest.json --ch
 
 ### 2. 在独立工作目录装配完整版 Markdown
 
-本次试运行把公开示例输入复制到新的临时目录，脚本留在安装目录。正式建稿只取所需的示例和配置。已有稿件沿用自己的清单，先保留独立修改和历史输出。
+若只想试用命令，这段会新建临时目录模式工程并装配公开示例。已建好的工程无需再次初始化，改用其中的清单。装配会读取致谢等后置材料，请先确认整稿授权。
 
 ~~~powershell
-$work = Join-Path ([IO.Path]::GetTempPath()) ("uestc-starter-" + [guid]::NewGuid())
-Copy-Item -LiteralPath assets/starter -Destination $work -Recurse
+$root = Join-Path ([IO.Path]::GetTempPath()) ("uestc-starter-" + [guid]::NewGuid())
+python -B -X utf8 scripts/project.py init --root $root --mode folders
+if ($LASTEXITCODE -ne 0) { throw '建稿失败，请核对目录' }
+$work = Join-Path $root 'turn01/work'
 $manifest = Join-Path $work 'manifest.json'
 $work
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-only
@@ -161,9 +198,9 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 
 ### 3. 准备模板，导出 DOCX
 
-从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在 `$work/templates/` 放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。也可在工作配置中指向已有共享模板。
+从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。上例用目录模式，在 `$root/shared/templates/` 放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。Git 模式则放在仓库根下的 `templates/` 目录，不提交模板。
 
-沿用上一步的工作区。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成交互式分章统计，第二条只读核对已有成品。如需两版，在首次导出和后续复核时都加 `--all-editions`。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
+这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成交互式分章统计，第二条只读核对已有成品。如需两版，在首次导出和后续复核时都加 `--all-editions`。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
 
 ~~~powershell
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --strict-cover --stats-dir counts/release
