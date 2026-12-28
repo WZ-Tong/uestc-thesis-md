@@ -1,5 +1,5 @@
 """Read existing local image bytes and construct DrawingML. Never download, decode pixels or render."""
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 from hashlib import sha256
 import json
 import math
@@ -18,11 +18,18 @@ ET.register_namespace("asvg",ASVG)
 MAX_BYTES=50*1024*1024
 
 
+def reserved_name(name):
+    """Reject Windows device names and forbidden characters on every host."""
+    stem = name.partition(".")[0].rstrip(" ")
+    return bool(re.search(r'[\\/:<>|?*"\x00-\x1f]', name) or
+                re.fullmatch(r'(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])', stem, re.I))
+
+
 def image_path(folder,addr):
     # Reject network paths, Windows device names, traversal and junctions before following them.
     parts=addr.split("/")
     if (not addr or any(c in addr for c in ':\\?#%') or
-        any(n in ("",".","..") or n.rstrip(". ")!=n or PureWindowsPath(n).is_reserved() for n in parts)):
+        any(n in ("",".","..") or n.rstrip(". ")!=n or reserved_name(n) for n in parts)):
         raise ValueError("仅接受稿件目录中的本地相对图片路径 "+addr)
     ext=Path(addr).suffix.lower()
     if ext not in (".png",".jpg",".jpeg",".svg"): raise ValueError("图片格式需SVG、PNG或JPEG "+addr)

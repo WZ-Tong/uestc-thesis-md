@@ -5,9 +5,20 @@ import unittest
 
 from assemble_md import split_source_notes, SOURCE_NOTES_START, SOURCE_NOTES_END
 from markdown_paths import rebase, source_base
+from word_media import image_path
 
 
 class MarkdownPathsTest(unittest.TestCase):
+    def test_windows_image_names(self):
+        for addr in ('figures/sample.svg', '图件/甲组.png', 'conifer.jpg', 'aux01.svg'):
+            with self.subTest(addr=addr):
+                self.assertIsNone(image_path(None, addr))
+        for name in ('CON', 'prn', 'aux', 'NuL', 'NUL .archive', 'lpt9', 'COM1',
+                     'Com¹', 'lPT²', 'COM³', 'CONIN$', 'conout$', 'a*b', 'a<b', 'a\x01b'):
+            for addr in (f'{name}.svg', f'{name}/sample.png'):
+                with self.subTest(addr=addr), self.assertRaises(ValueError):
+                    image_path(None, addr)
+
     def test_rebase_and_restore(self):
         with TemporaryDirectory() as name:
             root = Path(name)

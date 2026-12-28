@@ -2,7 +2,10 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -97,6 +100,23 @@ class ProjectTest(unittest.TestCase):
         with redirect_stdout(out), redirect_stderr(StringIO()):
             main(["--manifest", str(self.file), *args])
         return out.getvalue()
+
+    def test_manifest_is_explicit_even_in_existing_project(self):
+        child = self.root / "child"
+        child.mkdir()
+        cmd = [sys.executable, "-B", "-X", "utf8", str(STARTER.parents[1] / "scripts/overview.py")]
+        env = dict(os.environ, THESIS_MANIFEST=str(self.file))
+        for directory in (child, self.root):
+            run = subprocess.run(cmd, cwd=directory, env=env, capture_output=True, encoding="utf8")
+            self.assertEqual(run.returncode, 2)
+            self.assertIn("--manifest", run.stderr)
+            self.assertEqual(run.stdout, "")
+            env.pop("THESIS_MANIFEST", None)
+        env["THESIS_MANIFEST"] = str(self.root / "absent.json")
+        run = subprocess.run(cmd + ["--manifest", str(self.file), "--section", "1.1", "--query", "ABC"],
+                             cwd=child, env=env, capture_output=True, encoding="utf8", check=True)
+        self.assertIn("1.1 模型", run.stdout)
+        self.assertNotIn("推导", run.stdout)
 
     def test_cli_reads_only_listed_chapters(self):
         before = list(self.root.iterdir())

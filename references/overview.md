@@ -15,11 +15,12 @@
 
 ## 在安装目录运行
 
+每次都要用 `--manifest` 显式指定清单。省略时直接报错，不沿用 `THESIS_MANIFEST`，也不在当前或上级目录查找。下例只读公开起步稿。用于其他工程时，将 `$manifest` 改为已核对的清单路径。
+
 ~~~powershell
-& $python -B -X utf8 scripts/overview.py --manifest $env:THESIS_MANIFEST
-& $python -B -X utf8 scripts/overview.py --manifest $env:THESIS_MANIFEST --section 1.1
-& $python -B -X utf8 scripts/overview.py --manifest $env:THESIS_MANIFEST --query 样品 --json
-& $python -B -X utf8 scripts/overview.py --manifest $env:THESIS_MANIFEST --section A --output generated/appendix-a.md
+$manifest = 'assets/starter/manifest.json'
+python -B -X utf8 scripts/overview.py --manifest $manifest --section 1.1
+python -B -X utf8 scripts/overview.py --manifest $manifest --query 样品 --json
 ~~~
 
 - 默认只向终端输出 Markdown。按清单顺序只读 `body` 中的 `chapter` 和 `appendix`，无需 Word 配置或模板。保留标题层次并显示相对清单的文件名、标题至子树末尾的原文行号、每条标注的位置。行号从 1 开始，含首尾行。未写概述时明确标出，不从正文推测。

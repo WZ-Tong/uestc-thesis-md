@@ -3,7 +3,6 @@ import argparse
 from bisect import bisect_right
 import html
 import json
-import os
 from pathlib import Path, PureWindowsPath
 import re
 
@@ -191,8 +190,8 @@ def markdown(rows):
 
 
 def main(argv=None):
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--manifest", type=Path, default=Path(os.environ.get("THESIS_MANIFEST", "manifest.json")))
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    cli.add_argument("--manifest", type=Path, required=True, help="显式指定当前稿件的清单路径")
     cli.add_argument("--section", help="章节编号或完整标题，含子节")
     cli.add_argument("--query", help="在标题、概述与写作提示中检索")
     cli.add_argument("--output", type=Path, help="稿件目录内的新文件，默认输出至终端")
