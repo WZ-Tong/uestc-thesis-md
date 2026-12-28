@@ -58,6 +58,8 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(self.cli("--assemble-only")["status"], "created")
         saved = cp.decode((self.dest / cp.SUMMARY).read_bytes())
         self.assertIn("references/metadata.json", saved["inputs"])
+        self.assertEqual(saved["tool"], cp.tool_version())
+        self.assertRegex(saved["tool"]["scripts_sha256"], r"^[a-f0-9]{64}$")
         self.assertEqual({p.name for p in self.dest.iterdir()}, {*cp.STATS, *cp.REVIEW, cp.SUMMARY, "draft.md"})
         review = cp.decode((self.dest / "review.json").read_bytes())
         self.assertEqual((review["commit"], review["mode"], review["scope"]), (self.head, "markdown", "project"))
@@ -131,27 +133,6 @@ class CheckpointTests(unittest.TestCase):
         self.git("add", "manifest.json")
         self.commit()
         self.cli("--assemble-only", ok=False)
-
-    def test_gitlink_requires_clean_matching_tool(self):
-        tool = self.base / "test-tool"
-        (tool / "scripts").mkdir(parents=True)
-        (tool / "VERSION").write_bytes(b"0.0")
-        runtime = tool / "scripts/runtime.py"
-        runtime.write_bytes(b"# synthetic\n")
-        self.git("-C", str(tool), "init", "-q")
-        self.git("-C", str(tool), "add", ".")
-        self.git("-C", str(tool), "commit", "-q", "-m", CANARY)
-        oid = self.git("-C", str(tool), "rev-parse", "HEAD")
-        self.git("update-index", "--add", "--cacheinfo", "160000", oid, ".agents/skills/uestc-thesis-md")
-        self.commit()
-        with patch.object(cp, "SKILL", tool):
-            self.assertEqual(cp.tool_version(self.root, self.head)["gitlink"], oid)
-            runtime.write_bytes(b"# edited\n")
-            with self.assertRaises(cp.Refusal):
-                cp.tool_version(self.root, self.head)
-            self.git("-C", str(tool), "commit", "-qam", "different")
-            with self.assertRaises(cp.Refusal):
-                cp.tool_version(self.root, self.head)
 
     def test_upgrade_uses_verified_inputs(self):
         cfg_file = self.root / "word_config.json"

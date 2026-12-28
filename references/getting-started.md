@@ -27,7 +27,7 @@ $root = Read-Host '新论文根的绝对路径'
 python -B -X utf8 scripts/project.py init --root $root --json
 ~~~
 
-脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。写作与单章检查无需模板。
+脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
 
 完成一次可复核的工作后按[提交与编译](iterations.md#每次提交的成品)留存。初始示例不算论文冻结稿。首次建稿无需联网、提交或打标签。
 
@@ -134,7 +134,6 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 ├─ references/                 参考文献
 │  ├─ metadata.json            唯一可编辑的文献目录
 │  └─ <引用键>.pdf             本机文献原件
-├─ .agents/skills/             按需添加的技能子模块
 └─ build/                      本机成品
    ├─ index.html               跨版本查阅入口
    └─ <提交号前12位>/           每次提交独立保留
@@ -150,7 +149,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 
 ## 安装技能
 
-下面的克隆命令需要 Git，运行脚本使用 Python 3.10 或更高版本。在**终端**执行下面的 PowerShell 7 命令，安装到当前用户的技能目录。若只供一个仓库使用，在仓库根目录将第一行的 `$HOME` 换成 `$PWD`。两种位置任选其一，已安装则跳过。新建论文时，请先用用户级安装，避免预先在空论文仓库写入技能目录。
+下面的克隆命令需要 Git，运行脚本使用 Python 3.10 或更高版本。在**终端**执行下面的 PowerShell 7 命令，安装到当前用户的技能目录。已安装时直接用 Harness 中的技能，无需在论文仓库内另装副本。
 
 ~~~powershell
 $skill = Join-Path $HOME '.agents/skills/uestc-thesis-md'

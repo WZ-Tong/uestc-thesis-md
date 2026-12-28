@@ -8,6 +8,10 @@ import shutil
 import stat
 import subprocess
 from contextlib import ExitStack
+import sys
+
+if __name__ == "__main__" and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require
 
@@ -191,7 +195,7 @@ def undo(path, created):
         pass
 
 
-def initialize(root):
+def initialize(root, *, auto_build=False):
     files = starter()
     dirs = {Path("source/templates")}
     for path in files:
@@ -223,6 +227,9 @@ def initialize(root):
             with target.open("xb") as handle:
                 cleanup.callback(undo, target, os.fstat(handle.fileno()))
                 handle.write(data)
+        if auto_build:
+            from auto_build import enable
+            enable(root)
         cleanup.pop_all()
     return layout(root, "已在 Git 仓库根创建公开示例和接手说明。首次写作前请替换示例内容。", MANIFEST)
 
@@ -234,6 +241,8 @@ def main(argv=None):
         sub = commands.add_parser(name, allow_abbrev=False)
         sub.add_argument("--root", required=True, help="论文根目录")
         sub.add_argument("--json", action="store_true")
+        if name == "init":
+            sub.add_argument("--auto-build", action="store_true", help="仅为获准、可信、脱敏的本地仓库启用提交后自动构建")
     args = cli.parse_args(argv)
     creating = args.action == "init"
     report = dict(ok=False, action=args.action, mode="unknown", entry=None, handoff=None,
@@ -246,17 +255,21 @@ def main(argv=None):
         require(state is None or stat.S_ISDIR(state.st_mode), "论文根须为目录。")
         root = root.resolve()
         require(not root.is_relative_to(SKILL), "请在技能安装目录之外使用论文根。")
-        report.update(initialize(root) if creating else detect(root))
+        from auto_build import state as hook_state
+        report.update(initialize(root, auto_build=args.auto_build) if creating else detect(root))
+        report["auto_build"] = hook_state(root)
         report["ok"] = True
     except Refusal as exc:
         report["reason"] = str(exc)
-    except (OSError, ValueError, KeyError, TypeError, StopIteration):
+    except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.SubprocessError):
         report["reason"] = "无法核对目录或起步文件，请检查路径、权限及是否有并发改动。"
     if args.json:
         print(json.dumps(report, ensure_ascii=False))
     else:
         label = {"git": "Git 工作树", "unknown": "无法确认"}
         print(f'{label[report["mode"]]}（{report["mode"]}）', report["reason"])
+        if "auto_build" in report:
+            print("自动构建", report["auto_build"]["reason"])
         if report["entry"]:
             print("接手入口", report["entry"])
         if report["handoff"]:

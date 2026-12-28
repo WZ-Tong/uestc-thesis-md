@@ -60,16 +60,9 @@
 
 先核对工作树、暂存区和用户授权。完成一项能独立验收的改动时提交，例如纠正一组计数及对应论证，或迁移一批图表引用并通过校验。将相关的分章、提纲、依据和交接记录一起提交。逐项检查暂存差异，保留他人未完成的改动。提交失败时保留现场。未获授权提交时说明检查结果和待提交范围。
 
-**版本与复现**　建稿默认不联网。要锁定工具版本且已获准添加依赖，在论文根执行下列命令，并在首次提交前核对来源、版本与脚本。将 `.gitmodules` 和子模块指针随稿件提交。离线环境可继续使用本机安装，交付时记录实际版本。
+**版本与复现**　使用 Harness 加载的受信技能。工程中只保存论文输入和配置，不复制技能目录。交付回执的 `tool` 记录实际版本和脚本指纹，Git 安装还记录技能提交号。复现时使用对应环境核对指纹。直接运行仓库带来的脚本前须独立审查来源。
 
-~~~powershell
-git submodule add --name uestc-thesis-md https://github.com/WZ-Tong/uestc-thesis-md.git .agents/skills/uestc-thesis-md
-git submodule status -- .agents/skills/uestc-thesis-md
-~~~
-
-新建工程默认使用已安装技能。需要固定编译环境时，再把已核实来源的技能作为子模块锁定在一个已发布提交。缺少检出时，先核对 .gitmodules 中的来源与联网授权，再执行 `git submodule update --init -- .agents/skills/uestc-thesis-md`。遇到已有改动先保留。也可用与锁定提交相同的本机安装。升级时单独审查差异，更新指针并重编。不要用浮动分支代替提交记录。
-
-克隆仓库不会启用客户端钩子。本技能由 Agent 在提交成功后执行构建步骤，不安装钩子。手动提交后需要单独运行编译。每次论文提交都要给出该提交的可查阅成品，包括只改概述、计划或交接的提交。整稿已获准且脱敏时，在匹配的技能目录执行下列命令。
+每次论文提交都要给出该提交的可查阅成品，包括只改概述、计划或交接的提交。整稿已获准且脱敏时，在匹配的技能目录执行下列命令。
 
 ~~~powershell
 $root = Read-Host '论文仓库根绝对路径'
@@ -77,6 +70,26 @@ python -B -X utf8 scripts/checkpoint.py --root $root
 ~~~
 
 脚本从 HEAD 读取已提交输入，不带入未提交改动。用本机模板编译默认完整版，输出在 `build/<提交号前12位>/`，含成品、字数树、诊断和回执。复用时先校验指纹。成功后报告提交号、成品路径、正文汉字数和检查范围。成品保留在本机 `build/` 下，不随源稿提交。缺模板时显式用 `--assemble-only` 生成 Markdown 供阅读，说明尚无本次 Word。若无整稿授权，限于获准部分复核并记录缺口。编译失败时说明具体原因，不用旧成品替代，也不因报告生成而循环提交。
+
+### 本机自动构建
+
+默认关闭。用户希望自动编译或授权 Agent 判断时，先核实以下条件。
+
+- 已授权每次提交后读取整套脱敏稿，封面实名字段为空，后置分章也已脱敏。若准备开始填入真实资料，先停用并转到作者私有副本。
+- 论文仓库可信且独立。Python、Git 和安装的 Skill 位于仓库外，位置稳定。生成 Word 前核实两份本机模板与指纹。仅做局部审读时不启用。
+- 先看 `project.py inspect` 或 `status.py` 的 `auto_build`。已有自定义钩子、配置了 `core.hooksPath`、多工作树、环境变化或无法核实归属时保留现场。不要覆盖、拼接或绕过已有钩子。
+
+在用户级技能目录运行。各行按意图单独选择。仅查询状态时使用第一条。
+
+~~~powershell
+python -I -S -B -X utf8 scripts/auto_build.py status --root $root --json
+python -I -S -B -X utf8 scripts/auto_build.py enable --root $root --json
+python -I -S -B -X utf8 scripts/auto_build.py disable --root $root --json
+~~~
+
+首次在受信环境建稿、已获自动编译授权且会在首次提交前准备好模板时，可用 `project.py init --root <新目录> --auto-build`。只要 Markdown 时，建稿后明确用 `enable --assemble-only`。切换模式先停用。状态为 `enabled` 时核对模式，`disabled` 表示未开启，`blocked` 时查明原因后再处理。
+
+本机 `post-commit` 用启用时的 Python 和技能路径编译已提交的 HEAD，更新本机版本索引。构建失败时提交仍然存在，应核对失败原因并手动重试。没有生成 Word 不等于提交失败。克隆不继承启用状态，迁移安装前先用原环境停用。打标签、切换分支或快进拉取后另查交付与索引。钩子不提交、推送或联网。
 
 ### 如何查阅历次交付
 

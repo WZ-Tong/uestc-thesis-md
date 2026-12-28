@@ -54,11 +54,14 @@ class StatusTests(unittest.TestCase):
         self.file.write_bytes(b"b")
         self.git("add", "manifest.json")
         self.file.write_bytes(b"c")
-        row = self.inspect()
+        # Compare both probes under the same synthetic Git configuration. The hook check
+        # deliberately observes the calling account's effective core.hooksPath.
+        with patch.dict(os.environ, self.env, clear=True):
+            row = self.inspect()
         self.assertEqual(row["relation"], "detached")
         self.assertEqual(row["changes"], dict(staged=1, unstaged=1, untracked=1, conflicts=0))
         output = subprocess.check_output([sys.executable, "-B", "-X", "utf8", status.__file__,
-                                          "--root", self.root, "--json"])
+                                          "--root", self.root, "--json"], env=self.env)
         self.assertEqual(json.loads(output), row)
 
     def test_local_refs_and_requests(self):

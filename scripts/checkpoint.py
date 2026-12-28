@@ -165,25 +165,14 @@ def export(stage, edition, assemble_only):
     return decode(cp.stdout)[edition]
 
 
-def tool_version(root, commit):
-    """A pinned tool must run at the recorded revision with unchanged runtime sources."""
+def tool_version():
+    """Record the local installation actually used for this delivery."""
     scripts = [p for p in sorted((SKILL / "scripts").glob("*.py")) if not p.name.startswith("test_")]
     code = {p.name: digest(read(p)) for p in scripts}
     version = {"version": read(SKILL / "VERSION").decode().strip(), "scripts_sha256": digest(encode(code))}
-    line = git(root, "ls-tree", commit, "--", ".agents/skills/uestc-thesis-md")
-    pinned = line.split()[2] if line.startswith("160000 commit ") else None
     if (SKILL / ".git").exists():
         repository(SKILL, empty=False)
         version["commit"] = git(SKILL, "rev-parse", "--verify", "HEAD^{commit}").strip()
-    if pinned:
-        require(pinned == version.get("commit"), "请使用本次论文提交指定的技能子模块版本。")
-        sources = ["VERSION", *(p.relative_to(SKILL).as_posix() for p in scripts)]
-        tracked = tree(SKILL, pinned)
-        require(all(s in tracked for s in sources)
-                and not git(SKILL, "diff", "--no-ext-diff", "--no-textconv", "--name-only",
-                            pinned, "--", "VERSION", "scripts"),
-                "技能源码有改动，请使用干净的指定版本。")
-        version["gitlink"] = pinned
     return version
 
 
@@ -328,7 +317,7 @@ def checkpoint(value, assemble_only=False):
         stage = Path(tmp).resolve()
         cfg, edition, spec, hashes = snapshot(root, stage, commit)
         manifest = {"schema": "thesis-checkpoint/1", "commit": commit, "edition": edition,
-                    "inputs": hashes, "tool": tool_version(root, commit)}
+                    "inputs": hashes, "tool": tool_version()}
         key = "draft" if assemble_only else "docx"
         name = Path(spec[key]).name
         old = existing(dest, commit, spec) if build.exists() else None

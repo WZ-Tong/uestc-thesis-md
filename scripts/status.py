@@ -3,6 +3,11 @@ import argparse
 import json
 import re
 import stat
+import sys
+from pathlib import Path
+
+if __name__ == "__main__" and sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from private_export import Refusal, decode, explicit, ordinary, read, relative, require
 from project import git, last_markers, repository
@@ -111,6 +116,8 @@ def status(value):
     turn = markers["last_turn"]
     local, more_local = requests(root, head, turn["commit"] if turn else None)
     incoming, more_incoming = requests(root, upstream_head, head)
+    from auto_build import state as hook_state
+    auto_build = hook_state(root)
     checkpoint = receipt(root, head)
     advice = []
     if counts["conflicts"]:
@@ -128,7 +135,7 @@ def status(value):
     require(head == resolve(root, "HEAD"), "检查期间 HEAD 有变化，请重新查询。")
     return dict(ok=True, branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
                 relation=relation, ahead=ahead, behind=behind, changes=counts, **markers,
-                checkpoint=checkpoint, local_only=True, requests=dict(local=local, incoming=incoming,
+                checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
                 more_local=more_local, more_incoming=more_incoming), advice=advice)
 
 
@@ -144,6 +151,7 @@ def describe(row):
     for key, label in (("last_baseline", "最近迁入基线"), ("last_version", "最近轮内版本")):
         if snapshot := row.get(key):
             lines.append(f"{label} {snapshot['tag']}  {snapshot['commit']}")
+    lines.append("自动构建 " + row["auto_build"]["reason"])
     info = row["checkpoint"]
     if info["mode"]:
         lines.append(f"本提交交付 {info['mode']}  {info['directory']}（只核回执与文件存在性）")
