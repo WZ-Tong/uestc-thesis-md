@@ -51,7 +51,7 @@ $manifest = Read-Host '分章清单 manifest.json 的绝对路径'
 
 ## 3. 在论文分章中写致谢和成果
 
-按 `manifest.json` 的 `body` 找到 `kind` 为 `acknowledgements` 和 `achievements` 的两项，直接编辑其 `file` 指向的 Markdown，保留一级标题，替换待写、待核定的正文。起步工程见[致谢示例](../assets/starter/thesis/acknowledgements.md)和[科研成果示例](../assets/starter/thesis/achievements.md)。不需要给 JSON 增加这两项，也不在档案目录另存一份。
+按 `manifest.json` 的 `body` 找到 `kind` 为 `acknowledgements` 和 `achievements` 的两项，直接编辑其 `file` 指向的 Markdown，保留一级标题，替换待写、待核定的正文。起步工程见[致谢示例](../assets/starter/thesis/backmatter/acknowledgements.md)和[科研成果示例](../assets/starter/thesis/backmatter/achievements.md)。不需要给 JSON 增加这两项，也不在档案目录另存一份。
 
 **普通合稿与 Word 也会带入致谢和成果，即使没有个人档案。** 共享、提交到仓库或交给 Agent 检查前，先制作脱敏稿，核对分章、合稿、成品与附件。写作协助只提供本人授权的脱敏提纲，成果只润色已核实的事实，不推断署名、归属或发表状态。
 
@@ -77,4 +77,4 @@ if ($LASTEXITCODE -eq 0) {
 
 - Word 中的封面、扉页及正文可能包含身份信息。脚本把中文题名写入文档属性 `docProps/core.xml`，Office 另存还可能加入作者或最后修改者。发送前本人检查「文件 → 信息 → 属性」、正文、图片、域、分页和收件对象。程序不核验身份和事实，也不保证匿名。
 - 档案、临时文件和输出均为明文。请限制访问，避免同步和上传。正常结束或受控失败后清理临时区。若断电或强制终止，请在程序退出后检查导出目录内的 `.work-*` 残留。程序不提供加密、磁盘安全擦除或备份管理。
-- 清单和配置放在工作稿目录，`paths.project_root` 为 `.`。只使用可信的配置和模板。允许读取模板目录或工程 `shared/templates` 内经 SHA-256 核对的模板。旧版 Windows 模板联接只接受明确指向对应共享目录的情况。其他输入不得越界或经链接跳转。
+- 清单和配置放在工作稿目录，`paths.project_root` 为 `.`。只使用可信的配置和模板。允许读取模板目录或工程 `shared/templates` 内经 SHA-256 核对的模板。模板直接指定实际目录，不经联接或符号链接。其他输入不得越界或经链接跳转。

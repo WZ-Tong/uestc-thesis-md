@@ -1,6 +1,8 @@
-# uestc-thesis-md · 电子科技大学硕士论文 Codex Skill
+# uestc-thesis-md · 给 Codex AI 编程助手的电子科技大学硕士论文写作 Skill
 
-这是一个面向电子科技大学（UESTC）中文学术学位硕士论文的 **Codex Skill（技能）**。你可以在 Codex 对话中让它从 Markdown 分章定位问题、统计字数，或导出并核验 Word。默认只导出含附录的完整版。项目由个人维护。
+**这是给 Codex AI 编程助手使用的 Skill（技能）**，适用于电子科技大学（UESTC）中文学术学位硕士论文。你在对话中指定脱敏稿、章节和任务，Codex 依据 [SKILL.md](SKILL.md) 按需读取写作与排版规范，在授权范围内审稿、定位原文、改写分章，并调用 Python 脚本检查引用、图表和公式，统计字数或导出并核验 Word。默认只导出含附录的完整版。
+
+只读审稿时，AI 给出文件、行号和修改建议。要改稿时，请说明允许修改的章节和依据。真实题名与封面资料由[作者在本机填写](references/private.md)，请勿发送给 AI。
 
 安装后在论文工作区打开 **Codex 对话**，把下方清单路径换成你的脱敏稿路径，直接发送。
 
@@ -8,7 +10,7 @@
 $uestc-thesis-md 请只读检查 work/manifest.json 对应的脱敏稿，列出引文、图表和公式问题的文件名、行号与修复建议，不改稿、不导出。
 ~~~
 
-[安装技能](#安装技能) · [对话用法](#对话用法) · **[作者填写个人资料](references/private.md)** · [命令行快速开始](#快速开始) · [选择版本](#选择导出版本) · [复现截图](assets/demo/README.md) · [版本记录](CHANGELOG.md)
+[安装技能](#安装技能) · [对话用法](#对话用法) · [工作目录](#工作目录) · **[作者填写个人资料](references/private.md)** · [命令行快速开始](#快速开始) · [选择版本](#选择导出版本) · [复现截图](assets/demo/README.md) · [版本记录](CHANGELOG.md)
 
 ## 安装技能
 
@@ -52,6 +54,27 @@ $uestc-thesis-md 请按 work/manifest.json 核对脱敏稿和模板，导出完�
 
 **致谢和科研成果写在清单指定的 Markdown 分章，普通合稿和 Word 也包含这些文字。** 分享、提交或交给 Codex 处理前，先脱敏相关分章和衍生文件。不要提供个人档案或带身份信息的成品。
 
+## 工作目录
+
+一个工作稿只维护一套分章和图片。下图以起步工程为例，加入演示图片和装配结果后，目录如下。
+
+~~~text
+work/
+├─ manifest.json               分章顺序、版别与输出
+├─ word_config.json            模板、样式与默认路径
+├─ thesis/
+│  ├─ frontmatter/             题名、摘要等
+│  ├─ chapters/ch01.md         正文，每章一份
+│  ├─ appendices/              appendix_a.md、appendix_b.md
+│  ├─ backmatter/              致谢、参考文献、科研成果
+│  ├─ figures/samples/         group-a.svg、group-b.svg
+│  └─ draft.md                 生成的合稿
+├─ materials/figures.json      图件说明
+└─ build/                      导出的 Word
+~~~
+
+在 `chapters/ch01.md` 中用 `../figures/samples/group-a.svg` 引图。图件按稳定主题分子目录，正文和附录可引用同一文件。各版从清单装配，合稿位于 `thesis/` 下。校方模板和原始证据可在迭代根共享，插入论文的文件须保留在稿内。详见[图件路径](references/figures.md)和[跨稿归档](references/iterations.md#跨稿共享与归档)。
+
 ## Word 排版示例
 
 两张截图取自同一页 Microsoft Word 正文。示例中的 20 件样品和检测数据均为虚构，仅用于演示排版。
@@ -64,11 +87,11 @@ $uestc-thesis-md 请按 work/manifest.json 核对脱敏稿和模板，导出完�
 
 ![Word 中的样品分组统计表、交叉引用和右侧编号的分式](assets/screenshots/word-table-equation.png)
 
-[查看演示分章](assets/demo/thesis/chapter.md)或[复现截图](assets/demo/README.md)。演示使用两幅 SVG 和无附录版。下方起步示例保留空图位，适合先熟悉分章与引用。
+[查看演示分章](assets/demo/thesis/chapters/ch01.md)或[复现截图](assets/demo/README.md)。演示使用两幅 SVG 和无附录版。下方起步示例保留空图位，适合先熟悉分章与引用。
 
 ## 快速开始
 
-以下命令在技能根目录的 PowerShell 7 终端运行，可独立于 Codex 使用。转换脚本只依赖 Python 标准库。
+以下命令在技能根目录的 PowerShell 7 终端运行，可独立于 Codex 使用。转换脚本只依赖 Python 标准库。项目由个人维护。
 
 ### 1. 不用校方模板，先读一节
 
@@ -77,7 +100,7 @@ python -B -X utf8 scripts/overview.py --manifest assets/starter/manifest.json --
 python -B -X utf8 scripts/check_project.py --manifest assets/starter/manifest.json
 ~~~
 
-第一条显示[起步分章](assets/starter/thesis/chapter.md)的标题、源文件行号、概述与写作提示。第二条只读检查引用、标记、图件和路径。起步稿中的空图、待填项和缺少模板会产生提示。加 `--json` 输出结构化结果，`--strict` 让警告也返回非零退出码。
+第一条显示[起步分章](assets/starter/thesis/chapters/ch01.md)的标题、源文件行号、概述与写作提示。第二条只读检查引用、标记、图件和路径。起步稿中的空图、待填项和缺少模板会产生提示。加 `--json` 输出结构化结果，`--strict` 让警告也返回非零退出码。
 
 ### 2. 在独立工作目录装配完整版 Markdown
 
@@ -137,7 +160,7 @@ python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions -
 
 ## 公式写在哪一行
 
-行内关系完整写作 `$n=a+b$`。需要独立成行时，使用单行双美元符并给出编号，例如 `$$ n=a+b \tag{1-1} $$`。分章装配、预览同步和新建 Word 会自动检查[公式写法](references/markdown.md#表格及公式)，原命令无需加参数。只读复核旧稿的 `--check` 和 `--check-preview` 保持兼容，不能代替新稿检查。
+行内关系完整写作 `$n=a+b$`。需要独立成行时，使用单行双美元符并给出编号，例如 `$$ n=a+b \tag{1-1} $$`。分章装配、预览同步、Word 生成及相应的只读复核都会检查[公式写法](references/markdown.md#表格及公式)。请按报错行号回到源稿修正。
 
 ## 选择导出版本
 

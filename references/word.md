@@ -39,7 +39,7 @@ $images = @('--embed-images')
 | 学术学位硕士研究生学位论文封面及扉页 | `template.cover_file` | `uestc-master-cover.docx` |
 | 中国学生研究生学位论文撰写规范，提取独创性声明与论文使用授权页 | `template.declaration_file` | `uestc-thesis-guidelines-zh.docx` |
 
-新下载的文件可按表命名。已有[共享模板](iterations.md)时，用相对 `paths.project_root` 的 `paths.template_dir` 指向原目录，只读使用。要保留下载原名，在新稿配置中填写实际文件名，同步修改 `template.sha256` 中对应的键。单纯改名不改指纹值。旧工程沿用原文件名和原配置。
+新下载的文件可按表命名。已有[共享模板](iterations.md)时，用相对 `paths.project_root` 的 `paths.template_dir` 指向原目录，只读使用。要保留下载原名，在新稿配置中填写实际文件名，同步修改 `template.sha256` 中对应的键。单纯改名不改指纹值。模板使用实际目录，不经联接或符号链接。
 
 用 `Get-FileHash -Algorithm SHA256 -LiteralPath <模板路径>` 逐份比对配置中的指纹。若不匹配，先核实来源、模板版本、页面范围及字段位置，确认兼容后再更新新稿配置。
 
@@ -68,7 +68,7 @@ Markdown保留可读的各级序号。章标题可用“第一章 绪论”或�
 
 ## 单独请求时可选的页码复核流程
 
-普通构建默认不读取缓存，pagination.status为disabled。以下流程只适用于用户单独要求读取保存页码的情形。旧环境变量THESIS_SAVED_DOCX仅在统计时显式追加--with-pages才生效。
+普通构建默认不读取缓存，pagination.status为disabled。以下流程只适用于用户单独要求读取保存页码的情形。环境变量THESIS_SAVED_DOCX仅在统计时显式追加--with-pages才生效。
 
 生成时使用独立的目录跳转书签和正文引用书签。前者覆盖完整标题，后者只包围图表编号。正文各级标题左缩进、首行缩进均清零。目录1至3级按校方样例使用不同悬挂宽度。打开文件时不强制刷新全部域。Word刷新图目录可能移除旧文件的图号书签，保留原始导出和用户保存稿两份文件。
 

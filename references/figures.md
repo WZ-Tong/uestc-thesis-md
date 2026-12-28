@@ -11,9 +11,11 @@
 <!-- 待绘：用引线指向编码所在位置。 -->
 ~~~
 
-新工程在清单中设置 `"source_link_base": "source"`。如果图片为 `thesis/figures/label.svg`，在 `thesis/chapters/ch01.md` 写 `![图1-1　样品编码位置](../figures/label.svg)`，在 `thesis/chapter.md` 写 `![图1-1　样品编码位置](figures/label.svg)`。装配脚本将两者都改写成相对合稿的地址；图件须位于合稿目录内。旧清单缺省沿用 `draft` 模式，升级时先把分章链接改为相对各自文件，再切换为 `source`。
+图片地址相对写它的分章。以[演示分章](../assets/demo/thesis/chapters/ch01.md)为例，`thesis/chapters/ch01.md` 中的 `../figures/samples/group-a.svg` 指向 `thesis/figures/samples/group-a.svg`。装配为 `thesis/draft.md` 后，地址自动变成 `figures/samples/group-a.svg`。清单可省略 `source_link_base`，若声明则只能为 `"source"`。
 
-旧式占位 `> **图1-1（待绘）** 样品编码位置。标出编码。` 仍可用。保留题名后的中文句号及绘制要求。交付图片时替换整条旧占位，避免生成两个图号。正文中要公开的限制说明直接写成正文，引用和论据不要只写进编辑注释。
+按稳定主题建子目录，跨章引用同一文件，不按图号复制图片。文件须在合稿目录内。稿外素材先取所需副本到稿内，记录原始出处。改动共享图件前请按[跨稿归档规则](iterations.md#跨稿共享与归档)建立独立副本。更新图件路径时同步裁边表和素材说明。
+
+待绘时保留空地址，交付后填入文件路径。正文中需要公开的限制说明直接写在正文，不能只写进编辑注释。
 
 ## 分图
 
@@ -23,7 +25,7 @@
 图1-2（a）和图1-2（b）分别表示两种观察方向。
 
 <!-- 分图 F1-2 rows=1,1 -->
-![（a）正面](figures/front.svg)
+![（a）正面](../figures/samples/front.svg)
 ![（b）侧面]()
 **图1-2　样品的观察方向**
 ~~~
@@ -47,7 +49,7 @@
 
 ## 文件与嵌入
 
-使用本地普通文件，地址使用正斜线。避免空格、括号、查询参数和保留字符。禁止绝对路径、网络地址、父目录跳转、目录联接、软链接及未下载到本地的云文件。不读取外部图片。PNG、JPEG 单文件最多 50 MiB，SVG 另限 8 MiB。
+使用本地普通文件，地址使用正斜线。避免空格、括号、查询参数和保留字符。分章可用 `../` 回到合稿所在目录，装配后的图片地址不能含 `..`。禁止绝对路径、网络地址、跨稿外链、目录联接、软链接及未下载到本地的云文件。PNG、JPEG 单文件最多 50 MiB，SVG 另限 8 MiB。
 
 - 未启用 `--embed-images` 时，所有图位保留文字占位。启用时，空地址表示有意待补。非空路径须通过预检。部分单图缺失时构建仍可能写出占位，须核查预检报告和 `image_status`。分图的非空路径找不到文件会中止嵌入。
 - PNG、JPEG 保留原文件字节。SVG 的 `asvg:svgBlip` 指向原字节，`a:blip` 指向脚本按同一组图元直接编码的 EMF 矢量后备。每幅 SVG 对应一个行内图片对象、两条图片关系。无需用户另备 EMF，不生成光栅预览，不能直接以 EMF 文件作为输入。
@@ -59,7 +61,7 @@
 在工具包根目录沿用 [运行设置](../SKILL.md#运行)。检查整章时省略 `--figure`，也可以重复给出多个图号。只输出 JSON，无需先装配合稿。命令可接受多份分章文件。
 
 ~~~powershell
-& $python -B -X utf8 scripts/check_figures.py --config $env:THESIS_CONFIG (Join-Path $work 'thesis/chapter.md') --figure 1-2
+& $python -B -X utf8 scripts/check_figures.py --config $env:THESIS_CONFIG (Join-Path $work 'thesis/chapters/ch01.md') --figure 1-1
 ~~~
 
 `cell_mm` 是栏宽，`width_mm` 和 `height_mm` 是图片预计宽高。`height_budget_mm` 含分题及间距，不含父题。`scale_for_height` 是限高附加缩放系数。`ready` 只表示可供构建。导出与重建核验必须同时选用相同的图片开关。
@@ -72,7 +74,7 @@
 
 ~~~json
 {
-  "figures/label.png": {
+  "figures/samples/label.png": {
     "sha256": "替换为64位原图指纹",
     "l": 2500, "t": 1000, "r": 2500, "b": 1000,
     "max_width_mm": 70
