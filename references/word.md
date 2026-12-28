@@ -2,9 +2,26 @@
 
 需独立导出完整版和无附录版时，使用[多版本装配](editions.md)。每版重新生成三个目录及域缓存，按本版实际引用构建尾注。未使用的附录正文样式不会写进无附录稿。PNG 的 `figure_crops` 参数见[图件说明](figures.md#png-的可见范围与限宽)。
 
+## 单篇稿件
+
+单篇稿直接使用配置中的 `paths.draft`。沿用[运行设置](../SKILL.md#运行)中的环境变量即可，跳过分章命令。先核对输入和输出路径，保全已有稿件。仅检查原始导出时跳过生成命令。检查图片、生成、复核和统计时每步退出码为 0 再继续。
+
+~~~powershell
+$cfg = Get-Content -LiteralPath $env:THESIS_CONFIG -Encoding utf8 -Raw | ConvertFrom-Json
+$docx = [IO.Path]::GetFullPath($cfg.paths.docx, $work)
+$images = @('--embed-images')
+& $python -B -X utf8 scripts/check_figures.py --config $env:THESIS_CONFIG ([IO.Path]::GetFullPath($cfg.paths.draft, $work))
+& $python -B -X utf8 scripts/build_word.py --strict-cover @images
+& $python -B -X utf8 scripts/build_word.py --check $docx @images
+& $python -B -X utf8 scripts/audit_word.py
+& $python -B -X utf8 scripts/body_stats.py
+~~~
+
+只需占位时将 `$images` 设为 `@()`，生成和复核的选项保持一致。检查构建报告中的 `cover_pending_fields`、`image_status`、`image_counts` 及 `panel_layout`，再查看 `WORD_AUDIT.md`、`BODY_STATS.md` 和配套 JSON。
+
 ## 配置
 
-复制`word_config.json`到工作副本，保留完整键名。封面姓名、学号、导师、院系、学科、分类、日期、评阅人和英文对应项均取自`cover`。题名取合稿前两行标题。缺项保留待填标记，不猜测。个人配置和带身份信息的成品不要放入通用技能包。
+公开稿的 `cover` 只留空值或脱敏占位，题名取合稿前两行标题。个人资料由作者按[本机填写步骤](private.md)单独保存。新工作副本沿用完整的 [word_config.json](../assets/starter/word_config.json) 键名，缺项保留待填标记，不猜测。
 
 - `title_break_before.zh`和`.en`默认`auto`。导出器按模板实际栏宽、字号和估算字宽分配两行，优先空格或词边界。指定第二行开头的唯一文本可固定断点，空字符串保留单行。英文专业第二行为空时自动拆分长名称。
 - 使用模板表格与段落居中，不靠手工空格或制表符定位。长字段允许Word自然换行，按估算所需高度适量收回模板空行，保留原始内容。查看生成报告的`cover_layout`和`cover_pending`。加`--strict-cover`可在预估溢出时停止写入；它不检查身份字段是否全部填写。

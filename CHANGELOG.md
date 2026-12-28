@@ -1,3 +1,8 @@
+# 18.3.1 本机填写与隐私提示
+
+- [技能入口](SKILL.md)按任务指向相应指南，单篇命令移入 [Word 导出](references/word.md#单篇稿件)。
+- [本机填写指南](references/private.md)列明中英文题名、封面各项和私有导出位置，补充文档属性检查。私有检查按公开字段名提示缺项，避免遗漏未在清单中声明的后置材料。
+
 # 18.3.0 默认完整版与按需统计
 
 - **默认行为变化**　[版本选择](references/editions.md)按清单中唯一的 `include_appendices: true` 确定完整版。需要全部版本时显式传 `--all-editions`，也可重复传 `--edition`。清单须声明版本表。

@@ -1,4 +1,4 @@
 interface:
   display_name: "电子科技大学学术硕士论文"
-  short_description: "定位 Markdown 分章，检查引用与图表，导出并核验两版 Word 论文"
+  short_description: "检查 Markdown 分章与引用，统计字数，默认导出并核验完整版 Word"
   default_prompt: "使用 $uestc-thesis-md 查看我指定的脱敏分章概览，核对引用、图表和路径，列出需要修改的原文位置。"

@@ -2,18 +2,13 @@
 
 面向电子科技大学（UESTC）中文学术学位硕士论文的 **Markdown 转 Word** 工具。每章维护一份 Markdown，默认导出含附录的完整版 DOCX，也可按清单指定其他版本。脚本用 Python 标准库生成和核对 OOXML，可独立运行，也可作为 Codex Skill 使用。项目由个人维护。
 
-[快速开始](#快速开始) · [复现截图](assets/demo/README.md) · [本地私有导出](references/private.md) · [技能入口](SKILL.md) · [版本记录](CHANGELOG.md)
+[快速开始](#快速开始) · **[作者填写个人资料](references/private.md)** · [选择版本](#选择导出版本) · [复现截图](assets/demo/README.md) · [技能入口](SKILL.md) · [版本记录](CHANGELOG.md)
 
-**18.3.0 选版变化**　[清单](assets/starter/manifest.json)须有 `editions`。装配、Word 导出、分章统计和本机私有导出默认选择唯一的 `include_appendices: true` 项。没有或有多个含附录版时，请明确选择。版本名由清单定义。
+## 私有资料由作者在本机合入
 
-`assemble_md.py` 每次只装配一个版本，最多传一次 `--edition`，不支持 `--all-editions`。多版 Markdown 装配请用 `export_editions.py --assemble-only`。下表适用于 `export_editions.py`、`chapter_stats.py` 和本机私有检查与导出。
+**[按三步填写题名、封面、致谢与成果](references/private.md)**　已有分章工程时，作者在本机运行 `private_export.py init`，在独立目录编辑 `profile.json` 和两份可选 Markdown，随后运行 `check` 和 `export`。成品在该目录新建的 `export-…/` 中。公开稿保留占位，无需在仓库里填写真实信息。
 
-| 需要的版本 | 添加到命令末尾的参数 |
-| --- | --- |
-| 仅完整版 | 无 |
-| 指定某一版 | `--edition no_appendix`，换成清单中的键 |
-| 选定多个版本 | 重复使用 `--edition`，每次写一个不同键 |
-| 全部版本 | `--all-editions`，与 `--edition` 互斥 |
+私有原件和 Word 均为明文，题名也会写入文档属性。请勿上传、提交或发送给 AI。写作协助只提供本人授权的脱敏资料。
 
 ## Word 排版示例
 
@@ -102,11 +97,18 @@ python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions -
 
 行内关系完整写作 `$n=a+b$`。需要独立成行时，使用单行双美元符并给出编号，例如 `$$ n=a+b \tag{1-1} $$`。分章装配、预览同步和新建 Word 会自动检查[公式写法](references/markdown.md#表格及公式)，原命令无需加参数。只读复核旧稿的 `--check` 和 `--check-preview` 保持兼容，不能代替新稿检查。
 
-## 私有资料由作者在本机合入
+## 选择导出版本
 
-公共工作稿使用占位内容。题名、个人封面字段、致谢和成果由作者本人按[私有导出说明](references/private.md)运行 `scripts/private_export.py`。依次使用 `init`、`check`、`export`，每次显式指定 `--manifest` 和 `--private`。私有目录须独立于稿件、技能和 Git 仓库。只保留所选版本的 Word，按配置的相对路径写入私有目录下新建的 `export-…/`。
+[清单](assets/starter/manifest.json)须有 `editions`。装配、Word 导出、分章统计和本机私有导出默认选择唯一的 `include_appendices: true` 项。没有或有多个含附录版时，请明确选择。版本名由清单定义。
 
-请勿将个人文件、私有成品或含身份信息的报告提交到仓库。需要 AI 代拟致谢时，只提供自己选定并授权使用的脱敏提纲。成果只润色已提供的事实，勿补写身份、归属或发表状态。
+`assemble_md.py` 每次只装配一个版本，最多传一次 `--edition`，不支持 `--all-editions`。多版 Markdown 装配请用 `export_editions.py --assemble-only`。下表适用于 `export_editions.py`、`chapter_stats.py` 和本机私有检查与导出。
+
+| 需要的版本 | 添加到命令末尾的参数 |
+| --- | --- |
+| 仅完整版 | 无 |
+| 指定某一版 | `--edition no_appendix`，换成清单中的键 |
+| 选定多个版本 | 重复使用 `--edition`，每次写一个不同键 |
+| 全部版本 | `--all-editions`，与 `--edition` 互斥 |
 
 ## 写作与核验
 
