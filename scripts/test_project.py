@@ -120,7 +120,8 @@ class ProjectCLI(unittest.TestCase):
         for rule in ("/profile.json", "/references/*.pdf", "/source/templates/"):
             self.assertIn(rule, ignore)
         starter = SCRIPTS.parent / "assets/starter"
-        names = ["manifest.json", meta["config"], meta["title"], meta["references_library"], "figures/index.json",
+        self.assertFalse((self.root / "figures/index.json").exists())
+        names = ["manifest.json", meta["config"], meta["title"], meta["references_library"],
                  *(v["file"] for v in meta["front"].values() if "file" in v),
                  *(v["file"] for v in meta["body"])]
         for name in names:

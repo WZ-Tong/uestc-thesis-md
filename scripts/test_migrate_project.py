@@ -86,11 +86,23 @@ class MigrationTests(unittest.TestCase):
         self.assertFalse((self.dst / "profile.json").exists())
         self.assertEqual(origin.read_bytes(), (self.dst / "source/chapters/ch01.md").read_bytes())
         self.assertTrue((self.dst / "references/metadata.json").exists())
-        self.assertTrue((self.dst / "figures/index.json").exists())
+        self.assertTrue((self.dst / "figures").is_dir())
+        self.assertFalse((self.dst / "figures/index.json").exists())
+        self.assertNotIn("figures/index.json", (self.dst / "README.md").read_text("utf8"))
         next_dest = self.base / "another"
         migrated = migrate(self.dst / "manifest.json", next_dest, True)
         self.assertEqual(migrated["preflight"]["errors"], 0)
         self.assertFalse((next_dest / "source/source").exists())
+
+    def test_keep_only_nonreproducible_index(self):
+        shutil.copytree(STARTER, self.src, dirs_exist_ok=True)
+        path = self.src / "figures/index.json"
+        data = decode(path.read_bytes())
+        next(iter(data.values()))["source"] = "独有的旧素材记录"
+        path.write_bytes(encode(data))
+        report = migrate(self.src, self.dst, True)
+        self.assertEqual((self.dst / "figures/index.json").read_bytes(), path.read_bytes())
+        self.assertTrue(any("figures/index.json" in note for note in report["notices"]))
 
     def test_ambiguous_and_unsafe(self):
         for text in ("无标题", "# 摘要\n\n# 第一章 研究", "# 第一章 研究\n\n# 非章节"):

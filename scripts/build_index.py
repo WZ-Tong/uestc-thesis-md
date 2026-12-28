@@ -16,7 +16,8 @@ from project import git, MARKER, repository
 SIGNATURE = b"<!-- thesis-build-index/1 "
 MISSING = "无本格式交付"
 LABELS = {"turn": "收轮", "baseline": "基线", "version": "轮内版"}
-AUXILIARY = {"index.html": "统计", "chapters.json": "字数数据",
+AUXILIARY = {"outline.md": "提纲", "figure-notes.json": "图件说明",
+             "index.html": "统计", "chapters.json": "字数数据",
              "review.html": "诊断", "review.json": "诊断数据"}
 BAD = (Refusal, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError)
 

@@ -38,3 +38,20 @@ python -B -X utf8 scripts/overview.py --manifest assets/starter/manifest.json --
 ## 供其他检查脚本调用
 
 `overview.parse_overview(text, source="")` 是纯函数，返回去掉标注的文本和按原文顺序排列的章节列表。`strip_overview(text, source="")` 只返回前者。`load_sections(manifest_path)` 从清单读取章节列表，与未过滤的 JSON 输出结构一致。各节包含 `source`、`level`、`title`、`number`、`start`、`end` 和 `notes`。每条标注包含 `kind`、`text`、`start` 和 `end`。不将清理后的文本回写分章。
+
+## 按提交保存提纲
+
+提交前在清单的 `outline.change` 简述本稿变化。各章、节、小节的标题和 `overview` 注释随分章编辑。要包含前后置内容时可在 `manifest.json` 中增加下列可选字段。只写公开的编排说明，不写姓名或未公开的个人资料。
+
+~~~json
+{
+  "outline": {
+    "change": "补充分组条件，扩展复核方法。",
+    "front": [{"heading": "# 摘要", "summary": "说明问题、试验条件和主要结果。"}],
+    "back": [{"heading": "# 参考文献", "summary": "按首次引用顺序列出题录。"}],
+    "end": [{"heading": "# 在读成果", "summary": "由作者核实后填写。"}]
+  }
+}
+~~~
+
+[按提交编译](iterations.md#每次提交的成品)生成 `build/<提交号前12位>/outline.md`。先写与上个版本的区别，再列前置、正文、后置、附录和最后的成果说明。提纲不包含内部 `plan` 注释。修改时回到原分章或清单，无需重复编辑快照。一次性查阅仍可用本页的 `overview.py`。

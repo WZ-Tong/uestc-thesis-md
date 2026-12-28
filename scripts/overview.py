@@ -170,6 +170,48 @@ def _plain(value):
     return re.sub(r"([\\`*_\[\]~|])", r"\\\1", html.escape(" ".join(value.split()), quote=False))
 
 
+def outline(manifest_path):
+    """Build a reader outline from public headings and summaries, never manuscript paragraphs."""
+    path = Path(manifest_path).resolve()
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    options = data.get("outline", {})
+    if not isinstance(options, dict):
+        raise ValueError("outline 须为对象")
+    sources, _ = _sources(path)
+    kinds = {p.relative_to(path.parent).as_posix(): kind for p,kind in sources.items()}
+    rows = _collect(path.parent, sources)
+
+    def public(value):
+        if not isinstance(value, str) or not value.strip() or "<!--" in value:
+            raise ValueError("提纲须用非空文字，不得包含注释")
+        return _plain(value)
+
+    def supplemental(group):
+        entries = options.get(group, [])
+        if not isinstance(entries, list):
+            raise ValueError("outline." + group + " 须为标题和概述列表")
+        for row in entries:
+            heading = row.get("heading") if isinstance(row, dict) else None
+            match = re.fullmatch(r"(#{1,6})[ \t]+([^\r\n]+)", heading) if isinstance(heading,str) else None
+            if not match:
+                raise ValueError("outline." + group + " 须提供 Markdown 标题")
+            yield match[1] + " " + public(match[2])
+            yield public(row.get("summary"))
+
+    def body(kind):
+        for row in rows:
+            if kinds[row["source"]] != kind:
+                continue
+            yield "#" * row["level"] + " " + public(row["title"])
+            summaries = [public(note["text"]) for note in row["notes"] if note["kind"] == "overview"]
+            yield from summaries or ["概述待补。"]
+
+    change = public(options.get("change", "本版未提供变动说明。"))
+    parts = ["> **与上版的区别**　" + change, *supplemental("front"), *body("chapter"),
+             *supplemental("back"), *body("appendix"), *supplemental("end")]
+    return "\n\n".join(parts) + "\n"
+
+
 def _range(item):
     start, end = item["start"], item["end"]
     return f"第 {start} 行" if start == end else f"第 {start}–{end} 行"

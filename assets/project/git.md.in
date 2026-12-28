@@ -9,7 +9,7 @@ python -B -X utf8 scripts/build_index.py --root "<论文仓库绝对路径>"
 
 第二条命令更新版本目录，打开 `build/index.html` 选择要查看的提交。
 
-默认只生成含附录稿。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、字数树 `index.html`、审阅报告 `review.html`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
+默认只生成含附录稿。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、字数树 `index.html`、审阅报告 `review.html`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
 
 ## 提交后自动构建
 

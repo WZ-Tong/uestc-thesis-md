@@ -58,7 +58,6 @@ class Import:
         self.docs = []
         self.default = decode(self.files[Path("manifest.json")])
         self.options = decode(self.files[Path("word_config.json")])
-        self.files[Path("figures/index.json")] = encode({})
         self.files[Path("references/metadata.json")] = encode(dict(records={}))
 
     def take(self, name):
@@ -119,7 +118,16 @@ class Import:
             available.append(item)
         require(len(available) < 2, "新旧图件说明并存，先确定权威版本。")
         if available:
-            self.files[Path("figures/index.json")] = self.take(available[0])
+            from figure_audit import collect_notes
+            original = self.take(available[0])
+            content = {dest: text.encode("utf-8") for _, dest, text in self.docs}
+            try:
+                same = decode(original) == collect_notes(m, content.__getitem__)
+            except BAD:
+                same = False
+            if not same:
+                self.files[Path("figures/index.json")] = original
+                self.notice("旧图件说明与分章注释无法逐项对应，已保留原件 figures/index.json，请核对。")
         if isinstance(cfg.get("figure_crops"), str):
             require(safe(cfg["figure_crops"]).suffix == ".json")
             self.files[Path("figures/crops.json")] = self.take(cfg["figure_crops"])
@@ -228,7 +236,7 @@ class Import:
         self.files[Path("README.md")] = (
             "# 论文工作区\n\n## 接手\n\n[下一步](HANDOFF.md#下一步) · [迁移记录](MIGRATION.json) · "
             "[分章清单](manifest.json) · [题名](" + quote(manifest["title"]) + ") · "
-            "[首章](" + quote(chapters[0]) + ") · [图件说明](figures/index.json) · "
+            "[首章](" + quote(chapters[0]) + ") · [图件目录](figures/) · "
             "[文献库](references/metadata.json)\n").encode()
         self.files[Path("HANDOFF.md")] = (
             "# 写作交接\n\n## 下一步\n\n对照原稿和[迁移记录](MIGRATION.json)逐章核对正文、"
@@ -270,6 +278,7 @@ def migrate(source, destination, apply=False):
         git(dst, "init", "--quiet", "--template=", ".")
         repository(dst, empty=True)
         (dst / "source/templates").mkdir(parents=True)
+        (dst / "figures").mkdir()
         for name, data in importer.files.items():
             target = dst / name
             require(target.is_relative_to(dst))

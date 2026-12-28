@@ -132,7 +132,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 │  ├─ backmatter/              致谢、参考文献标题和科研成果
 │  └─ templates/               本机校方模板，不提交
 ├─ figures/                    入稿图和可编辑母版按主题分组
-│  └─ index.json               图件说明
+│  └─ sources.json             有需要时登记图件与母版指纹
 ├─ references/                 参考文献
 │  ├─ metadata.json            唯一可编辑的文献目录
 │  └─ <引用键>.pdf             本机文献原件

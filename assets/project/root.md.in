@@ -8,4 +8,4 @@
 
 ## 写作导航
 
-[第一章]({chapter}) · [图件说明](figures/index.json) · [文献库](references/metadata.json) · [导出配置](word_config.json)
+[第一章]({chapter}) · [图件目录](figures/) · [文献库](references/metadata.json) · [导出配置](word_config.json)

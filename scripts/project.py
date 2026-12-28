@@ -168,8 +168,6 @@ def starter():
     library = relative(manifest["references_library"])
     require(library == Path("references/metadata.json"))
     files[library] = read(STARTER / library, private=True)
-    figures = Path("figures/index.json")
-    files[figures] = read(STARTER / figures, private=True)
 
     first = next(row["file"] for row in manifest["body"] if row["kind"] == "chapter")
     def page(*names):
@@ -197,7 +195,7 @@ def undo(path, created):
 
 def initialize(root, *, auto_build=False):
     files = starter()
-    dirs = {Path("source/templates")}
+    dirs = {Path("source/templates"), Path("figures")}
     for path in files:
         dirs.update(path.parents)
     dirs.discard(Path("."))

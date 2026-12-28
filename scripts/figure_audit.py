@@ -1,4 +1,4 @@
-"""Verify current figures, editable masters and crop fingerprints without opening chapters."""
+"""Verify image fingerprints, or export adjacent notes from chapters and appendices."""
 import argparse
 from collections import Counter
 from hashlib import sha256
@@ -6,7 +6,64 @@ import json
 import re
 import stat
 
-from private_export import Refusal, decode, explicit, ordinary, read, relative, require
+from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require, write
+
+
+def collect_notes(manifest, load):
+    """Validate rendered captions, recover the raw keyed comments and retain embedded stable labels."""
+    from figure_notes import KEYS, NOTES, scan
+    from labels import Index, KINDS, sections
+    rows = []
+    seen = set()
+    private = {relative(row["file"]) for row in manifest["body"] if row["kind"] not in KINDS}
+    for item in manifest["body"]:
+        if item["kind"] not in KINDS:
+            continue
+        path = relative(item["file"])
+        require(path.suffix.lower() == ".md" and path not in private and path not in seen
+                and not {part.casefold() for part in path.parts} &
+                {"backmatter", "profile.json", ".git", ".uestc", ".agents", "templates"})
+        seen.add(path)
+        rows.append((item["kind"], path.as_posix(), load(path).decode("utf-8-sig")))
+    require(rows, "清单中没有可核对的正文或附录。")
+    index = Index(sections(rows))
+    stable = {n: key for key, n in index.numbers.items() if key.startswith("图{")}
+    result = {}
+    for _, origin, text in rows:
+        raw = text.splitlines()
+        _, pending, notes = scan(index.render(text, origin))
+        for pos, number in pending.items():
+            require(number in notes, "请为每幅图补上相邻的素材注释。")
+            key = stable.get(number, number)
+            require(key not in result, "分章中存在重复的图件标识。")
+            marker = key.removeprefix("图")
+            record = NOTES.fullmatch(raw[pos].replace("素材 F"+marker+"｜", "素材 F"+number+"｜", 1))
+            require(record and record[1] == number)
+            result[key] = dict(zip(KEYS, record.groups()[1:]))
+    return result
+
+
+def from_chapters(root):
+    manifest = decode(read(root / "manifest.json", private=True))
+    return collect_notes(manifest, lambda rel: read(root / rel, private=True))
+
+
+def export_notes(value):
+    """Publish an optional JSON copy without touching the inputs or overwriting user edits."""
+    root = explicit(str(value))
+    ordinary(root)
+    notes = from_chapters(root)
+    folder = root / "build"
+    folder.mkdir(exist_ok=True)
+    ordinary(folder)
+    path = folder / "figure-notes.json"
+    data = encode(notes)
+    if ordinary(path, missing=True) is None:
+        write(path, data)
+    else:
+        require(read(path, private=True) == data,
+                "已有不同的 build/figure-notes.json，请移开旧文件后再导出。")
+    return dict(ok=True, groups=len(notes), output="build/figure-notes.json")
 
 
 def audit(value):
@@ -14,7 +71,9 @@ def audit(value):
     ordinary(root)
     folder = root / "figures"
     data = decode(read(folder / "sources.json", private=True))
-    notes = decode(read(folder / "index.json", private=True))
+    index = folder / "index.json"
+    notes = (decode(read(index, private=True)) if ordinary(index, missing=True) is not None
+             else from_chapters(root))
     records = data["records"]
     require(isinstance(notes, dict) and isinstance(records, list) and records)
     paths, local, groups, issues = {}, {}, set(), []
@@ -73,15 +132,21 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", required=True)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--export-notes", action="store_true",
+                        help="仅从正文和附录导出 build/figure-notes.json，不核验图片")
     args = parser.parse_args(argv)
     try:
-        result = audit(args.root)
-    except (OSError, Refusal, ValueError, TypeError, KeyError, AttributeError, IndexError):
+        result = export_notes(args.root) if args.export_notes else audit(args.root)
+    except Refusal as exc:
+        result = dict(ok=False, error=str(exc))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError):
         result = dict(ok=False, error="请检查图件说明、指纹清单与路径。")
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     elif "error" in result:
         print(result["error"])
+    elif args.export_notes:
+        print("图组 {groups}，导出至 {output}".format(**result))
     else:
         print("图组 {groups}，入稿图指纹相符 {matched}/{files}，裁边条目 {crops}".format(**result))
         print("可编辑母版指纹相符 {masters_matched}/{masters}".format(**result))

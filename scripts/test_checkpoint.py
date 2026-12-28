@@ -81,15 +81,22 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(self.cli("--assemble-only")["status"], "created")
         saved = cp.decode((self.dest / cp.SUMMARY).read_bytes())
         self.assertIn("references/metadata.json", saved["inputs"])
+        outline = (self.dest / "outline.md").read_text("utf8")
+        self.assertTrue(outline.startswith("> **与上版的区别**　"))
+        self.assertIn("介绍样品编号",outline)
+        self.assertNotIn("对照样品记录",outline)
+        self.assertNotIn(CANARY,outline)
+        notes = cp.decode((self.dest / "figure-notes.json").read_bytes())
+        self.assertIn("图{样品编号位置}", notes)
         self.assertEqual(saved["tool"], cp.tool_version())
         self.assertRegex(saved["tool"]["scripts_sha256"], r"^[a-f0-9]{64}$")
-        self.assertEqual({p.name for p in self.dest.iterdir()}, {*cp.STATS, *cp.REVIEW, cp.SUMMARY, "draft.md"})
+        self.assertEqual({p.name for p in self.dest.iterdir()}, {*cp.STATS, *cp.DERIVED, *cp.REVIEW, cp.SUMMARY, "draft.md"})
         review = cp.decode((self.dest / "review.json").read_bytes())
         self.assertEqual((review["commit"], review["mode"], review["scope"]), (self.head, "markdown", "project"))
         self.assertEqual(saved["review"], {key: review[key] for key in ("errors", "warnings", "suggestions")})
         page = (self.dest / "review.html").read_text(encoding="utf8")
         for token in (self.head, "尚未生成 Word", "chapters/ch01.md:", "人工复核",
-                      "./draft.md", "./checkpoint.json", "./index.html", "./review.json"):
+                      "./draft.md", "./outline.md", "./figure-notes.json", "./checkpoint.json", "./index.html", "./review.json"):
             self.assertIn(token, page)
         self.assertNotIn(".docx", page)
         for file in self.dest.iterdir():
@@ -102,7 +109,7 @@ class CheckpointTests(unittest.TestCase):
 
     def test_review_tampering_blocks_reuse(self):
         self.cli("--assemble-only")
-        for name in cp.REVIEW:
+        for name in cp.REVIEW + cp.DERIVED:
             path = self.dest / name
             original = path.read_bytes()
             path.write_bytes(b"manual")
@@ -194,7 +201,9 @@ class CheckpointTests(unittest.TestCase):
         self.assertNotIn("尚未生成 Word", page)
         self.assertEqual(cp.decode((self.dest / "review.json").read_bytes())["mode"], "word")
         inventory = receipt["artwork"]
-        self.assertIn("figures/index.json", receipt["inputs"])
+        self.assertNotIn("figures/index.json", receipt["inputs"])
+        for name in cp.DERIVED:
+            self.assertEqual(receipt["outputs"][name],cp.digest((self.dest / name).read_bytes()))
         self.assertIs(type(receipt["warnings"]), int)
         self.assertEqual(inventory, dict(chapters=1, embedded=0, images=[]))
         self.assertEqual((self.dest / "draft.md").read_bytes(), old)

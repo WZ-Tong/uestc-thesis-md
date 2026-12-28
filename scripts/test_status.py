@@ -160,6 +160,16 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(info["checkpoint"]["review"], dict(errors=0, warnings=5, suggestions=9))
         self.assertIn("预检警告 2", status.describe(info))
         self.assertIn("警告 5，建议 9", status.describe(info))
+        for name in ("outline.md", "figure-notes.json"):
+            outputs[name] = "0" * 64
+            (dest / name).write_bytes(CANARY.encode())
+        path.write_text(json.dumps(receipt))
+        info = self.inspect()
+        self.assertTrue(info["checkpoint"]["outline"])
+        self.assertIn("/outline.md", status.describe(info))
+        (dest / "figure-notes.json").unlink()
+        self.assertEqual(self.inspect()["checkpoint"]["state"], "invalid")
+        (dest / "figure-notes.json").write_bytes(CANARY.encode())
         (dest / "review.html").unlink()
         self.assertEqual(self.inspect()["checkpoint"]["state"], "invalid")
         (dest / "review.html").write_bytes(CANARY.encode())

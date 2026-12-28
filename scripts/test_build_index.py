@@ -38,7 +38,7 @@ class BuildIndexTests(unittest.TestCase):
         folder.mkdir(parents=True)
         names = ["论文 #1.docx", "chapters.json", "index.html"]
         if review:
-            names += ["review.html", "review.json"]
+            names += ["review.html", "review.json", "outline.md", "figure-notes.json"]
         for name in names:
             (folder / name).write_bytes(b"Secret")
         data = dict(schema="thesis-checkpoint/1", commit=oid, mode="word",
@@ -62,7 +62,7 @@ class BuildIndexTests(unittest.TestCase):
         self.assertLess(html.index(latest[:12]), html.index(second[:12]))
         self.assertLess(html.index(second[:12]), html.index(self.first[:12]))
         for term in ["无本格式交付", "缺少诊断", "thesis-baseline-v1", "thesis-version-1a",
-                     "thesis-turn-1", "3141", "0 / 8 / 2", "review.html", "%20%231.docx"]:
+                     "thesis-turn-1", "3141", "0 / 8 / 2", "review.html", "outline.md", "figure-notes.json", "提纲", "图件说明", "%20%231.docx"]:
             self.assertIn(term, html)
         self.assertNotIn("Secret", html)
         self.assertFalse(bi.publish(self.root)["changed"])

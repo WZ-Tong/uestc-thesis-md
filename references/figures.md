@@ -2,7 +2,7 @@
 
 ## 图件与母版核对
 
-在 `figures/index.json` 中按稳定标识登记图件说明，与正文素材注释保持一致。裁边表放在 `figures/crops.json`，由版式配置的 `figure_crops` 指定。可编辑图件的母版与入稿 SVG 放在同一主题目录、使用同名文件，如 `figures/design/block.svg` 和 `figures/design/block.drawio`。只保存获准纳入论文仓库的图源。
+将图件说明写在分章内紧邻题注的素材注释中。按提交编译时提取到 `figure-notes.json`。如已有独立的 `figures/index.json`，先逐项比对并保留其中独有的资料。裁边表放在 `figures/crops.json`，由版式配置的 `figure_crops` 指定。可编辑图件的母版与入稿 SVG 放在同一主题目录、使用同名文件，如 `figures/design/block.svg` 和 `figures/design/block.drawio`。只保存获准纳入论文仓库的图源。
 
 要批量核对指纹，可在 `figures/sources.json` 的 `records` 数组中为每个入稿文件登记 `figure`、`file` 和 `sha256`。图标识须对应图件说明中的键，地址相对稿件根目录，指纹为文件原始字节的 SHA-256 小写十六进制值。若有同名母版，在 `editable` 对象内登记其 `file` 与 `sha256`。在技能目录执行下列只读命令，省略 `--json` 可读文字摘要。
 
@@ -10,7 +10,7 @@
 & $python -B -X utf8 scripts/figure_audit.py --root $work --json
 ~~~
 
-指纹核验按登记清单逐件检查图件、可编辑母版与裁边指纹，不解析分章或证明母版的显示效果。更换图件时先确认来源和变更依据，再同步登记。
+无独立图件说明时，脚本从分章提取注释。要单独导出说明，可运行 `python -B -X utf8 scripts/figure_audit.py --root <论文根> --export-notes`，写入 `build/figure-notes.json`。此选项只导出说明。普通指纹核验逐件检查入稿图、母版与裁边，不能证明显示效果。更换图件时先确认来源和变更依据，再同步登记。
 
 ## 彩色原件与黑白打印
 

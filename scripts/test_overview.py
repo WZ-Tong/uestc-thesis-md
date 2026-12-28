@@ -12,7 +12,7 @@ import unittest
 from test_edition_fixture import dual_editions
 
 from assemble_md import assemble, SOURCE_NOTES_START
-from overview import load_sections, main, markdown, parse_overview, select_sections, strip_overview
+from overview import outline, load_sections, main, markdown, parse_overview, select_sections, strip_overview
 
 
 STARTER = Path(__file__).resolve().parents[1] / "assets/starter"
@@ -33,6 +33,38 @@ CHAPTER = """# 第一章 研究
 
 
 class ParserTest(unittest.TestCase):
+    def test_public_outline_order_labels_and_privacy(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            manifest = root / "manifest.json"
+            doc = dict(body=[dict(kind="chapter",file="ch.md"),
+                             dict(kind="acknowledgements",file="never.md"),
+                             dict(kind="appendix",file="ap.md")])
+            (root / "ch.md").write_text(
+                "# 第一章 研究\n<!-- overview: 核对图{配图}。 -->\n<!-- plan: 秘密提示 -->\n"
+                "正文不输出\n![图{配图}　配图](test.png)\n## 1.1 章节\n","utf8")
+            (root / "ap.md").write_text("# 附录 A 材料\n<!-- overview: 附录概述 -->\n","utf8")
+            manifest.write_text(json.dumps(doc),"utf8")
+            default = outline(manifest)
+            self.assertTrue(default.startswith("> **与上版的区别**　"))
+            self.assertIn("核对图1-1。",default)
+            self.assertIn("概述待补。",default)
+            for token in ("秘密提示","正文不输出","ch.md","test.png","never.md","plan:","overview:"):
+                self.assertNotIn(token,default)
+            doc["outline"] = dict(change="补充实验",front=[dict(heading="# 题名",summary="题名摘要")],
+                                  back=[dict(heading="# 文献表",summary="引文说明")],
+                                  end=[dict(heading="## 成果",summary="成果说明")])
+            manifest.write_text(json.dumps(doc),"utf8")
+            text = outline(manifest)
+            order = ["补充实验","题名摘要","第一章 研究","1.1 章节","引文说明","附录概述","成果说明"]
+            offsets = [text.index(token) for token in order]
+            self.assertEqual(offsets,sorted(offsets))
+            for bad in ({"change":"<!-- plan: 隐藏 -->"}, {"front":{}},
+                        {"back":[dict(heading="错",summary="段落")]}, {"end":[dict(heading="# 末页")]}):
+                manifest.write_text(json.dumps(dict(doc,outline=bad)),"utf8")
+                with self.assertRaises(ValueError):
+                    outline(manifest)
+
     def test_ranges_and_search(self):
         text, rows = parse_overview(CHAPTER, "chapter.md")
         self.assertEqual([("1", 1, 13), ("1.1", 3, 11), ("1.1.1", 10, 11), ("1.10", 12, 13)],

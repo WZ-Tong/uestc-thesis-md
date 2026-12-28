@@ -37,6 +37,9 @@ def receipt(root, head):
         require(mode in ("markdown", "word"))
         outputs = data["outputs"]
         auxiliary = {"index.html", "chapters.json", "review.html", "review.json"}
+        derived = {"outline.md", "figure-notes.json"}
+        if derived & outputs.keys():
+            auxiliary.update(derived)
         review = {k: data["review"][k] for k in ("errors", "warnings", "suggestions")}
         require(all(type(v) is int and v >= 0 for v in review.values()))
         require(auxiliary <= outputs.keys() and len(outputs) - len(auxiliary) in (1, 2))
@@ -56,7 +59,7 @@ def receipt(root, head):
         warning = data.get("warnings")
         return dict(state="present", mode=mode, directory="build/" + head[:12], counts=counts,
                     warnings=warning if type(warning) is int and warning >= 0 else None,
-                    review=review, verification="receipt_and_presence_only")
+                    review=review, outline="outline.md" in outputs, verification="receipt_and_presence_only")
     except (ValueError, TypeError, AttributeError, KeyError, OSError, Refusal):
         return dict(empty, state="invalid")
 
@@ -159,6 +162,8 @@ def describe(row):
     else:
         lines.append("交付记录 " + ("无法核实" if info["state"] == "invalid" else "暂无"))
     lines.append("预检警告 " + ("无统计" if info["warnings"] is None else str(info["warnings"])))
+    if info.get("outline"):
+        lines.append(f"提纲 {info['directory']}/outline.md　图件说明 {info['directory']}/figure-notes.json")
     if review := info.get("review"):
         lines.append(f"整稿审阅 错误 {review['errors']}，警告 {review['warnings']}，建议 {review['suggestions']}"
                      f"  {info['directory']}/review.html")

@@ -21,6 +21,7 @@ from word_media import image_path
 
 SUMMARY = "checkpoint.json"
 STATS = ("chapters.json", "index.html")
+DERIVED = ("outline.md", "figure-notes.json")
 REVIEW = ("review.json", "review.html")
 STATS_DIR = ".checkpoint-stats"
 
@@ -106,8 +107,6 @@ def snapshot(root, stage, commit):
              *(row["file"] for row in source["body"])]
     require(all(public_path(name).suffix.lower() == ".md" for name in texts))
     fetch(texts)
-    if "figures/index.json" in entries:
-        fetch(["figures/index.json"])
     if "references_library" in source:
         name = source["references_library"]
         require(public_path(name).suffix == ".json" and name not in hashes)
@@ -187,7 +186,7 @@ def existing(dest, commit, spec):
             "已有目录属于其他交付。")
     names = {Path(spec["draft"]).name, Path(spec["docx"]).name}
     found = set(old["outputs"])
-    required = set(STATS + REVIEW)
+    required = set(STATS + DERIVED + REVIEW)
     require(found.issubset(names | required) and required <= found and found & names)
     require(old["mode"] in ("markdown", "word") and
             (Path(spec["docx"]).name in found) == (old["mode"] == "word"))
@@ -235,7 +234,8 @@ def review_html(report, links):
     def h(value):
         return escape(str(value), quote=True)
 
-    links = [*links, ("index.html", "字数树"), ("chapters.json", "字数明细"),
+    links = [*links, ("outline.md", "提纲"), ("figure-notes.json", "图件说明"),
+             ("index.html", "字数树"), ("chapters.json", "字数明细"),
              ("review.json", "诊断数据"), (SUMMARY, "核验回执")]
     nav = "".join(f'<a href="./{quote(name, safe="")}">{h(label)}</a>' for name, label in links)
     rows = []
@@ -320,6 +320,8 @@ def checkpoint(value, assemble_only=False):
                     "inputs": hashes, "tool": tool_version()}
         key = "draft" if assemble_only else "docx"
         name = Path(spec[key]).name
+        require(not {Path(spec[k]).name.casefold() for k in ("draft", "docx")}
+                & {SUMMARY, *STATS, *DERIVED, *REVIEW}, "成品名与构建报告冲突。")
         old = existing(dest, commit, spec) if build.exists() else None
         files = {}
         if old is not None:
@@ -338,17 +340,22 @@ def checkpoint(value, assemble_only=False):
         preflight = Check(stage / "manifest.json").result(False)
         require(preflight["ok"], "提交稿预检未通过，请检查该提交的清单、引用和图件。")
         manifest["warnings"] = preflight["warnings"]
+        from overview import outline
+        from figure_audit import from_chapters
+        documents = {"outline.md": outline(stage / "manifest.json").encode("utf-8"),
+                     "figure-notes.json": encode(from_chapters(stage))}
         report = export(stage, edition, assemble_only)
         if report.get("reference_warnings"):
             manifest["reference_warnings"] = result["reference_warnings"] = report["reference_warnings"]
         stats = {f: read(stage / STATS_DIR / f, private=True) for f in STATS}
+        stats.update(documents)
         content = read(stage / spec[key], private=True)
         require(digest(content) == report["sha256" if assemble_only else "docx_sha256"])
         mode = "markdown" if assemble_only else "word"
         if old:
             require(files[Path(spec["draft"]).name] == report["draft_sha256"]
                     and all(files[f] == digest(data) for f, data in stats.items()),
-                    "新旧统计或合稿不一致，未追加。")
+                    "新旧统计、提纲、图件说明或合稿不一致，未追加。")
         files.update({f: digest(data) for f, data in stats.items()})
         files[name] = digest(content)
         manifest.update(mode=mode, templates=templates, outputs=files, abstracts=report["abstracts"],
@@ -381,7 +388,7 @@ def checkpoint(value, assemble_only=False):
                 pending.rename(dest)
         finally:
             if ordinary(pending, missing=True) is not None:
-                for leaf in (SUMMARY, *STATS, *REVIEW, name):
+                for leaf in (SUMMARY, *STATS, *DERIVED, *REVIEW, name):
                     if ordinary(pending / leaf, missing=True) is not None:
                         (pending / leaf).unlink()
                 pending.rmdir()
