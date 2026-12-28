@@ -68,7 +68,7 @@ class PrivateTest(unittest.TestCase):
         for target in (self.manifest, self.cfg):
             shutil.copyfile(STARTER / target.name, target)
         source = json.loads(self.manifest.read_bytes())
-        files = [source["title"], *(r["file"] for r in source["front"].values() if "file" in r),
+        files = [source["references_library"], source["title"], *(r["file"] for r in source["front"].values() if "file" in r),
                  *(r["file"] for r in source["body"])]
         for name in files:
             (self.root / name).parent.mkdir(exist_ok=True, parents=True)
@@ -202,6 +202,8 @@ class PrivateTest(unittest.TestCase):
                 (folder / path.name).write_bytes(b"\xff")
         titles = private_export.personal(self.user, self.config)
         files = private_export.collect(self.root, data, self.config, titles)
+        library = Path(data["references_library"])
+        self.assertEqual(files[library], (self.root / library).read_bytes())
         for row in data["body"]:
             path = Path(row["file"])
             self.assertEqual(files[path], (self.root / path).read_bytes())

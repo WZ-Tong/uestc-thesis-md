@@ -1,4 +1,5 @@
 """独立于导出器，按WordprocessingML和电子科技大学学术硕士规范检查成稿。全程只读输入。"""
+from word_notes import LABEL
 from collections import Counter
 from hashlib import sha256
 from pathlib import Path
@@ -349,15 +350,15 @@ class Audit:
                 continue
             if fenced:
                 continue
-            m=re.fullmatch(r'\[\^(ref-\d+)\]: (.+)',line)
+            m=re.fullmatch(r'\[\^('+LABEL+r')\]: (.+)',line)
             if m:
                 if m[1] in orig:
                     raise ValueError('重复文献键 '+m[1])
                 orig[m[1]]=m[2].strip()
                 continue
-            for token in re.findall(r'(?:\[\^ref-\d+\])+',re.sub(CODE_OR_MATH, '',line)):
+            for token in re.findall(r'(?:\[\^'+LABEL+r'\])+',re.sub(CODE_OR_MATH, '',line)):
                 g=[]
-                for k in re.findall(r'ref-\d+',token):
+                for k in re.findall(LABEL,token):
                     n=keys.setdefault(k,len(keys)+1)
                     repeated[n]+=1
                     g.append(n)
@@ -644,7 +645,7 @@ class Audit:
                 if m[0].startswith('$'):
                     forms.append(m[0][1:-1])
                 return ''
-            t=re.sub(CODE_OR_MATH+r'|\[\^(?:ref-)?\d+\]|\*\*',clean,t)
+            t=re.sub(CODE_OR_MATH+r'|\[\^(?:'+LABEL+r'|\d+)\]|\*\*',clean,t)
             if normalized(t):
                 expected.append(normalized(t))
         image_rows=[p for p in self.body.iter(W+'p') if val(p,'pPr/pStyle')=='FigurePlaceholder']

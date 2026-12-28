@@ -66,15 +66,17 @@ class FormulaExportTest(unittest.TestCase):
             self.assertFalse((self.root / 'generated').exists())
 
     def test_sync_retains_raw_notes_and_ignores_reference_text(self):
-        refs = self.refs
-        refs.write_text(refs.read_text('utf8').rstrip()+' x=y https://example.org/?x=y\n', 'utf8')
+        refs = self.root/"library/metadata.json"
+        data = json.loads(refs.read_bytes())
+        data["records"]["uestc-thesis"]["citation"] += " x=y https://example.org/?x=y"
+        refs.write_text(json.dumps(data), 'utf8')
         source = self.chapter.read_text('utf8') + '\n<!-- plan: x=y -->\n示例 \x60x=y\x60，结果为 $x=y$。\n'
         data = source.replace('\n','\r\n').encode('utf-8-sig')
         self.chapter.write_bytes(data)
         self.assemble(preview='sync')
         synced = self.chapter.read_bytes()
         self.assertTrue(synced.startswith(data))
-        self.assertIn(b'[^ref-01]:', synced)
+        self.assertIn(b'[^ref-uestc-thesis]:', synced)
         self.assemble(preview='check')
         self.assemble()
         self.assertEqual(self.chapter.read_bytes(), synced)

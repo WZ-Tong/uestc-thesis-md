@@ -3,9 +3,13 @@
 ## 接手
 
 - 第 1 轮 · 进行中 · [下一步](#下一步)
-- [工作源清单](manifest.json) · [导出配置](word_config.json) · [图件说明](materials/figures.json)
+- [工作源清单](manifest.json) · [导出配置](word_config.json) · [图件说明](materials/figures.json) · [文献库](library/metadata.json)
 - 还没有冻结稿。现有文字、图位和题录是公开示例，需换成作者核实的内容。
 
 按清单编辑分章，换轮或冻结稿件后更新本页。插图放在 `figures/`，从分章使用相对路径引用。导出 Word 前将两份校方模板放入 `templates/`。克隆后若缺少空目录，可按需重建。
+
+只问进展可说 `$uestc-thesis-md status`。需要查看成品可说 `$uestc-thesis-md build`。要求落实磁盘或上游的意见时可说 `$uestc-thesis-md 立即更新当前文件`。
+
+真实原始图件和来源凭证另行保留。电子版与彩色打印保留可核实的颜色，黑白输出另查灰度、留白和细线风险。
 
 致谢、科研成果等后置章节随整稿导出，分享或提交前须先脱敏。个人资料、校方模板和导出件不入库。

@@ -158,10 +158,13 @@ class ProjectTests(unittest.TestCase):
         self.issue('source-path')
 
     def test_duplicate_citation_and_late_first_use(self):
-        self.append('重复[^ref-01][^ref-01]。')
+        self.append('重复[^ref-uestc-thesis][^ref-uestc-thesis]。')
         self.issue('citation-repeat')
-        self.append('[2] 新来源。',self.references)
-        self.append('附录首引[^ref-02]。',self.last_appendix)
+        library = self.root/'library/metadata.json'
+        data = json.loads(library.read_bytes())
+        data['records']['extra'] = {'citation':'新来源。'}
+        library.write_text(json.dumps(data), 'utf8')
+        self.append('附录首引[^ref-extra]。',self.last_appendix)
         self.issue('first-citation')
 
     def test_two_edition_projection(self):

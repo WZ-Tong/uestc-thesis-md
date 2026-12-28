@@ -2,6 +2,24 @@
 
 **这项 Skill 帮助 Codex 等 AI Agent 构思、撰写和审校论文，并将 Markdown 稿件排版为符合电子科技大学学术硕士学位论文要求的 Word 文档。**
 
+在论文目录里直接对 AI 说。下面都是对话示例，任选一句，也可以换成自己的话。
+
+```text
+$uestc-thesis-md
+$uestc-thesis-md status
+$uestc-thesis-md 现在啥情况？先给我最值得做的两件事
+$uestc-thesis-md build
+$uestc-thesis-md 立即更新当前文件
+$uestc-thesis-md 看看上游的新要求，先别改
+$uestc-thesis-md 比较最近两次提交，只说正文发生了什么变化
+$uestc-thesis-md 只审第二章，找出比较条件不一致的地方
+$uestc-thesis-md 检查文献出处和缺少的原件
+$uestc-thesis-md 哪些图在黑白打印时最可能看不清？
+$uestc-thesis-md 新建论文 "D:/论文工作区"
+```
+
+在其他目录对话时，附上论文根目录的绝对路径。只发技能名会得到下一步建议。说“生成 Word”时，Agent 会区分已提交版本与磁盘草稿，给出可打开的文件位置。详见[对话入口与更新](references/intents.md)。
+
 **[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
 
 图表和公式可以[自动编号](references/markdown.md#自动编号)。每次论文提交后，Agent 可按 [Git 交付流程](references/iterations.md#每次提交的成品)生成该版 Word 与交互字数报告。

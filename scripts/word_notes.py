@@ -4,9 +4,12 @@ from xml.etree import ElementTree as ET
 
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 SPACE = '{http://www.w3.org/XML/1998/namespace}space'
-CITATIONS = r'(?:\[\^ref-\d+\])+'
-KEY = r'\[\^(ref-\d+)\]'
-DEF = re.compile(r'^\[\^(ref-\d+)\]:\s+(.+)$')
+SLUG = r'[A-Za-z\u3400-\u9fff][A-Za-z0-9_\u3400-\u9fff-]*'
+IDENTIFIER = r'(?:'+SLUG+r'|[0-9]+)'
+LABEL = r'ref-'+IDENTIFIER
+CITATIONS = r'(?:\[\^'+LABEL+r'\])+'
+KEY = r'\[\^('+LABEL+r')\]'
+DEF = re.compile('^'+KEY+r':\s+(.+)$')
 
 
 def add(parent, tag, **attrs):
@@ -66,7 +69,7 @@ class Notes:
             m = DEF.fullmatch(line)
             if m:
                 key, item = m.groups()
-                if not in_refs or key in self.defs or int(key[4:]) < 1 or not item.strip():
+                if not in_refs or key in self.defs or (key[4:].isdecimal() and int(key[4:]) < 1) or not item.strip():
                     raise ValueError(f'第{i}行尾注定义位置、键值或重复有误 {key}')
                 self.defs[key] = item.strip()
                 continue

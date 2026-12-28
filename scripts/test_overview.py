@@ -149,6 +149,7 @@ class ProjectTest(unittest.TestCase):
         cfg["sections"]["front_order"] = ["abstract_zh"]
         self.data["front"] = {"abstract_zh": {"file": "abstract.md", "keywords": "keywords_zh",
                                               "separator": "；", "character_limit": 2}}
+        self.data.pop("references_library")  # Exercise legacy inline bibliography compatibility.
         self.data["title"] = "title.md"
         self.data["body"] = [{"kind": "chapter", "file": "a.md", "toc": True},
                              {"kind": "references", "file": "refs.md"},

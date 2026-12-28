@@ -266,7 +266,11 @@ def main():
             try: image_path(d,bad)
             except ValueError: check(f"refuse_path_{i+1}",True)
             else: raise ValueError("非法图片路径未被拒绝")
-        refs=re.findall(r'\[\^ref-(\d+)\]',changed)
+        from word_notes import KEY
+        refs=re.findall(KEY,without_notes(changed)[0])
+        absent='ref-missing'
+        while absent in refs:
+            absent+='X'
         for label,damaged in [
             ('wrong_material_id',changed.replace(editor,comment(labels_for_images[-1],material),1)),
             ('duplicate_material',changed.replace(editor,editor+'\n'+editor,1)),
@@ -274,7 +278,7 @@ def main():
             ('malformed_material',changed.replace(editor,editor.replace('｜来源：','｜错误：'),1)),
             ("bad_section_number",fixture([unit]).replace(f"## {number}.1 ",f"## {number}.2 ",1)),
             ("bad_chapter_number",changed.replace("# "+added,"# "+cases["chapter_prefix"].format(number=number+1)+unit,1)),
-            ('bad_ref',changed.replace('[^ref-'+refs[0]+']','[^ref-'+str(max(map(int,refs))+1)+']',1)),
+            ('bad_ref',changed.replace('[^'+refs[0]+']','[^'+absent+']',1)),
             ('bad_figure',changed.replace('![图'+labels_for_images[0],'![图'+labels_for_images[-1])),
             ('bad_path',changed.replace('('+addr+')','('+cases['bad_paths'][0]+')'))]:
             source.write_text(damaged,encoding="utf8")

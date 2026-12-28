@@ -85,10 +85,12 @@ class EditionsTest(unittest.TestCase):
             return self.root/next(row['file'] for row in self.man['body'] if row['kind']==kind)
         thanks=source('acknowledgements')
         thanks.write_text(thanks.read_text('utf8')+f'\n共同句。{START}详见附录B。{END}\n','utf8')
-        refs=source('references')
-        refs.write_text(refs.read_text('utf8')+'\n[2] 第二项。\n','utf8')
+        refs=self.root/self.man["references_library"]
+        data=load(refs)
+        data["records"]["second"]={"citation":"第二项。"}
+        refs.write_text(json.dumps(data), 'utf8')
         path=source('chapter')
-        path.write_text(path.read_text('utf8').replace('术语说明','术语说明[^ref-02]'),'utf8')
+        path.write_text(path.read_text('utf8').replace('术语说明','术语说明[^ref-second]'),'utf8')
         for name,spec in self.spec.items():
             summary=self.compile(name)
             self.assertEqual(dict(summary,mode='check'),self.compile(name,True))

@@ -123,6 +123,9 @@ def starter():
         require(path.parts[0] in {"frontmatter", "chapters", "appendices", "backmatter"}
                 and path.suffix == ".md", "起步文件类型异常。")
         files[path] = read(STARTER / path, private=True)
+    library = relative(manifest["references_library"])
+    require(library == Path("library/metadata.json"))
+    files[library] = read(STARTER / library, private=True)
     figures = Path("materials/figures.json")
     files[figures] = read(STARTER / figures, private=True)
 

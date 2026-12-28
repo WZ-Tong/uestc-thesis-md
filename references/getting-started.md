@@ -127,6 +127,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 ├─ appendices/                 附录分章
 ├─ backmatter/                 致谢、参考文献、科研成果
 ├─ figures/samples/            图件按主题分组
+├─ library/metadata.json       稳定文献键和原件索引
 ├─ materials/figures.json      图件说明
 ├─ templates/                  本机模板
 ├─ draft.md                    直接装配的临时合稿
@@ -153,7 +154,7 @@ Test-Path -LiteralPath (Join-Path $skill 'SKILL.md')
 
 ## 快速开始
 
-以下是在终端体验单章检查和装配的可选步骤。不需要个人档案。用 PowerShell 7 在技能根目录运行。沿用安装变量时可执行 `Set-Location -LiteralPath $skill`。命令显式传入文件路径，不依赖 `THESIS_*` 环境变量。脚本仅需 Python 标准库。
+以下是在终端体验单章检查和装配的可选步骤。不需要个人档案。用 PowerShell 7 在技能根目录运行。沿用安装变量时可执行 `Set-Location -LiteralPath $skill`。命令显式传入文件路径，不依赖 `THESIS_*` 环境变量。写作与 Word 导出只需 Python 标准库，建项和提交查询另需 Git。[位图印前筛查](figures.md#印前筛查)另需 Pillow 与 NumPy。
 
 ### 1. 不用校方模板，先读一节
 
@@ -190,10 +191,10 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 <!-- overview: 说明样品编号与分组的关系。 -->
 <!-- plan: 对照原始记录复核两组数量。 -->
 
-样品按编号分组[^ref-01]。<!-- appendix-only -->术语说明见附录A。<!-- /appendix-only -->
+样品按编号分组[^ref-uestc-thesis]。<!-- appendix-only -->术语说明见附录A。<!-- /appendix-only -->
 ~~~
 
-`overview` 与 `plan` 只留在源稿。附录说明仅进入完整版。`[^ref-01]` 对应文献源表的 `[1]`，装配时按首次引用排序，导出时生成文献尾注。
+`overview` 与 `plan` 只留在源稿。附录说明仅进入完整版。`[^ref-uestc-thesis]` 对应[文献库](library.md)中的 `uestc-thesis`，装配时按首次引用排序，导出时生成文献尾注。
 
 ### 3. 准备模板，导出 DOCX
 

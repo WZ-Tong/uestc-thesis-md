@@ -96,15 +96,15 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(self.git("check-attr", "text", "--", "chapters/ch01.md"),
                          "chapters/ch01.md: text: unset")
         ignored = ["profile.json", "templates/template.docx", "build/abcdef0/report.json",
-                   "draft.md", "draft_no_appendix.md", "generated/toc.md"]
-        self.assertEqual(self.git("check-ignore", "--", *ignored, "chapters/draft.md").splitlines(),
+                   "draft.md", "draft_no_appendix.md", "generated/toc.md", "library/files/a.txt"]
+        self.assertEqual(self.git("check-ignore", "--", *ignored, "chapters/draft.md", "library/metadata.json").splitlines(),
                          ignored)
         self.assertTrue((self.root / ".gitignore").is_file())
         ignore = (self.root / ".gitignore").read_text(encoding="utf-8")
         for rule in ("profile.json", "*.docx", "templates/"):
             self.assertIn(rule, ignore)
         starter = SCRIPTS.parent / "assets/starter"
-        names = ["manifest.json", meta["config"], meta["title"], "materials/figures.json",
+        names = ["manifest.json", meta["config"], meta["title"], meta["references_library"], "materials/figures.json",
                  *(v["file"] for v in meta["front"].values() if "file" in v),
                  *(v["file"] for v in meta["body"])]
         for name in names:

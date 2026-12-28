@@ -232,6 +232,11 @@ def collect(root, manifest, cfg, titles):
             image_path(None, target.relative_to(folder).as_posix())
             if target.relative_to(root) not in files:
                 files[target.relative_to(root)] = read(target)
+    if "references_library" in manifest:
+        from reference_library import library_path
+        rel = library_path(manifest)
+        require(rel not in files)
+        files[rel] = read(root / rel, private=True)
     crops = cfg.get("figure_crops")
     if isinstance(crops, str):
         rel = relative(crops)

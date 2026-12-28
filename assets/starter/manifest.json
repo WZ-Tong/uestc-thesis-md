@@ -1,4 +1,5 @@
 {
+  "references_library": "library/metadata.json",
   "config": "word_config.json",
   "source_link_base": "source",
   "editions": {

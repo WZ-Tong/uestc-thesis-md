@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import labels as refs
 from figure_notes import without_notes
+from word_notes import KEY, DEF, CITATIONS
+from reference_library import load_records
 from formula_check import validate as validate_formulas
 from overview import parse_overview, strip_overview
 from panel_schema import group
@@ -64,7 +66,14 @@ def citation_labels(text):
         r"|\$\$.*?\$\$|(`+)[^\n]*?\2|\$(?!\$)(?:\\.|[^$\n])+\$",
         re.M | re.S,
     )
-    return re.findall(r"(?<!\\)\[\^(ref-\d+)\]", protected.sub("", without_notes(text)[0]))
+    visible = protected.sub("", without_notes(text)[0])
+    for group in re.findall(CITATIONS, visible):
+        keys = re.findall(KEY, group)
+        if len(keys) != len(set(keys)):
+            raise ValueError("单处引文重复")
+    if "[^ref-" in re.sub(KEY, "", visible):
+        raise ValueError("文献键格式错误")
+    return re.findall(r"(?<!\\)"+KEY, visible)
 
 
 SOURCE_NOTES_START = '<!-- 分章预览文献：由 assemble_md.py 维护 -->'
@@ -78,7 +87,7 @@ def split_source_notes(text):
         return text, ''
     notes, closing, tail = end.partition('\n'+SOURCE_NOTES_END)
     if not closing or tail.strip() or not all(
-        re.fullmatch(r'\[\^ref-\d+\]: .+', line) for line in notes.splitlines() if line.strip()
+        DEF.fullmatch(line) for line in notes.splitlines() if line.strip()
     ):
         raise ValueError('分章预览文献区格式有误')
     return body, notes.strip()
@@ -99,8 +108,9 @@ def bibliography_records(text):
     return records
 
 
-def bibliography(text, before, after):
-    records = bibliography_records(text)
+def bibliography(text, before, after, records=None):
+    if records is None:
+        records = bibliography_records(text)
     used = list(dict.fromkeys(citation_labels(before)))
     late = set(citation_labels(after)).difference(used)
     missing = set(used).difference(records)
@@ -234,8 +244,13 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
             raise ValueError(f'{item["file"]}一级标题与{key}格式约定不符')
         texts.append(value)
     ix = keys.index('references')
-    records = bibliography_records(texts[ix])
-    texts[ix], numbers = bibliography(texts[ix], '\n\n'.join(texts[:ix]), '\n\n'.join(texts[ix+1:]))
+    if "references_library" in manifest:
+        if texts[ix] != "# "+labels["references"]:
+            raise ValueError("已使用文献库，参考文献源只保留一级标题")
+        records = load_records(root, manifest)
+    else:
+        records = bibliography_records(texts[ix])
+    texts[ix], numbers = bibliography(texts[ix], '\n\n'.join(texts[:ix]), '\n\n'.join(texts[ix+1:]), records)
     depth = int(config['toc_depth'])
     if not 1 <= depth <= 6:
         raise ValueError('目录深度超出Markdown范围')

@@ -56,6 +56,8 @@ class CheckpointTests(unittest.TestCase):
         (self.root / "manifest.json").write_text(CANARY)
         (self.root / "word_config.json").write_text(CANARY)
         self.assertEqual(self.cli("--assemble-only")["status"], "created")
+        saved = cp.decode((self.dest / cp.SUMMARY).read_bytes())
+        self.assertIn("library/metadata.json", saved["inputs"])
         self.assertEqual({p.name for p in self.dest.iterdir()}, {*cp.STATS, cp.SUMMARY, "draft.md"})
         for file in self.dest.iterdir():
             self.assertNotIn(CANARY.encode(), file.read_bytes())
@@ -144,10 +146,19 @@ class CheckpointTests(unittest.TestCase):
             docx = stage / cfg["paths"]["docx"]
             docx.parent.mkdir(exist_ok=True)
             docx.write_bytes(b"synthetic output")
+            audit = stage / cfg["paths"]["audit_dir"] / "word_audit.json"
+            audit.parent.mkdir(exist_ok=True, parents=True)
+            audit.write_bytes(cp.encode(dict(ok=True, sha256=cp.digest(docx.read_bytes()),
+                                             title_counts=dict(chapters=1), artwork=dict(embedded=0, images=[]))))
             return dict(report, draft_sha256=report["sha256"], docx_sha256=cp.digest(docx.read_bytes()))
 
         with patch.object(cp, "export", fake_word):
             self.assertEqual(cp.checkpoint(self.root)["status"], "upgraded")
+        receipt = cp.decode((self.dest / cp.SUMMARY).read_bytes())
+        inventory = receipt["artwork"]
+        self.assertIn("materials/figures.json", receipt["inputs"])
+        self.assertIs(type(receipt["warnings"]), int)
+        self.assertEqual(inventory, dict(chapters=1, embedded=0, images=[]))
         self.assertEqual((self.dest / "draft.md").read_bytes(), old)
         self.assertEqual(self.cli()["status"], "reused")
         self.assertEqual(self.cli("--assemble-only")["mode"], "word")

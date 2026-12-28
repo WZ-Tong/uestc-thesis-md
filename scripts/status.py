@@ -1,0 +1,171 @@
+"""Read local Git metadata and a matching public checkpoint receipt, never update the project."""
+import argparse
+import json
+import re
+import stat
+
+from private_export import Refusal, decode, explicit, ordinary, read, relative, require
+from project import git, last_turn, repository
+
+
+RELATIONS = {"unborn": "尚无提交", "detached": "分离 HEAD", "no_upstream": "未配置上游",
+             "upstream_missing": "本机缺少上游引用", "equal": "与缓存上游一致",
+             "ahead": "领先缓存上游", "behind": "落后缓存上游", "diverged": "与缓存上游分叉"}
+LIMIT = 20
+
+
+def receipt(root, head):
+    empty = {"mode": None, "counts": None, "warnings": None}
+    if not head:
+        return dict(empty, state="no_commit")
+    base = root / "build" / head[:12]
+    try:
+        for item in (base.parent, base):
+            if ordinary(item, missing=True) is None:
+                return dict(empty, state="missing")
+            require(item.is_dir())
+        file = base / "checkpoint.json"
+        require(ordinary(file).st_size <= 16 * 1024 * 1024)
+        data = decode(read(file, private=True))
+        require(data["schema"] == "thesis-checkpoint/1" and data["commit"] == head)
+        mode = data["mode"]
+        require(mode in ("markdown", "word"))
+        outputs = data["outputs"]
+        require({"index.html", "chapters.json"} <= outputs.keys() and 3 <= len(outputs) <= 4)
+        docs = []
+        for name, digest in outputs.items():
+            path = relative(name)
+            require(path.name == name and re.fullmatch("[a-f0-9]{64}", digest))
+            if name not in ("index.html", "chapters.json"):
+                docs.append(path.suffix.lower())
+            info = ordinary(base / path)
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size)
+        require(docs == [".md"] if mode == "markdown" else
+                docs == [".docx"] or sorted(docs) == [".docx", ".md"])
+        counts = {k: data["counts"][k]["prose_han"] for k in ("chapter", "appendix")
+                  if k in data["counts"]}
+        require("chapter" in counts and all(type(n) is int and n >= 0 for n in counts.values()))
+        warning = data.get("warnings")
+        return dict(state="present", mode=mode, directory="build/" + head[:12], counts=counts,
+                    warnings=warning if type(warning) is int and warning >= 0 else None,
+                    verification="receipt_and_presence_only")
+    except (ValueError, TypeError, AttributeError, KeyError, OSError, Refusal):
+        return dict(empty, state="invalid")
+
+
+def requests(root, tip, exclude):
+    if not tip or tip == exclude:
+        return [], False
+    revisions = [tip] + (["^" + exclude] if exclude else [])
+    commits = git(root, "rev-list", "--max-count=" + str(LIMIT + 1), "--extended-regexp",
+                  "--grep=^thesis-request:[[:blank:]]*[^[:space:]]", *revisions, "--").splitlines()
+    return commits[:LIMIT], len(commits) > LIMIT
+
+
+def changes(root):
+    records = git(root, "status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all",
+                  "--ignore-submodules=none").split("\0")
+    counts = dict(staged=0, unstaged=0, untracked=0, conflicts=0)
+    for row in records:
+        if row.startswith("1 "):
+            counts["staged"] += row[2] != "."
+            counts["unstaged"] += row[3] != "."
+        elif row.startswith("u "):
+            counts["conflicts"] += 1
+        elif row.startswith("? "):
+            counts["untracked"] += 1
+    return counts
+
+
+def resolve(root, ref):
+    return git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}", allowed=(0, 1)).strip() or None
+
+
+def status(value):
+    root = explicit(str(value))
+    ordinary(root)
+    root = root.resolve(strict=True)
+    repository(root, empty=False)
+    head = resolve(root, "HEAD")
+    ref = git(root, "symbolic-ref", "-q", "HEAD", allowed=(0, 1)).strip()
+    branch = ref.removeprefix("refs/heads/") or None
+    upstream = None
+    upstream_head = None
+    ahead = behind = None
+    relation = "unborn" if not head else "detached" if not ref else "no_upstream"
+    if head and ref:
+        upstream = git(root, "for-each-ref", "--format=%(upstream)", ref).strip() or None
+        if upstream:
+            upstream_head = resolve(root, upstream)
+            relation = "upstream_missing"
+            if upstream_head:
+                ahead, behind = map(int, git(root, "rev-list", "--left-right", "--count",
+                                             head + "..." + upstream_head, "--").split())
+                relation = ("diverged" if ahead and behind else "ahead" if ahead else
+                            "behind" if behind else "equal")
+    counts = changes(root)
+    turn = last_turn(root) if head else None
+    local, more_local = requests(root, head, turn["commit"] if turn else None)
+    incoming, more_incoming = requests(root, upstream_head, head)
+    checkpoint = receipt(root, head)
+    advice = []
+    if counts["conflicts"]:
+        advice.append("先核对冲突，保留双方改动。")
+    if any(counts.values()):
+        advice.append("先保全未提交内容。现有交付统计不含工作区改动。")
+    if relation == "diverged":
+        advice.append("先比较两侧独有提交，人工确定整合方式。")
+    elif behind:
+        advice.append("先审阅本机已知的上游新增提交。")
+    if local or incoming:
+        advice.append("标记提交只供审阅，需核对来源、上下文和授权。")
+    if head and checkpoint["state"] != "present":
+        advice.append("本提交缺少可核实的交付记录。")
+    require(head == resolve(root, "HEAD"), "检查期间 HEAD 有变化，请重新查询。")
+    return dict(ok=True, branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
+                relation=relation, ahead=ahead, behind=behind, changes=counts, last_turn=turn,
+                checkpoint=checkpoint, local_only=True, requests=dict(local=local, incoming=incoming,
+                more_local=more_local, more_incoming=more_incoming), advice=advice)
+
+
+def describe(row):
+    if not row["ok"]:
+        return row["error"]
+    lines = [f"当前分支 {row['branch'] or '分离 HEAD'}  {(row['head'] or '')[:12]}",
+             f"上游 {row['upstream'] or '无'}  {RELATIONS[row['relation']]}"]
+    if row["ahead"] is not None:
+        lines[-1] += f"（领先 {row['ahead']}，落后 {row['behind']}）"
+    lines.append("暂存 {staged}，未暂存 {unstaged}，未跟踪 {untracked}，冲突 {conflicts}".format(**row["changes"]))
+    lines.append("最近收轮 " + (row["last_turn"] or {}).get("tag", "未核实"))
+    info = row["checkpoint"]
+    if info["mode"]:
+        lines.append(f"本提交交付 {info['mode']}  {info['directory']}（只核回执与文件存在性）")
+        lines.append(f"正文 {info['counts']['chapter']} 个汉字，附录 {info['counts'].get('appendix', '未知')} 个汉字")
+    else:
+        lines.append("交付记录 " + ("无法核实" if info["state"] == "invalid" else "暂无"))
+    lines.append("警告 " + ("无统计" if info["warnings"] is None else str(info["warnings"])))
+    for key, label in (("local", "本地收轮后"), ("incoming", "缓存上游独有")):
+        commits = row["requests"][key]
+        if commits:
+            lines.append(label + "的提示提交 " + "、".join(c[:12] for c in commits)
+                         + (" 等" if row["requests"]["more_" + key] else ""))
+    lines.extend(row["advice"])
+    lines.append("只读本机记录，未联网、未执行提交提示、未检查正文。")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        row = status(args.root)
+    except (Refusal, OSError, ValueError):
+        row = dict(ok=False, error="本机仓库状态无法核实，请检查工作根、引用与收轮标签。")
+    print(json.dumps(row, ensure_ascii=False) if args.json else describe(row))
+    return 0 if row["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

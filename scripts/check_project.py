@@ -22,12 +22,13 @@ from overview import parse_overview
 from private_export import Refusal, explicit, ordinary, read, relative, template_dir
 from word_media import image_path
 from word_numbering import Numbering
-from word_notes import CITATIONS
+from word_notes import CITATIONS, IDENTIFIER, KEY
+from reference_library import library_path, load_records
 
 
 BAD = (OSError, UnicodeError, ValueError, Refusal)
 MARKUP = re.compile(PROTECTED, re.M)
-INLINE = re.compile(r'(?<!\\)\[\^ref-([0-9]+)\]')
+INLINE = re.compile(r'(?<!\\)\[\^ref-('+IDENTIFIER+r')\]')
 SUSPECT = re.compile(r'(?<!\\)\[(?:\^\s*(?!\d+\])|ref[-_: ]?\d|@[a-z])', re.I)
 CAPTION = re.compile(r'^(?:!\[|\*\*)([图表])(' + figures.NUMBER + r')\s')
 EQUATION = re.compile(r'\\tag\{(' + figures.NUMBER + r')\}')
@@ -91,6 +92,14 @@ class Check:
         self.labels = cfg['sections']
         self.numbering = Numbering(cfg)
         self.man = m
+        if "references_library" in m:
+            try:
+                library = self.root / library_path(m)
+                self.inputs.add(library)
+                self.refs.update(dict.fromkeys(load_records(self.root, m), 1))
+            except BAD + (TypeError, KeyError):
+                self.report(self.manifest, line_at(self.raw, 'references_library'), 'reference-library',
+                            '检查文献库路径、JSON、著录和键是否有效或重复')
         self.draft = self.root / relative(cfg['paths']['draft'])
         source_base(m, self.manifest)
         self.variants = set()
@@ -253,7 +262,10 @@ class Check:
             for n, code, message in formula_check.issues(raw, self.labels):
                 self.report(path, n, code, message)
         self.links(path, masked)
-        if kind == 'references':
+        if kind == 'references' and "references_library" in self.man:
+            if clean != "# "+self.labels["references"]:
+                self.report(path, 1, 'duplicate-ref', '使用文献库时只保留一级标题，不重复维护题录')
+        elif kind == 'references':
             for i, line in enumerate(masked.splitlines(), 1):
                 if not line.strip() or line.startswith('# '):
                     continue
@@ -405,8 +417,8 @@ class Check:
                 if not key:
                     for objtype,num in MENTION.findall(prose):
                         mentions.append((path,n,(objtype or '式')+num,objects))
-                if SUSPECT.search(INLINE.sub('',prose)) or re.search(r'\[\^ref-\d+\]:',prose):
-                    self.report(path,n,'citation-syntax','正文请用 [^ref-01]，题录集中在文献源表')
+                if SUSPECT.search(INLINE.sub('',prose)) or re.search(KEY+':', prose):
+                    self.report(path,n,'citation-syntax','正文请用 [^ref-author2020]，题录集中在文献库')
                 for group in re.findall(CITATIONS, prose):
                     keys = INLINE.findall(group)
                     if len(keys) != len(set(keys)):
@@ -414,8 +426,8 @@ class Check:
                 if INLINE.search(prose) and (line.startswith('#') or kind not in
                         ('chapter','acknowledgements','appendix','achievements')):
                     self.report(path,n,'citation-position','标题或前置材料中不应放置文献引文')
-                for digits in INLINE.findall(prose):
-                    key = 'ref-'+digits
+                for ident in INLINE.findall(prose):
+                    key = 'ref-'+ident
                     if key not in self.refs:
                         self.report(path,n,'missing-ref',f'{label}版未定义 {key}')
                     elif after and key not in seen:

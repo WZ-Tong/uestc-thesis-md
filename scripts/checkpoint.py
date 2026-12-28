@@ -102,6 +102,12 @@ def snapshot(root, stage, commit):
              *(row["file"] for row in source["body"])]
     require(all(public_path(name).suffix.lower() == ".md" for name in texts))
     fetch(texts)
+    if "materials/figures.json" in entries:
+        fetch(["materials/figures.json"])
+    if "references_library" in source:
+        name = source["references_library"]
+        require(public_path(name).suffix == ".json" and name not in hashes)
+        fetch([name])
     assets = set()
     folder = (stage / spec["draft"]).parent
     for name in texts:
@@ -196,6 +202,22 @@ def existing(dest, commit, spec):
     return raw
 
 
+def print_inventory(stage, spec, docx_sha256):
+    """Record only image dimensions, crop and source identity for an offline print check."""
+    audit = decode(read(stage / spec["audit_dir"] / "word_audit.json", private=True))
+    require(audit["ok"] and audit["sha256"] == docx_sha256)
+    art = audit["artwork"]
+    images = []
+    for picture in art["images"]:
+        public_path(picture["file"])
+        row = {k: picture[k] for k in ("item", "file", "format", "sha256", "width_mm", "height_mm")}
+        if picture.get("crop"):
+            row["crop"] = {side: picture["crop"][side] for side in "ltrb"}
+        images.append(row)
+    require(len(images) == art["embedded"])
+    return {"chapters": audit["title_counts"]["chapters"], "embedded": len(images), "images": images}
+
+
 def checkpoint(value, assemble_only=False):
     root = explicit(str(value))
     ordinary(root)
@@ -226,6 +248,11 @@ def checkpoint(value, assemble_only=False):
                 return dict(result, status="reused", mode=previous["mode"])
             require(Path(spec["draft"]).name in files)
         templates = {} if assemble_only else stage_templates(root, stage, cfg)
+        # Run the same source preflight on the captured inputs. Do not retain its raw text.
+        from check_project import Check
+        preflight = Check(stage / "manifest.json").result(False)
+        require(preflight["ok"], "提交稿预检未通过，请检查该提交的清单、引用和图件。")
+        manifest["warnings"] = preflight["warnings"]
         report = export(stage, edition, assemble_only)
         stats = {f: read(stage / STATS_DIR / f, private=True) for f in STATS}
         content = read(stage / spec[key], private=True)
@@ -242,6 +269,8 @@ def checkpoint(value, assemble_only=False):
                         draft_sha256=report["sha256" if assemble_only else "draft_sha256"],
                         scope="仅离线装配与统计，未生成 Word。" if assemble_only else
                               "离线 Word 结构、图件和字数核对，未渲染、分页或刷新域。")
+        if not assemble_only:
+            manifest["artwork"] = print_inventory(stage, spec, report["docx_sha256"])
         require(git(root, "rev-parse", "--verify", "HEAD").strip() == commit,
                 "生成期间 HEAD 有变化，未发布。")
         build.mkdir(exist_ok=True)

@@ -17,6 +17,7 @@ import labels as refs
 from assemble_md import split_source_notes
 from body_stats import HAN, LATIN
 from build_word import INLINE
+from word_notes import LABEL
 from editions import project, select_editions
 from overview import parse_overview
 from private_export import Refusal, decode, explicit, ordinary, read, relative
@@ -82,7 +83,7 @@ def count_prose(lines, table_note=None, captions=None):
             comment = "-->" not in line
             continue
         if (not line or line.startswith(skip)
-                or re.match(r"^\[\^(?:ref-)?\d+\]:", line)):
+                or re.match(r"^\[\^(?:"+LABEL+r"|\d+)\]:", line)):
             continue
         prose = INLINE.sub(_inline, line)
         n = len(HAN.findall(prose))

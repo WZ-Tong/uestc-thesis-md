@@ -1,11 +1,23 @@
 ---
 name: uestc-thesis-md
-description: 辅助构思、撰写与审校电子科技大学中文学术硕士论文，按校方格式将分章或单篇 Markdown 导出为 Word。给出项目根路径即可只读接手已有论文。用于分章建稿、用 Git 管理迭代和交付、章节定位、审读交接、图表公式和引用检查、字数统计、成品核验与作者本机填写指导。
+description: 辅助构思、撰写与审校电子科技大学中文学术硕士论文，按校方格式将分章或单篇 Markdown 导出为 Word。支持自然语言建稿、询问进度、编译、同步修改要求、核实文献与印前筛查。用于分章建稿、用 Git 管理迭代和交付、章节定位、审读交接、图表公式和引用检查、字数统计、成品核验与作者本机填写指导。
 ---
 
 # 电子科技大学学术硕士论文
 
-**已有论文，只需发技能名和项目根目录的绝对路径。** 将示例路径换成实际位置。
+## 先理解用户想做什么
+
+以下是给 Agent 的提示词，用户可以自由改写。先从指定路径或当前工作目录定位论文。未给出任务时默认只读。如果当前目录不是论文工程，给出新建或接手的最短示例，仅补问必要路径。
+
+| 用户的说法 | 要交付什么 |
+| --- | --- |
+| 只发技能名、给路径或“下一步呢” | 读接手入口，按现状推荐最值得做的一至三件事，说明理由。 |
+| `status`、现在啥情况、上次改到哪了 | 用 `scripts/status.py --root "<仓库根>" --json` 只读核对。区分最新提交、未提交稿与最近成品，不把缓存当远端实时状态。 |
+| `build`、生成 Word、给我看现在的稿 | 在授权范围内[按目标版本编译](references/intents.md#生成稿件)，交付 Word、统计和核验摘要的实际绝对路径。 |
+| 立即更新当前文件、按新批注修改 | 依照[同步与改稿](references/intents.md#同步与改稿)核对本机和上游，合并能安全合并的更改，核实意见后直接修订并验证。 |
+| 只看某一节、查文献或检查插图 | 按[范围](references/intents.md#按问题选择范围)缩小读取和输出，局部请求不扩大成整稿处理。 |
+
+完整说明见[对话入口](references/intents.md)。在论文目录外可以直接给绝对路径。
 
 ~~~text
 $uestc-thesis-md "D:/论文工作区"
@@ -62,6 +74,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 - **初次使用或新建**　见[安装](references/getting-started.md#安装技能)、[对话示例](references/getting-started.md#对话用法)与[快速开始](references/getting-started.md#快速开始)。[起步清单](assets/starter/manifest.json)列出各章相对[工作目录](references/getting-started.md#工作目录)的路径。
 - **写作与定位**　[分章概览](references/overview.md)读取全部正文和附录。用[稳定标识](references/markdown.md#自动编号)写分章中的图、表和公式，如 `图{样品分组}`。按 [Markdown 约定](references/markdown.md)处理标题、文献和公式。如 `$n=a+b$` 或独立一行的 `$$ n=a+b \tag{总数} $$`。[图片路径](references/figures.md)相对分章。
+- **文献与原件**　按[文献库](references/library.md)添加来源，使用 `[^ref-作者年份主题]` 复引。只让用到的条目参与当前版本的排序。附件只用于核查。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
 - **作者资料**　只提供[本机填写指引](references/private.md)。不查找或读取档案和私人成品，不代跑 `private_export.py`。致谢只用获准的脱敏提纲，成果只润色已有事实，不推断署名、归属或发表状态。
 - **协作与归档**　按[跨稿归档](references/iterations.md#跨稿共享与归档)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
@@ -80,4 +93,4 @@ $config = Join-Path $work 'word_config.json'
 
 仅获准检查清单和第一章时，运行 `& $python -B -X utf8 scripts/review.py --manifest $manifest --chapter 1`。仅获准读一份 Markdown 时用 `--source` 加该文件路径，省略清单与章序。
 
-分版装配、统计和导出默认选唯一的 `include_appendices: true` 项。选择其他版本见[选版参数](references/getting-started.md#选择导出版本)。日常不启动 Office、不渲染、不估页。报告缺图和待填项，离线结果不能确认分页或域刷新。
+分版装配、统计和导出默认选唯一的 `include_appendices: true` 项。选择其他版本见[选版参数](references/getting-started.md#选择导出版本)。电子版与彩色打印保留真实原件，黑白输出用[印前筛查](references/figures.md#印前筛查)找风险。日常不启动 Office、不渲染、不估页。报告缺图和待填项，离线结果不能确认分页或域刷新。
