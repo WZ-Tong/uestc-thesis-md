@@ -1,3 +1,7 @@
+# 19.3.1 只给论文根路径即可接手
+
+- 增加[跨工具的最短示例](references/getting-started.md)，说明如何从总导航定位当前工作根，按[下一步只读核对](references/iterations.md#从哪里接手)并说明缺失依据。仅更新说明。
+
 # 19.3.0 用 Git 标签标记整轮验收
 
 - 区分[小迭代与整轮](references/iterations.md#用提交记录一轮)。Git 模式用普通提交记录小迭代，验收提交用唯一且不可移动的 `thesis-turn-1`、`thesis-turn-2` 等标签标记，下一轮沿用原路径。目录模式仍按轮留存。
