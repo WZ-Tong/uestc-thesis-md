@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 from figure_notes import without_notes
+from formula_check import validate as validate_formulas
 from overview import parse_overview, strip_overview
 from panel_schema import group
 from markdown_paths import rebase, source_base
@@ -182,12 +183,18 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     labels = config['sections']
     protected = {manifest_path, config_path}
 
-    def source(name):
+    # Compare historical outputs without imposing a later writing rule.
+    enforce_math = not check and preview != 'check'
+
+    def source(name, location=None):
         path = resolve(root, name)
         if path in protected:
             raise ValueError(f'重复使用源文件: {name}')
         protected.add(path)
         raw = split_source_notes(read(path))[0]
+        if enforce_math and location:
+            # Check physical lines before stripping comments, projecting editions or rebasing links.
+            validate_formulas(raw, location, labels=labels)
         clean, sections = parse_overview(raw, name)
         value = clean.strip()
         if not include or RESERVED.search(value):
@@ -215,9 +222,12 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     if counts['references'] != 1:
         raise ValueError('需要一个文献源表')
     texts = []
-    for item in body:
+    for index, item in enumerate(manifest['body']):
         key = item['kind']
-        value = source(item['file'])
+        if not include and key == 'appendix':
+            continue
+        location = None if key == 'references' else f'body[{index}].file'
+        value = source(item['file'], location)
         name = heading(value)
         if key+'_pattern' in labels:
             if not re.match(labels[key+'_pattern'], name):
@@ -251,7 +261,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
         if key in cache:
             value = cache[key]
         else:
-            value = source(item['file'])
+            value = source(item['file'], f'front.{key}.file')
             if heading(value) != labels[key]:
                 raise ValueError(f'{item["file"]}标题与{key}格式约定不符')
             if 'keywords' in item:

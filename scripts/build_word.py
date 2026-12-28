@@ -15,6 +15,7 @@ from word_parts import (WQ as w, R, W, M, child, paragraph, text, tab, field,
                         field_start, field_end, cover_parts, math_element, styles)
 from word_notes import Notes, CITATIONS
 from word_numbering import Numbering
+from formula_check import validate as validate_formulas
 from word_media import image_path, insert_image, load_crops
 from panel_schema import group
 from word_panels import emit_group
@@ -27,7 +28,7 @@ IMAGE=re.compile(r'!\[图('+NUM+r')\s+([^\]]+)\]\(([^()]*)\)')
 HINT=re.compile(r'<!--\s*待绘[：:]\s*(.*?)\s*-->')
 TBL=re.compile(r'\*\*表('+NUM+r')\s+(.+)\*\*')
 EQ=re.compile(r'\$\$\s*(.*?)\s*\\tag\{('+NUM+r')\}\s*\$\$')
-INLINE=re.compile('|'.join([CITATIONS,r'\x60[^\x60]+\x60',r'\$[^$]+\$',r'\*\*.+?\*\*',
+INLINE=re.compile('|'.join([CITATIONS,r'\x60[^\x60]+\x60',r'\\\\(?=\\*\$)|\\\$|\$(?:\\.|[^$\\])+\$',r'\*\*.+?\*\*',
     r'[图表]'+NUM,r'式[（(]'+NUM+r'[）)]',r'\[\^\d+\]']))
 NAMES={'图':'Fig','表':'Tab','式':'Eq'}
 FN_DEF=re.compile(r'^\[\^(\d+)\]:\s+(.+)$',re.M)
@@ -159,9 +160,18 @@ class Package:
                 z.writestr(info,contents,compress_type=zipfile.ZIP_DEFLATED)
 
 
+class FormulaError(ValueError):
+    """A safe diagnostic that does not need the manuscript or output path."""
+
+
 class Builder:
-    def __init__(self,md,config,raw,image_dir=None):
+    def __init__(self,md,config,raw,image_dir=None,*,verify_existing=False):
         from figure_notes import without_notes
+        if not verify_existing:
+            try:
+                validate_formulas(md, "合稿", labels=config["sections"])
+            except ValueError as error:
+                raise FormulaError(str(error)) from None
         md,self.figure_notes=without_notes(md)
         from editions import RESERVED
         if RESERVED.search(md):
@@ -243,6 +253,10 @@ class Builder:
                 self.foot(p,token[2:-1])
             elif token.startswith(chr(96)):
                 text(p,token[1:-1],bold)
+            elif token == r"\$":
+                text(p, "$", bold)
+            elif token == "\\\\":
+                text(p, token, bold)
             elif token.startswith("$"):
                 sid=p[0][0].get(w+"val")
                 props=self.typography["paragraph_defaults"]|self.typography["paragraph_styles"][sid]
@@ -656,7 +670,8 @@ def main():
         with TemporaryDirectory(dir=report.parent if a.check else target.parent) as work:
             result.update(markdown_sha256=digest(a.from_draft),config_sha256=digest(a.config))
             builder=Builder(read(a.from_draft),config,raw,
-                            a.from_draft.parent if a.embed_images else None)
+                            a.from_draft.parent if a.embed_images else None,
+                            verify_existing=a.check is not None)
             result["cover_layout"]=builder.cover_info
             pending=[k for k in config["template"]["required_fields"]
                      if not config["cover"][k].strip() or any(x in config["cover"][k] for x in config["template"]["unfilled_tokens"])]
@@ -682,6 +697,8 @@ def main():
                     page_cache.write_text(json.dumps(builder.export_cache,ensure_ascii=False,indent=2)+"\n",encoding="utf8")
                 os.replace(tmp,target)
             result["ok"]=True
+    except FormulaError as error:
+        ap.error(str(error))
     except Exception as e:
         result["error"]=str(e)
     report.write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n",encoding='utf-8')

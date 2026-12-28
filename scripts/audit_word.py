@@ -14,6 +14,8 @@ from panel_schema import PANEL_TABLE
 W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
 R = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
 M = '{http://schemas.openxmlformats.org/officeDocument/2006/math}'
+# Extract prose and math independently of the builder. An escaped dollar is literal.
+CODE_OR_MATH = r'\x60[^\x60]+\x60|\\\\(?=\\*\$)|\\\$|\$(?:\\.|[^$\\])+\$'
 
 def cli_inputs(parser, with_source=False):
     """Each project supplies the names and locations of its inputs and outputs."""
@@ -353,7 +355,7 @@ class Audit:
                     raise ValueError('重复文献键 '+m[1])
                 orig[m[1]]=m[2].strip()
                 continue
-            for token in re.findall(r'(?:\[\^ref-\d+\])+',re.sub(r'\x60[^\x60]+\x60|\$[^$]+\$', '',line)):
+            for token in re.findall(r'(?:\[\^ref-\d+\])+',re.sub(CODE_OR_MATH, '',line)):
                 g=[]
                 for k in re.findall(r'ref-\d+',token):
                     n=keys.setdefault(k,len(keys)+1)
@@ -633,10 +635,14 @@ class Audit:
             def clean(m):
                 if m[0].startswith(chr(96)):
                     return m[0][1:-1]
+                if m[0] == r'\$':
+                    return '$'
+                if m[0] == '\\\\':
+                    return m[0]
                 if m[0].startswith('$'):
                     forms.append(m[0][1:-1])
                 return ''
-            t=re.sub(r'\x60[^\x60]+\x60|\$[^$]+\$|\[\^(?:ref-)?\d+\]|\*\*',clean,t)
+            t=re.sub(CODE_OR_MATH+r'|\[\^(?:ref-)?\d+\]|\*\*',clean,t)
             if normalized(t):
                 expected.append(normalized(t))
         image_rows=[p for p in self.body.iter(W+'p') if val(p,'pPr/pStyle')=='FigurePlaceholder']
@@ -809,7 +815,7 @@ class Audit:
         self.check('逐个Office Math核对符号及操作数顺序，不评估数学推导或视觉布局',formulae==math,
                    dict(expected=len(formulae),actual=len(math),diff=[(a,b) for a,b in zip(formulae,math) if a!=b][:5]))
         selected='\n'.join(block for i,block in enumerate(re.split(r'^# .+$',self.visible,flags=re.M)[1:]) if i not in self.skip)
-        source_refs=re.sub(r'\x60[^\x60]+\x60|\$+[^$]+\$+', '',selected)
+        source_refs=re.sub(r'^\$\$.*?\$\$\s*$|'+CODE_OR_MATH, '',selected,flags=re.M)
         source_refs=re.sub(r'^(?:> \*\*|!\[|\*\*)图[A-Z0-9]+-\d+|^\*\*表[A-Z0-9]+-\d+|^\[\^.*$', '',source_refs,flags=re.M)
         source_refs=re.sub(r'^<!--.*?-->\s*$','',source_refs,flags=re.M)
         source_refs=re.sub(r'^(!\[[^\]]+\])\([^()]*\)$',r'\1',source_refs,flags=re.M)

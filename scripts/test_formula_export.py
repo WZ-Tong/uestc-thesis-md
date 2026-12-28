@@ -1,0 +1,133 @@
+"""Integration checks with a synthetic manuscript. No Office or rendering."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+import assemble_md
+import audit_word
+import build_word
+import formula_check
+
+
+STARTER = Path(formula_check.__file__).resolve().parents[1] / 'assets/starter'
+TEMPLATES = os.environ.get('UESTC_TEST_TEMPLATES')
+
+
+class FormulaExportTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve() / 'work'
+        shutil.copytree(STARTER, self.root)
+        self.manifest = self.root / 'manifest.json'
+        self.chapter = self.root / 'thesis/chapter.md'
+        self.cfg = self.root / 'word_config.json'
+        self.draft = self.root / 'thesis/draft.md'
+        self.docx = self.root / 'build/thesis.docx'
+
+    def assemble(self, **opts):
+        with redirect_stdout(StringIO()):
+            assemble_md.assemble(self.manifest, None, opts.pop('check', False), **opts)
+
+    def cli(self, module, *args):
+        output = StringIO()
+        env = {k:v for k,v in os.environ.items() if not k.upper().startswith('THESIS_')}
+        with patch.object(sys, 'argv', [module.__name__, '--config', str(self.cfg), *map(str,args)]), \
+                patch.dict(os.environ, env, clear=True), redirect_stdout(output), redirect_stderr(output):
+            try:
+                status = module.main()
+            except SystemExit as e:
+                status = e.code
+        return status or 0, output.getvalue()
+
+    def test_assembly_and_sync_refuse_before_writing(self):
+        raw = self.chapter.read_text('utf8') + '\n<!-- plan:\nx=y\n-->\n\n私密内容 x=y。\n'
+        saved = raw.replace('\n','\r\n').encode('utf-8-sig')
+        self.chapter.write_bytes(saved)
+        for opts in ({}, {'edition':'no_appendix'}, {'preview':'sync'}, {'sync_source_citations':True}):
+            with self.subTest(opts=opts), self.assertRaises(ValueError) as caught:
+                self.assemble(**opts)
+            self.assertIn(f'body[0].file 第{len(raw.splitlines())}行 [math-bare]', str(caught.exception))
+            self.assertNotIn('私密内容', str(caught.exception))
+            self.assertEqual(saved, self.chapter.read_bytes())
+            self.assertFalse(self.draft.exists())
+            self.assertFalse((self.root / 'generated').exists())
+
+    def test_sync_retains_raw_notes_and_ignores_reference_text(self):
+        refs = self.root / 'thesis/references.md'
+        refs.write_text(refs.read_text('utf8').rstrip()+' x=y https://example.org/?x=y\n', 'utf8')
+        source = self.chapter.read_text('utf8') + '\n<!-- plan: x=y -->\n示例 \x60x=y\x60，结果为 $x=y$。\n'
+        data = source.replace('\n','\r\n').encode('utf-8-sig')
+        self.chapter.write_bytes(data)
+        self.assemble(preview='sync')
+        synced = self.chapter.read_bytes()
+        self.assertTrue(synced.startswith(data))
+        self.assertIn(b'[^ref-01]:', synced)
+        self.assemble(preview='check')
+        self.assemble()
+        self.assertEqual(self.chapter.read_bytes(), synced)
+        self.assertIn('结果为 $x=y$', self.draft.read_text('utf8'))
+
+    def test_read_only_replay_does_not_reject_legacy_formula(self):
+        self.chapter.write_text(self.chapter.read_text('utf8') + '\n结果为 $x=y$。\n', 'utf8')
+        self.assemble(sync_source_citations=True)
+        for path in (self.draft, self.chapter):
+            path.write_bytes(path.read_bytes().replace(b'$x=y$', b'x=y'))
+        self.assemble(check=True)
+        self.assemble(preview='check')
+        prior = self.draft.read_bytes()
+        with self.assertRaisesRegex(ValueError, 'math-bare'):
+            self.assemble()
+        self.assertEqual(prior, self.draft.read_bytes())
+
+    def test_direct_build_fails_without_leaking_or_publishing(self):
+        for bad in ('私密内容 x=y。', '$x=y$', '$$ x=y $$', '文本 $x=y'):
+            raw = self.chapter.read_text('utf8') + '\n' + bad + '\n'
+            self.draft.write_text(raw, 'utf8')
+            rc, msg = self.cli(build_word)
+            self.assertNotEqual(rc, 0)
+            self.assertIn(f'合稿 第{len(raw.splitlines())}行 [math-', msg)
+            self.assertNotIn(bad, msg)
+            self.assertNotIn(str(self.root), msg)
+            self.assertFalse(self.docx.exists())
+
+    @unittest.skipUnless(TEMPLATES, 'Explicit public test templates required')
+    def test_native_inline_display_audit_and_legacy_check(self):
+        cfg = json.loads(self.cfg.read_bytes())
+        cfg['paths']['template_dir'] = str(Path(TEMPLATES).resolve())
+        self.cfg.write_text(json.dumps(cfg, ensure_ascii=False), 'utf8')
+        self.chapter.write_text(self.chapter.read_text('utf8') +
+                                '\n' + r'费用为 \$5，计算 $x=\$5$，另有 $a=b$。' + '\n', 'utf8')
+        self.assemble()
+        rc, msg = self.cli(build_word)
+        self.assertEqual(rc, 0, msg)
+        with ZipFile(self.docx) as doc:
+            root = ET.fromstring(doc.read('word/document.xml'))
+        eqs = [''.join(eq.itertext()) for eq in root.iter('{'+build_word.M+'}oMath')]
+        self.assertIn('x=$5', eqs)
+        self.assertIn('a=b', eqs)
+        self.assertIn('n=a+b', eqs)
+        self.assertIn('费用为 $5', ''.join(root.itertext()))
+        rc, msg = self.cli(audit_word)
+        self.assertEqual(rc, 0, msg)
+        legacy = self.draft.read_text('utf8').replace('$a=b$', 'a=b')
+        self.draft.write_text(legacy, 'utf8')
+        old = self.root / 'legacy.docx'
+        build_word.Builder(legacy, cfg, Path(TEMPLATES), verify_existing=True).build(old, None)
+        before = old.read_bytes()
+        rc, msg = self.cli(build_word, '--check', old)
+        self.assertEqual(rc, 0, msg)
+        self.assertEqual(before, old.read_bytes())
+
+
+if __name__ == '__main__':
+    unittest.main()
