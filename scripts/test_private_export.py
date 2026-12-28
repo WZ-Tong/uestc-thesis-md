@@ -1,0 +1,194 @@
+"""Private export tests. Only synthetic inputs and explicitly supplied public templates."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+
+HERE = Path(__file__).resolve().parent
+STARTER = HERE.parent / "assets/starter"
+SCRIPT = HERE / "private_export.py"
+TEMPLATES = os.environ.get("UESTC_TEST_TEMPLATES")
+SECRET = "SyntheticQ9"
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def snapshot(directory):
+    return {p.relative_to(directory): sha256(p.read_bytes()).digest()
+            for p in directory.rglob("*") if p.is_file()}
+
+
+class PrivateTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.root = self.base / "work"
+        shutil.copytree(STARTER, self.root)
+        self.manifest = self.root / "manifest.json"
+        self.private = self.base / ("vault-" + SECRET)
+        self.profile = self.private / "profile.json"
+        self.cfg = self.root / "word_config.json"
+        self.config = json.loads(self.cfg.read_text(encoding="utf-8-sig"))
+
+    def invoke(self, op, success=False, private=None, extra=()):
+        result = subprocess.run(
+            [sys.executable, "-B", "-X", "utf8", str(SCRIPT), op,
+             "--private", str(private or self.private), "--manifest", str(self.manifest), *extra],
+            capture_output=True, encoding="utf-8", cwd=self.base,
+            env=dict(os.environ, THESIS_DRAFT=SECRET, THESIS_PROJECT_ROOT=SECRET))
+        log = result.stdout + result.stderr
+        for hidden in (SECRET, str(self.base), str(HERE), "Traceback", "虚构测试题名", "虚构感谢", "虚构学号"):
+            self.assertNotIn(hidden, log)
+        if success:
+            self.assertFalse(result.stderr)
+        self.assertEqual(result.returncode == 0, success, log)
+        if self.private.is_dir() and not self.private.is_symlink():
+            self.assertFalse(any(self.private.glob(".work-*")))
+
+    def fill(self):
+        self.invoke("init", True)
+        data = json.loads(self.profile.read_text(encoding="utf-8"))
+        self.assertTrue(all(not value for value in data["cover"].values()))
+        data.update(title_zh="虚构测试题名", title_en="Synthetic Thesis")
+        data["cover"] = dict.fromkeys(data["cover"], "X")
+        data["cover"].update(author=SECRET, student_id="虚构学号", discipline_en_2="")
+        write_json(self.profile, data)
+        (self.private / "acknowledgements.md").write_text("虚构感谢。", encoding="utf-8")
+        (self.private / "achievements.md").write_text("虚构成果。", encoding="utf-8")
+
+    def pin(self):
+        # Nothing is discovered automatically. The operator explicitly supplies public fixtures.
+        folder = self.base / "shared/templates"
+        folder.mkdir(parents=True)
+        for name in self.config["template"]["sha256"]:
+            (folder / name).write_bytes((Path(TEMPLATES) / name).read_bytes())
+        self.config["paths"]["template_dir"] = "../shared/templates"
+        write_json(self.cfg, self.config)
+
+    def test_init_is_exclusive_and_ignores_public_values(self):
+        self.config["cover"]["author"] = SECRET
+        write_json(self.cfg, self.config)
+        before = snapshot(self.root)
+        self.invoke("init", True)
+        self.assertNotIn(SECRET, self.profile.read_text(encoding="utf-8"))
+        existing = snapshot(self.private)
+        self.invoke("init")
+        self.invoke("check", extra=("--" + SECRET,))
+        self.assertEqual(existing, snapshot(self.private))
+        self.assertEqual(before, snapshot(self.root))
+
+    def test_refuse_private_inside_source_or_tool(self):
+        self.invoke("init", private=self.root / "profile")
+        self.invoke("init", private=HERE / "profile")
+        self.invoke("init", private=self.base / "other" / ".." / SECRET)
+        self.assertFalse((self.root / "profile").exists())
+
+    def test_tampered_template_hash(self):
+        self.fill()
+        target = self.root / "templates"
+        target.mkdir()
+        for name in self.config["template"]["sha256"]:
+            (target / name).write_text(SECRET, encoding="utf-8")
+        self.invoke("check")
+        self.invoke("export")
+        self.assertFalse(any(self.private.glob("export-*")))
+
+    def test_missing_template_and_traversal(self):
+        self.fill()
+        self.invoke("export")
+        self.config["paths"]["template_dir"] = "../" + SECRET
+        write_json(self.cfg, self.config)
+        self.invoke("check")
+        self.config["paths"]["docx"] = "../outside.docx"
+        write_json(self.cfg, self.config)
+        self.invoke("export")
+        self.assertFalse((self.base / "outside.docx").exists())
+        self.assertFalse(any(self.private.glob("export-*")))
+
+    def test_private_symlink(self):
+        dest = self.base / "dest"
+        dest.mkdir()
+        try:
+            self.private.symlink_to(dest, target_is_directory=True)
+        except OSError:
+            if os.name != "nt":
+                raise
+            import _winapi
+            _winapi.CreateJunction(str(dest), str(self.private))
+        self.invoke("init")
+        self.assertFalse(any(dest.iterdir()))
+
+    @unittest.skipUnless(TEMPLATES, "Set UESTC_TEST_TEMPLATES to the public test directory")
+    def test_preflight_and_failures(self):
+        self.pin()
+        self.fill()
+        initial = self.profile.read_bytes()
+        self.profile.write_bytes(b"{" + SECRET.encode())
+        self.invoke("check")
+        self.profile.write_bytes(initial)
+        data = json.loads(initial)
+        data["cover"]["author"] = ""
+        write_json(self.profile, data)
+        self.invoke("export")
+        self.profile.write_bytes(initial)
+        alias = self.base / "alias"
+        os.link(self.profile, alias)
+        self.invoke("check")
+        alias.unlink()
+        self.invoke("check", True)
+        man = json.loads(self.manifest.read_bytes())
+        man["body"][0]["file"] = "../outside.md"
+        write_json(self.manifest, man)
+        self.invoke("export")
+        shutil.copyfile(STARTER / "manifest.json", self.manifest)
+        (self.private / "achievements.md").write_text("<!-- " + SECRET + " -->", encoding="utf-8")
+        self.invoke("export")
+        (self.private / "achievements.md").unlink()
+        (self.root / "thesis/chapter.md").write_text(SECRET, encoding="utf-8")
+        self.invoke("export")
+        self.assertFalse(any(self.private.glob("export-*")))
+
+    @unittest.skipUnless(TEMPLATES, "Set UESTC_TEST_TEMPLATES to the public test directory")
+    def test_private_word_only_and_unchanged_public_input(self):
+        self.pin()
+        self.fill()
+        (self.private / "outline.md").write_text("NotAllowedInPrivateWord", encoding="utf-8")
+        chapter = self.root / "thesis/chapter.md"
+        chapter.write_text(chapter.read_text(encoding="utf-8").replace(
+            "\n", "\n<!-- plan: ![Example](nonexistent.png) PrivatePlanMarker -->\n", 1),
+            encoding="utf-8")
+        public = snapshot(self.root)
+        private = snapshot(self.private)
+        self.invoke("check", True)
+        self.assertEqual(private, snapshot(self.private))
+        self.invoke("export", True)
+        self.assertEqual(public, snapshot(self.root))
+        after = snapshot(self.private)
+        self.assertTrue(all(after[k] == v for k, v in private.items()))
+        added = list(after.keys() - private.keys())
+        self.assertEqual({p.name for p in added}, {"full.docx", "no_appendix.docx"})
+        self.assertEqual(len(added), 2)
+        for doc in added:
+            with ZipFile(self.private / doc) as z:
+                xml = z.read("word/document.xml").decode("utf-8")
+                for term in (SECRET, "虚构感谢", "虚构成果", "虚构测试题名"):
+                    self.assertTrue(term in xml, "Missing synthetic content")
+                self.assertFalse("NotAllowedInPrivateWord" in xml)
+                self.assertFalse("appendix-only" in xml)
+                self.assertFalse("PrivatePlanMarker" in xml)
+                self.assertFalse(str(self.base) in xml or self.base.as_posix() in xml)
+                self.assertFalse("<!-- 素材" in xml)
+
+
+if __name__ == "__main__":
+    unittest.main()

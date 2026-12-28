@@ -1,0 +1,308 @@
+"""Local, explicit private thesis export. Never read a default profile or print input values."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import warnings
+
+from editions import profiles
+from figure_notes import unique
+from markdown_paths import TOKENS, source_base
+from overview import strip_overview
+from word_media import image_path
+from word_parts import cover_parts
+
+
+SCRIPTS = Path(__file__).resolve().parent
+BACK = ("acknowledgements", "achievements")
+TEMPLATE_KEYS = ("cover_file", "declaration_file")
+
+
+class Refusal(Exception):
+    """Only fixed messages, never source values, can reach the terminal."""
+
+
+def require(ok, reason="路径或文件不符合隔离要求。"):
+    if not ok:
+        raise Refusal(reason)
+
+
+def ordinary(path, missing=False):
+    """Reject reparse points before following them, including parent components."""
+    for current in (*reversed(path.parents), path):
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            if missing and current == path:
+                return
+            raise
+        require(not stat.S_ISLNK(info.st_mode)
+                and not getattr(info, "st_file_attributes", 0) & 0x400)
+    return info
+
+
+def explicit(value):
+    require(value and not value.startswith(("//", "\\\\")))
+    path = Path(value)
+    require(".." not in path.parts and not (path.drive and not path.is_absolute()))
+    path = path.absolute()
+    require(not path.drive.startswith("\\\\"))
+    for part in path.parts[1:]:
+        require(":" not in part and part.rstrip(". ") == part)
+    return path
+
+
+def relative(value):
+    require(isinstance(value, str) and value and not re.search(r'[\\:<>|?*"\x00-\x1f]', value))
+    for name in value.split("/"):
+        require(name not in ("", ".", "..") and name.rstrip(" .") == name
+                and not re.fullmatch(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])",
+                                     name.split(".", 1)[0].rstrip(), re.I))
+    return Path(value)
+
+
+def read(path, *, private=False):
+    info = ordinary(path)
+    require(stat.S_ISREG(info.st_mode) and (not private or info.st_nlink == 1))
+    return path.read_bytes()
+
+
+def decode(data):
+    return json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique)
+
+
+def encode(obj):
+    return (json.dumps(obj, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+
+def write(path, data):
+    with path.open("xb") as f:
+        f.write(data)
+
+
+def roots(manifest_arg, private_arg, init):
+    manifest, private = explicit(manifest_arg), explicit(private_arg)
+    root = manifest.parent
+    ordinary(manifest)
+    require(manifest.suffix.lower() == ".json" and len(private.parts) >= 2)
+    exists = ordinary(private, missing=init)
+    if exists:
+        require(stat.S_ISDIR(exists.st_mode))
+    private = private.resolve(strict=bool(exists))
+    manifest = manifest.resolve(strict=True)
+    root = manifest.parent
+    project = root.parent.parent if re.fullmatch(r"turn\d+", root.parent.name, re.I) else root
+    for public in (SCRIPTS.parent, project):
+        require(not private.is_relative_to(public) and not public.is_relative_to(private))
+    # No profile in a version-controlled tree, including a checkout above the manuscript.
+    for parent in (private, *private.parents):
+        require(not os.path.lexists(parent / ".git"))
+    return manifest, private
+
+
+def init_profile(private, cfg):
+    fields = cfg["cover"]
+    require(isinstance(fields, dict) and fields
+            and all(re.fullmatch(r"[a-z][a-z0-9_]*", k) for k in fields))
+    blank = {"title_zh": "", "title_en": "", "cover": dict.fromkeys(fields, "")}
+    files = {"profile.json": encode(blank), **{key + ".md": b"" for key in BACK}}
+    require(not any(os.path.lexists(private / name) for name in files), "已有同名资料，未覆盖。")
+    private.mkdir(mode=0o700, exist_ok=True)
+    for name, content in files.items():
+        write(private / name, content)
+
+
+def personal(private, cfg):
+    p = decode(read(private / "profile.json", private=True))
+    require(isinstance(p, dict) and set(p) == {"cover", "title_zh", "title_en"}
+            and isinstance(p["cover"], dict) and p["cover"].keys() == cfg["cover"].keys(),
+            "请核对私有资料的字段结构。")
+    tpl = cfg["template"]
+    required = set(tpl["required_fields"])
+    require(required and required <= p["cover"].keys())
+    for key, val in [*p["cover"].items(), ("title_zh", p["title_zh"]), ("title_en", p["title_en"])]:
+        require(isinstance(val, str) and not re.search(r"[\x00-\x1f\x7f]", val)
+                and not any(token in val for token in tpl["unfilled_tokens"])
+                and (val.strip() or key not in required | {"title_zh", "title_en"}),
+                "请核对题名、封面必填项和占位符。")
+    cfg["cover"] = p["cover"]
+    cfg["title_break_before"] = {"zh": "auto", "en": "auto"}
+    return p["title_zh"].strip(), p["title_en"].strip()
+
+
+def template_dir(root, setting):
+    """Allow only local directories or the conventional sibling shared/templates tree."""
+    if setting == "templates" and os.name == "nt":
+        # A frozen project may have a junction. Do not traverse it. Use its known
+        # physical destination only for an exact match with the shared location.
+        p = root / setting
+        if getattr(p.lstat(), "st_reparse_tag", 0) == stat.IO_REPARSE_TAG_MOUNT_POINT:
+            require(len(root.parents) >= 2)
+            target = root.parent.parent / "shared/templates"
+            require(Path(os.readlink(p).removeprefix("\\\\?\\")) == target)
+            ordinary(target)
+            return target
+    match = re.fullmatch(r"((?:\.\./)+)shared/templates(?:/([^/]+))?", setting)
+    if match:
+        count = match[1].count("../")
+        require(count <= 2 and count < len(root.parents))
+        target = root.parents[count - 1] / "shared/templates"
+        if match[2]:
+            target /= relative(match[2])
+    else:
+        target = root / relative(setting)
+    ordinary(target)
+    return target
+
+
+def templates(root, cfg):
+    tpl = cfg["template"]
+    location = template_dir(root, cfg["paths"]["template_dir"])
+    names = [tpl[k] for k in TEMPLATE_KEYS]
+    require(len(set(names)) == 2 and set(names) == tpl["sha256"].keys())
+    for name in names:
+        path = relative(name)
+        require(path.name == name and path.suffix.lower() == ".docx")
+        require(sha256(read(location / path)).hexdigest() == tpl["sha256"][name].lower(),
+                "模板指纹不匹配。")
+    return location
+
+
+def collect(root, manifest, cfg, private, titles):
+    """No tree copies. Include only declared chapters and referenced local assets."""
+    draft = root / relative(cfg["paths"]["draft"])
+    folder = draft.parent
+    files = {}
+    sources = [("title", manifest["title"])]
+    sources.extend((k, v["file"]) for k, v in manifest["front"].items() if "file" in v)
+    sources.extend((row["kind"], row["file"]) for row in manifest["body"])
+    for kind, filename in sources:
+        rel = relative(filename)
+        require(rel.suffix.lower() == ".md" and rel not in files)
+        source = root / rel
+        data = read(source)
+        if kind == "title":
+            data = ("# %s\n\n## %s\n" % titles).encode("utf-8")
+        elif kind in BACK:
+            extra = private / (kind + ".md")
+            if os.path.lexists(extra):
+                value = read(extra, private=True).decode("utf-8-sig").strip()
+                if value:
+                    require(not re.search(r"^# |!\[|<!--", value, re.M),
+                            "私有后置材料只接受正文，请去除一级标题、图片或写作标记。")
+                    data = ("# " + cfg["sections"][kind] + "\n\n" + value + "\n").encode("utf-8")
+        files[rel] = data
+        origin = source_base(manifest, source, draft)
+        content = strip_overview(data.decode("utf-8-sig"), filename)
+        for token in TOKENS.finditer(content):
+            if not token["image"]:
+                continue
+            addr = token["target"].removeprefix("<").removesuffix(">")
+            require(not addr.startswith(("/", "\\")) and ":" not in addr and "\\" not in addr)
+            # Source-relative ../figures is valid only within the merged draft's directory.
+            target = Path(os.path.abspath(origin / addr))
+            require(target.is_relative_to(folder))
+            image_path(None, target.relative_to(folder).as_posix())
+            if target.relative_to(root) not in files:
+                files[target.relative_to(root)] = read(target)
+    crops = cfg.get("figure_crops")
+    if isinstance(crops, str):
+        rel = relative(crops)
+        require(rel.suffix.lower() == ".json" and rel not in files)
+        files[rel] = read(root / rel)
+    return files
+
+
+def export(private, source, cfg, specs, files, location):
+    with tempfile.TemporaryDirectory(prefix=".work-", dir=private) as temp:
+        stage = Path(temp)
+        # Only this temporary configuration uses an absolute path. The exporter
+        # checks both template fingerprints again before reading their parts.
+        cfg["paths"]["template_dir"] = str(location)
+        cfg_path = relative(source["config"])
+        files[cfg_path] = encode(cfg)
+        files[Path("manifest.json")] = encode(source)
+        for rel, data in files.items():
+            dst = stage / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            write(dst, data)
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("THESIS_", "PYTHON"))}
+        env.update(TEMP=temp, TMPDIR=temp, TMP=temp, PYTHONNOUSERSITE="1")
+        cmd = [sys.executable, "-B", "-s", "-X", "utf8", str(SCRIPTS / "export_editions.py"),
+               "--manifest", str(stage / "manifest.json"), "--embed-images", "--require-cover"]
+        result = subprocess.run(cmd, cwd=stage, env=env, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        require(result.returncode == 0, "私有导出未通过，请检查公开稿、模板和私有内容。")
+        documents = {name: read(stage / relative(spec["docx"])) for name, spec in specs.items()}
+    # A unique directory is created only after all edition checks and staging cleanup.
+    output = Path(tempfile.mkdtemp(prefix="export-", dir=private))
+    for name, data in documents.items():
+        write(output / (name + ".docx"), data)
+
+
+def perform(args):
+    manifest, private = roots(args.manifest, args.private, args.operation == "init")
+    root = manifest.parent
+    source = decode(read(manifest))
+    config = relative(source["config"])
+    require(config.parent == Path(".") and config.suffix.lower() == ".json"
+            and config.name.lower() != "manifest.json")
+    cfg = decode(read(root / config))
+    if args.operation == "init":
+        init_profile(private, cfg)
+        return
+    paths = cfg["paths"]
+    require(paths["project_root"] == ".")
+    for key, value in paths.items():
+        if key not in {"project_root", "template_dir"}:
+            relative(value)
+    specs = profiles(source, cfg)
+    for name, spec in specs.items():
+        relative(name)
+        for value in (spec["draft"], spec["docx"], spec["audit_dir"], *spec["outputs"].values()):
+            relative(value)
+    location = templates(root, cfg)
+    titles = personal(private, cfg)
+    files = collect(root, source, cfg, private, titles)
+    if args.operation == "check":
+        info = cover_parts(location, cfg, *titles)[-1]
+        require(not info["overflow"], "封面字段超出容量。")
+    else:
+        export(private, source, cfg, specs, files, location)
+
+
+class QuietParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise Refusal("参数无效。请指定操作、--manifest 和 --private。")
+
+
+def main(argv=None):
+    try:
+        parser = QuietParser(description=__doc__, allow_abbrev=False)
+        parser.add_argument("operation", choices=("init", "check", "export"))
+        parser.add_argument("--manifest", required=True)
+        parser.add_argument("--private", required=True)
+        args = parser.parse_args(argv)
+        if os.name != "nt":
+            os.umask(0o077)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            perform(args)
+        print({"init": "空白资料已创建。", "check": "私有输入检查通过。",
+               "export": "私有导出完成。"}[args.operation])
+        return 0
+    except Refusal as err:
+        print(str(err), file=sys.stderr)
+    except (Exception, KeyboardInterrupt):
+        print("操作未完成。请核对路径、资料格式和模板。", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
