@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="54mm" height="29mm" viewBox="0 0 324 174">
+<rect x="2" y="2" width="320" height="170" fill="#f3f7fa" stroke="#94a8b3" stroke-width="2"/>
+<circle cx='54' cy='35' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='44,35 51,42 65,27' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='126' cy='35' r='19' fill='#c14b24' stroke='#c14b24' stroke-width='2'/>
+<line x1='118' y1='27' x2='134' y2='43' stroke='#ffffff' stroke-width='4'/>
+<line x1='118' y1='43' x2='134' y2='27' stroke='#ffffff' stroke-width='4'/>
+<circle cx='198' cy='35' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='188,35 195,42 209,27' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='270' cy='35' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='260,35 267,42 281,27' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='54' cy='87' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='44,87 51,94 65,79' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='126' cy='87' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='116,87 123,94 137,79' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='198' cy='87' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='188,87 195,94 209,79' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='270' cy='87' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='260,87 267,94 281,79' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='54' cy='139' r='19' fill='#ffffff' stroke='#9aafbb' stroke-width='2'/>
+<circle cx='126' cy='139' r='19' fill='#ffffff' stroke='#9aafbb' stroke-width='2'/>
+<circle cx='198' cy='139' r='19' fill='#ffffff' stroke='#9aafbb' stroke-width='2'/>
+<circle cx='270' cy='139' r='19' fill='#ffffff' stroke='#9aafbb' stroke-width='2'/>
+</svg>

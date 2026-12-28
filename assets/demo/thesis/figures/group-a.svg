@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="54mm" height="29mm" viewBox="0 0 324 174">
+<rect x="2" y="2" width="320" height="170" fill="#f3f7fa" stroke="#94a8b3" stroke-width="2"/>
+<circle cx='54' cy='35' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='44,35 51,42 65,27' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='126' cy='35' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='116,35 123,42 137,27' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='198' cy='35' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='188,35 195,42 209,27' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='270' cy='35' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='260,35 267,42 281,27' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='54' cy='87' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='44,87 51,94 65,79' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='126' cy='87' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='116,87 123,94 137,79' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='198' cy='87' r='19' fill='#c14b24' stroke='#c14b24' stroke-width='2'/>
+<line x1='190' y1='79' x2='206' y2='95' stroke='#ffffff' stroke-width='4'/>
+<line x1='190' y1='95' x2='206' y2='79' stroke='#ffffff' stroke-width='4'/>
+<circle cx='270' cy='87' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='260,87 267,94 281,79' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='54' cy='139' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='44,139 51,146 65,131' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='126' cy='139' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='116,139 123,146 137,131' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='198' cy='139' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='188,139 195,146 209,131' fill='none' stroke='#ffffff' stroke-width='4'/>
+<circle cx='270' cy='139' r='19' fill='#006e77' stroke='#006e77' stroke-width='2'/>
+<polyline points='260,139 267,146 281,131' fill='none' stroke='#ffffff' stroke-width='4'/>
+</svg>
