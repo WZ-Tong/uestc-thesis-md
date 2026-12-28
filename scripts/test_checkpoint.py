@@ -49,6 +49,29 @@ class CheckpointTests(unittest.TestCase):
         self.assertIs(result["ok"], ok)
         return result
 
+    def test_cited_stub_warns_without_blocking_committed_build(self):
+        library = self.root / "references/metadata.json"
+        records = {"uestc-thesis":dict(status="stub",title="临时资料"),
+                   "spare":dict(status="stub",title="未引用资料")}
+        library.write_bytes(cp.encode(dict(records=records)))
+        self.git("add","references/metadata.json")
+        self.commit()
+        result = self.cli("--assemble-only")
+        self.assertEqual(result["status"],"created")
+        self.assertEqual(len(result["reference_warnings"]),1)
+        self.assertIn("ref-uestc-thesis",result["reference_warnings"][0])
+        self.assertEqual(self.cli("--assemble-only")["reference_warnings"],result["reference_warnings"])
+        summary = cp.decode((self.dest / cp.SUMMARY).read_bytes())
+        self.assertEqual(summary["reference_warnings"],result["reference_warnings"])
+        self.assertGreater(summary["warnings"],0)
+        review = cp.decode((self.dest / "review.json").read_bytes())
+        warnings = [item for item in review["issues"] if item["code"]=="reference-stub"]
+        self.assertEqual([item["level"] for item in warnings],["warning"])
+        self.assertIn("ref-uestc-thesis",(self.dest / "review.html").read_text("utf8"))
+        draft = (self.dest / "draft.md").read_text("utf8")
+        self.assertIn("【待核文献】临时资料",draft)
+        self.assertNotIn("未引用资料",draft)
+
     def test_committed_only_and_immutable(self):
         (self.root / "profile.json").write_text(CANARY)
         (self.root / "chapters/ch01.md").write_text(CANARY)

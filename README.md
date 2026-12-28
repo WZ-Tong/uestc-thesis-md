@@ -14,7 +14,9 @@ $uestc-thesis-md 立即更新当前文件
 $uestc-thesis-md 看看上游的新要求，先别改
 $uestc-thesis-md 比较最近两次提交，只说正文发生了什么变化
 $uestc-thesis-md 只审第二章，找出比较条件不一致的地方
+$uestc-thesis-md 预览旧论文迁移，先别写入
 $uestc-thesis-md 检查文献出处和缺少的原件
+$uestc-thesis-md 把尚未核实的引用登记为待核占位
 $uestc-thesis-md 列出各版 Word、正文统计和待核项
 $uestc-thesis-md 哪些图在黑白打印时最可能看不清？
 $uestc-thesis-md 新建论文 "D:/论文工作区"

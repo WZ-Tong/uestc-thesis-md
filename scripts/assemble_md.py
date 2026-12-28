@@ -9,7 +9,7 @@ import re
 import labels as refs
 from figure_notes import without_notes
 from word_notes import KEY, DEF, CITATIONS
-from reference_library import load_records
+from reference_library import load_records, stub_warning
 from formula_check import validate as validate_formulas
 from overview import parse_overview, strip_overview
 from panel_schema import group
@@ -243,11 +243,12 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
         elif name != labels[key]:
             raise ValueError(f'{item["file"]}一级标题与{key}格式约定不符')
         texts.append(value)
+    stubs = set()
     ix = keys.index('references')
     if "references_library" in manifest:
         if texts[ix] != "# "+labels["references"]:
             raise ValueError("已使用文献库，参考文献源只保留一级标题")
-        records = load_records(root, manifest)
+        records, stubs = load_records(root, manifest)
     else:
         records = bibliography_records(texts[ix])
     texts[ix], numbers = bibliography(texts[ix], '\n\n'.join(texts[:ix]), '\n\n'.join(texts[ix+1:]), records)
@@ -289,6 +290,8 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
         no_appendix(draft,'合稿')
     details=dict(edition=edition,include_appendices=include,conditions=edits,label_numbers=registry.numbers,
                  appendix_targets=check_appendix_targets(draft,labels))
+    if stubs.intersection(numbers):
+        details["reference_warnings"] = [stub_warning(k) for k in numbers if k in stubs]
     if 'draft' in manifest['outputs']:
         raise ValueError('合稿路径只由配置文件的paths.draft定义')
     outputs = {'draft':config['paths']['draft'], **manifest['outputs']}

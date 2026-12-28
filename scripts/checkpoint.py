@@ -328,6 +328,8 @@ def checkpoint(value, assemble_only=False):
                     "本次输入或技能版本与已有交付不一致，未覆盖。")
             files = previous["outputs"]
             if name in files or assemble_only:
+                if previous.get("reference_warnings"):
+                    result["reference_warnings"] = previous["reference_warnings"]
                 return dict(result, status="reused", mode=previous["mode"])
             require(Path(spec["draft"]).name in files)
         templates = {} if assemble_only else stage_templates(root, stage, cfg)
@@ -337,6 +339,8 @@ def checkpoint(value, assemble_only=False):
         require(preflight["ok"], "提交稿预检未通过，请检查该提交的清单、引用和图件。")
         manifest["warnings"] = preflight["warnings"]
         report = export(stage, edition, assemble_only)
+        if report.get("reference_warnings"):
+            manifest["reference_warnings"] = result["reference_warnings"] = report["reference_warnings"]
         stats = {f: read(stage / STATS_DIR / f, private=True) for f in STATS}
         content = read(stage / spec[key], private=True)
         require(digest(content) == report["sha256" if assemble_only else "docx_sha256"])

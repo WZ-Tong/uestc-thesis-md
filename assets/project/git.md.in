@@ -11,6 +11,18 @@ python -B -X utf8 scripts/build_index.py --root "<论文仓库绝对路径>"
 
 默认只生成含附录稿。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、字数树 `index.html`、审阅报告 `review.html`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
 
+## 提交后自动构建
+
+默认不安装钩子。先确认仓库可信、工作源已脱敏，并取得本机自动构建授权。使用固定安装的 Python，在论文仓库外的可信技能根运行相应命令。可先查状态，再按需启用或停用。
+
+~~~sh
+python -I -S -B -X utf8 scripts/auto_build.py status --root "<论文仓库绝对路径>"
+python -I -S -B -X utf8 scripts/auto_build.py enable --root "<论文仓库绝对路径>"
+python -I -S -B -X utf8 scripts/auto_build.py disable --root "<论文仓库绝对路径>"
+~~~
+
+启用后，Git 每次本地提交成功都会自动尝试构建 Word 并更新版本目录。构建失败时提交仍然有效，可用上方两条编译命令手动重试。已有其他钩子或自定义钩子目录时请先让仓库维护者核对。
+
 ## 收轮
 
 完成一次可独立复核的改动后，获准时用普通提交记录。冻结一稿后在页首更新冻结记录。本轮验收通过或作者明确结束时，写下核验范围、结果、未决事项与建议。

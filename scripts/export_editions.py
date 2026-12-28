@@ -184,6 +184,8 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
         'parts':len(build['parts']),'conditions':len(checked['conditions']),
         'unreferenced':audit['unreferenced'],'section_mentions_without_target':[
             row for row in audit['section_mentions'] if not row['target']]}
+    if checked.get("reference_warnings"):
+        summary["reference_warnings"] = checked["reference_warnings"]
     save(reports/'edition.json',summary)
     return summary
 

@@ -63,6 +63,20 @@ def attachment_hash(path):
     return digest.hexdigest()
 
 
+def citation_text(row):
+    if row.get("status") == "stub":
+        return "【待核文献】" + row["title"] + "（题录待补）"
+    return row["citation"]
+
+
+def stub_labels(data):
+    return {"ref-" + k for k, row in data["records"].items() if row.get("status") == "stub"}
+
+
+def stub_warning(label):
+    return f"文献 {label} 仍为待核占位，正式提交论文前须核实并补齐题录"
+
+
 def validate(data, directory, *, verify=False):
     """Validate every record, even uncited ones. Attachments never enter Word or a snapshot."""
     if not isinstance(data, dict) or not isinstance(data.get("records"), dict):
@@ -73,11 +87,19 @@ def validate(data, directory, *, verify=False):
         if not re.fullmatch(SLUG, key) or key.casefold() in used:
             raise ValueError("文献键格式错误或重复 " + key)
         used.add(key.casefold())
-        citation = row.get("citation") if isinstance(row, dict) else None
-        if (not isinstance(citation, str) or not citation.strip() or citation != citation.strip()
-                or len(citation.splitlines()) != 1 or "[^ref-" in citation or "<!--" in citation):
-            raise ValueError("文献须提供非空单行 citation " + key)
-        normalized = " ".join(citation.casefold().split())
+        if not isinstance(row, dict):
+            raise ValueError("文献记录须为对象 " + key)
+        stub = row.get("status") == "stub"
+        if stub and (set(row) - {"status", "title", "url", "scope", "attachments"}
+                     or row.get("attachments")):
+            raise ValueError("占位文献只记临时名与核对线索，核实后改用完整题录 " + key)
+        field = "title" if stub else "citation"
+        value = row.get(field)
+        if (not isinstance(value, str) or not value.strip() or value != value.strip()
+                or len(value.splitlines()) != 1 or "[^ref-" in value or "<!--" in value
+                or (stub and re.search(r"[\x00-\x1f]|\[\^|\]\(", value))):
+            raise ValueError(f"文献须提供非空单行 {field} {key}")
+        normalized = " ".join(citation_text(row).casefold().split())
         if normalized in texts:
             raise ValueError("重复著录 " + key)
         texts.add(normalized)
@@ -110,7 +132,7 @@ def validate(data, directory, *, verify=False):
 
 
 def citations(data):
-    return {"ref-"+key: row["citation"] for key, row in data["records"].items()}
+    return {"ref-"+key: citation_text(row) for key, row in data["records"].items()}
 
 
 def load_records(root, manifest):
@@ -118,7 +140,7 @@ def load_records(root, manifest):
     try:
         data = decode(read(path, private=True))
         validate(data, path.parent)
-        return citations(data)
+        return citations(data), stub_labels(data)
     except Refusal:
         raise ValueError("请核对文献库本地路径") from None
 
@@ -187,7 +209,9 @@ def inspect(manifest, verify=False, *, markdown=False):
             if kind == "appendix" and key not in seen:
                 raise ValueError(f"{p} 附录不得首引 {key}")
             seen.setdefault(key, len(seen)+1)
-    result.update(citation_number_by_label=seen, unused=sorted(records.keys()-seen.keys()),
+    stubs = stub_labels(data)
+    result.update(reference_warnings=[stub_warning(k) for k in seen if k in stubs],
+                  citation_number_by_label=seen, unused=sorted(records.keys()-seen.keys()),
                   scope="仅检查文献库、题录标题、正文与附录。分版首引顺序以各版装配报告为准。")
     return as_markdown(result, data["records"], verify) if markdown else result
 
@@ -201,7 +225,7 @@ def as_markdown(report, records, verified):
         safe = "/" if local else "/:?#%&=+,;~@$!-._"
         return "["+text(title)+"]("+quote(href, safe=safe)+")"
 
-    names = {"metadata_only":"仅题录", "public_document":"公开文档",
+    names = {"stub":"待核占位", "metadata_only":"仅题录", "public_document":"公开文档",
              "author_or_institutional_copy":"作者或机构提供的副本",
              "arxiv_revision":"arXiv 修订版", "related_preprint":"相关预印本"}
     def status(value):
@@ -224,7 +248,7 @@ def as_markdown(report, records, verified):
             key = label[4:]
             row = records[key]
             number = f"[{seen[label]}] " if label in seen else ""
-            lines.extend([f"### {number}\x60[^{label}]\x60", "", text(row["citation"]), ""])
+            lines.extend([f"### {number}\x60[^{label}]\x60", "", text(citation_text(row)), ""])
             if row.get("url"):
                 lines.append("- "+link("原始链接",row["url"]))
             value = row.get("verification") or row.get("status")

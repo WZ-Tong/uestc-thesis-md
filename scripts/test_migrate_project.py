@@ -1,0 +1,126 @@
+"""Synthetic tests for preview, relocation, source preservation and activation boundaries."""
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+from tempfile import TemporaryDirectory
+import unittest
+
+from migrate_project import migrate
+from private_export import Refusal, decode, encode
+from project import STARTER, SKILL
+
+
+def snapshot(root):
+    return {f.relative_to(root): sha256(f.read_bytes()).hexdigest()
+            for f in root.rglob("*") if f.is_file()}
+
+
+@unittest.skipUnless(shutil.which("git"), "Git required")
+class MigrationTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.src = self.base / "old"
+        self.dst = self.base / "new"
+        self.src.mkdir()
+        self.draft = self.src / "text.md"
+        self.env = {k:v for k,v in os.environ.items() if not k.upper().startswith("GIT_")}
+        self.env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                        GIT_AUTHOR_NAME="Synthetic", GIT_COMMITTER_NAME="Synthetic",
+                        GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid")
+
+    def git(self, folder, *args):
+        return subprocess.run(["git", *args], cwd=folder, env=self.env, check=True,
+                              capture_output=True).stdout.decode().strip()
+
+    def test_draft_preview_and_write(self):
+        image = self.src / "diagrams" / "sample.svg"
+        image.parent.mkdir()
+        image.write_bytes((SKILL / "assets/demo/figures/samples/group-a.svg").read_bytes())
+        self.draft.write_text("# 第一章 原稿\n\n![图{样品}　样品](diagrams/sample.svg)\n\n"
+                              "~~~text\n# 第三章 示例\n~~~\n\n# 第二章 方法\n\n正文。\n", encoding="utf8")
+        before = snapshot(self.base)
+        preview = migrate(self.draft, self.dst)
+        self.assertEqual(before, snapshot(self.base))
+        self.assertEqual(preview["chapters"], 2)
+        self.assertFalse(preview["written"])
+        report = migrate(self.draft, self.dst, True)
+        self.assertTrue(report["written"])
+        self.assertEqual(report["images"], 1)
+        self.assertIn("errors", report["preflight"])
+        self.assertEqual(image.read_bytes(), (self.dst / "figures/diagrams/sample.svg").read_bytes())
+        source = self.dst / "source/chapters/ch01.md"
+        self.assertIn("](../../figures/diagrams/sample.svg)", source.read_text("utf8"))
+        self.assertIn("第三章 示例", source.read_text("utf8"))
+        self.assertFalse((self.dst / "source/appendices/appendix_a.md").exists())
+        self.assertEqual(self.git(self.dst, "ls-files"), "")
+        self.assertEqual(self.git(self.dst, "for-each-ref"), "")
+        self.assertFalse((self.dst / ".git/hooks/post-commit").exists())
+
+    def test_manifest_and_current_source(self):
+        shutil.copytree(STARTER, self.src, dirs_exist_ok=True)
+        (self.src / "references").rename(self.src / "library")
+        m = decode((self.src / "manifest.json").read_bytes())
+        m["references_library"] = "library/metadata.json"
+        (self.src / "manifest.json").write_bytes(encode(m))
+        (self.src / "materials").mkdir()
+        (self.src / "figures/index.json").rename(self.src / "materials/figures.json")
+        self.git(self.src, "init", "--quiet", "--template=")
+        self.git(self.src, "add", ".")
+        self.git(self.src, "commit", "-qm", "baseline")
+        origin = self.src / "chapters/ch01.md"
+        origin.write_bytes(origin.read_bytes() + "\n修订。\n".encode())
+        (self.src / "profile.json").write_text("never import this")
+        before = snapshot(self.src)
+        result = migrate(self.src, self.dst, True)
+        self.assertEqual(before, snapshot(self.src))
+        self.assertEqual(result["git"]["commit"], self.git(self.src, "rev-parse", "HEAD"))
+        self.assertTrue(result["git"]["uncommitted"])
+        self.assertEqual(result["preflight"]["errors"], 0)
+        self.assertNotIn("profile.json", result["inputs"])
+        self.assertNotIn(str(self.base), json.dumps(result, ensure_ascii=False))
+        self.assertFalse((self.dst / "profile.json").exists())
+        self.assertEqual(origin.read_bytes(), (self.dst / "source/chapters/ch01.md").read_bytes())
+        self.assertTrue((self.dst / "references/metadata.json").exists())
+        self.assertTrue((self.dst / "figures/index.json").exists())
+        next_dest = self.base / "another"
+        migrated = migrate(self.dst / "manifest.json", next_dest, True)
+        self.assertEqual(migrated["preflight"]["errors"], 0)
+        self.assertFalse((next_dest / "source/source").exists())
+
+    def test_ambiguous_and_unsafe(self):
+        for text in ("无标题", "# 摘要\n\n# 第一章 研究", "# 第一章 研究\n\n# 非章节"):
+            self.draft.write_text(text, encoding="utf8")
+            with self.assertRaises(Refusal):
+                migrate(self.draft, self.dst, True)
+        self.assertFalse(self.dst.exists())
+        self.draft.write_text("# 第一章 研究\n\n![原图](../outside.png)\n", encoding="utf8")
+        outside = self.base / "outside.png"
+        outside.write_bytes(b"outside")
+        report = migrate(self.draft, self.dst, True)
+        self.assertEqual(report["images"], 0)
+        self.assertNotIn("outside.png", report["inputs"])
+        self.assertIn("../outside.png", (self.dst / "source/chapters/ch01.md").read_text("utf8"))
+        old = snapshot(self.dst)
+        with self.assertRaises(Refusal):
+            migrate(self.draft, self.dst, True)
+        self.assertEqual(old, snapshot(self.dst))
+
+    def test_overlap_and_profile_refusal(self):
+        shutil.copytree(STARTER, self.src, dirs_exist_ok=True)
+        with self.assertRaises(Refusal):
+            migrate(self.src, self.src / "nested", True)
+        m = decode((self.src / "manifest.json").read_bytes())
+        m["config"] = "profile.json"
+        (self.src / "manifest.json").write_bytes(encode(m))
+        with self.assertRaises(Refusal):
+            migrate(self.src, self.dst, True)
+        self.assertFalse(self.dst.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

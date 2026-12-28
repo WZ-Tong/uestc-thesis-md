@@ -81,6 +81,53 @@ class LibraryTests(unittest.TestCase):
             self.assertIn(b"NOTEREF",xml(text,self.cfg)[0])
         self.assertTrue(Check(self.manifest).result(False)["ok"])
 
+    def test_stub_warning_endnotes_and_upgrade(self):
+        self.fixture()
+        rows = self.data["records"]
+        rows["second"] = dict(status="stub", title="阶段报告")
+        rows["unused"] = dict(status="stub", title="未引草稿")
+        self.path.write_bytes(encode(self.data))
+        notes = inspect(self.manifest,True)
+        self.assertEqual((notes["missing"],notes["attachments"]),([],0))
+        self.assertEqual(len(notes["reference_warnings"]),1)
+        self.assertIn("ref-second",notes["reference_warnings"][0])
+        self.assertIn("待核占位",inspect(self.manifest,markdown=True))
+        report = self.build()
+        self.assertEqual(report["reference_warnings"],notes["reference_warnings"])
+        text = self.draft.read_text("utf8")
+        self.assertNotIn("未引草稿",text)
+        body, endnotes = xml(text,self.cfg)
+        self.assertIn(b"NOTEREF",body)
+        self.assertEqual(endnotes.decode().count("【待核文献】阶段报告（题录待补）"),1)
+        result = Check(self.manifest).result(False)
+        self.assertTrue(result["ok"],result)
+        issues = [issue for issue in result["issues"] if issue["code"]=="reference-stub"]
+        self.assertEqual(len(issues),1)
+        self.assertEqual((issues[0]["level"],issues[0]["file"]),("warning","chapters/ch01.md"))
+        self.assertFalse(Check(self.manifest).result(True)["ok"])
+        rows["second"] = dict(citation="已补齐的公开示例题录。")
+        self.path.write_bytes(encode(self.data))
+        self.assertFalse(inspect(self.manifest)["reference_warnings"])
+        self.assertNotIn("reference_warnings",self.build())
+        self.assertNotIn("待核文献",self.draft.read_text("utf8"))
+
+    def test_only_cited_edition_reports_stub(self):
+        self.source = enable_dual_editions(self.manifest)
+        self.fixture()
+        self.data["records"]["extra"] = dict(status="stub",title="仅含附录版使用")
+        self.path.write_bytes(encode(self.data))
+        self.assertIn("ref-extra",self.build(edition="full")["reference_warnings"][0])
+        self.assertNotIn("reference_warnings",self.build(edition="no_appendix"))
+
+    def test_stub_must_be_explicit_and_cannot_mix_citation_fields(self):
+        for row in (dict(title="标题"),dict(status="stub"),dict(status="stub",title=""),
+                    dict(status="stub",title="题名",citation="伪题录"),
+                    dict(status="stub",title="题名",year=2025),
+                    dict(status="stub",title="其他[^ref-second]"),
+                    dict(status="stub",title="断行\n注入")):
+            with self.subTest(row=row),self.assertRaises(ValueError):
+                validate({"records":{"demo":row}},self.root)
+
     def test_metadata_and_file_checks_are_distinct(self):
         self.fixture()
         item = self.data["records"]["second"]
@@ -89,6 +136,7 @@ class LibraryTests(unittest.TestCase):
                                     url="https://example.org/record")]
         self.path.write_bytes(encode(self.data))
         self.assertEqual(inspect(self.manifest,True)["missing"][0]["key"],"second")
+        self.assertEqual(inspect(self.manifest,True)["reference_warnings"],[])
         path = self.path.parent/"record.txt"
         path.write_bytes(content)
         self.assertEqual(inspect(self.manifest,True)["verified"],1)

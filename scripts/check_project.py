@@ -23,7 +23,7 @@ from private_export import Refusal, explicit, ordinary, read, relative, template
 from word_media import image_path
 from word_numbering import Numbering
 from word_notes import CITATIONS, IDENTIFIER, KEY
-from reference_library import library_path, load_records
+from reference_library import library_path, load_records, stub_warning
 
 
 BAD = (OSError, UnicodeError, ValueError, Refusal)
@@ -55,6 +55,7 @@ class Check:
         self.inputs = {manifest}
         self.sources = []
         self.refs = {}
+        self.stubs = set()
         self.art = {}
         self.counts = Counter()
         self.outputs = {}
@@ -96,7 +97,8 @@ class Check:
             try:
                 library = self.root / library_path(m)
                 self.inputs.add(library)
-                self.refs.update(dict.fromkeys(load_records(self.root, m), 1))
+                records, self.stubs = load_records(self.root, m)
+                self.refs.update(dict.fromkeys(records, 1))
             except BAD + (TypeError, KeyError):
                 self.report(self.manifest, line_at(self.raw, 'references_library'), 'reference-library',
                             '检查文献库路径、JSON、著录和键是否有效或重复')
@@ -436,6 +438,8 @@ class Check:
                     elif after and key not in seen:
                         self.report(path,n,'first-citation',f'{label}版须在文献表之前首引 {key}')
                     elif kind in ('chapter','acknowledgements'):
+                        if key in self.stubs and key not in seen:
+                            self.report(path,n,'reference-stub',stub_warning(key),True)
                         seen.add(key)
         if not seen:
             self.report(self.manifest,line_at(self.raw,'body'),'no-citation',f'{label}版缺正文有效首引')
