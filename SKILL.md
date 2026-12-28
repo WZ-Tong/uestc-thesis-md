@@ -1,6 +1,6 @@
 ---
 name: uestc-thesis-md
-description: 编辑电子科技大学中文学术硕士论文 Markdown，定位章节、检查引用和图表、交接修订，导出并核验单篇或完整与无附录两版 DOCX，统计正文汉字数。
+description: 编辑电子科技大学中文学术硕士论文 Markdown，定位章节，检查引用、图表和公式，交接修订，生成分章字数对比报告，导出并核验单篇、完整版或无附录版 DOCX。
 ---
 
 # 电子科技大学学术硕士论文
@@ -10,8 +10,9 @@ description: 编辑电子科技大学中文学术硕士论文 Markdown，定位�
 接手先读论文根 `README.md` 顶部「接手」，核对分章、合稿与作者另存稿的独立修改。建稿、迭代、并行协作、审阅交接、逐条回应及独立复核见[论文迭代与交接](references/iterations.md)。新建时只取 [starter](assets/starter/manifest.json) 所需的配置、清单与示例到可写工作目录，替换示例，勿将私人稿件及成品写入安装目录。
 
 - 定位分章、查看写作提示时，读[分章概览](references/overview.md)。只需定位就用 `overview.py`，仅扫描清单声明的正文与附录。概述和计划独占行，保留在源稿中。
+- 查看源稿字数或比较两版时，读[分章统计](references/chapter-stats.md)。用 `chapter_stats.py` 直接取 JSON，无需 Word、模板或合稿。交互报告另加 `--out-dir` 指定清单目录内的新目录，保留网页与 `chapters.json`。附录单列，勿把父节累计值与子节相加。
 - 核对标题、题录与首引、标记、图表公式和路径时，读[项目检查](references/checks.md)。只在已确认脱敏的整套工作稿上运行 `check_project.py`。按文件和行号修正后复检。
-- 编辑公开示例题名、摘要、各级标题、表格、公式与文献时，读 [Markdown 语法与清单](references/markdown.md)。中英文摘要分别以独立关键词段落结束。保留用户要求单列的结构栏目，依据研究问题和证据决定其他章节的拆分与合并。重排后同步章、节、附录、题注、公式及正文指代。
+- 编辑公开示例题名、摘要、各级标题、表格、公式与文献时，读 [Markdown 语法与清单](references/markdown.md)。行内关系写在同一对美元符内，独立公式用单行 `$$ n=a+b \tag{1-1} $$`。装配、预览同步及新建 Word 自动检查[公式写法](references/markdown.md#表格及公式)。旧稿只读核对保留兼容行为，不能替代新稿检查。中英文摘要分别以独立关键词段落结束。保留用户要求单列的结构栏目，依据研究问题和证据决定其他章节的拆分与合并。重排后同步章、节、附录、题注、公式及正文指代。
 - 编排插图时，读 [图片链接、分图与矢量格式](references/figures.md)。可直接按 [章节示例](assets/starter/thesis/chapter.md) 写标准图片链接。待补地址留空，分图另加布局注释和一条父题。使用 [逐图素材清单](assets/starter/materials/figures.json) 时，同步图号和相邻注释。
 - 导出前核对 [配置](assets/starter/word_config.json) 的路径、封面字段和模板指纹。已有 `shared/templates/` 时，新稿核对指纹后按[迭代说明](references/iterations.md)直接读取共享模板。否则仍用工作目录下的 `templates/` 存放学术硕士封面和论文撰写规范。模板不随包分发，缺失时仍可完成 Markdown 装配及图件预检。封面、域、诊断、统计与可选页码核对见 [Word 导出与核验](references/word.md)。
 - 需要同一份正文导出多个版本时，先读 [多版本装配](references/editions.md)。给正文中的附录专用语句加成对注释。正式导出时在仅含必要输入的新工作副本中用安装目录的 `export_editions.py` 完成分版装配、重建、独立核验及统计，跳过下方单稿生成步骤。保留历史输出及作者另存文件。
@@ -36,6 +37,7 @@ $docx = [IO.Path]::GetFullPath($cfg.paths.docx, $work)
 ~~~powershell
 & $python -B -X utf8 scripts/overview.py --manifest $env:THESIS_MANIFEST --section 1.1
 & $python -B -X utf8 scripts/check_project.py --manifest $env:THESIS_MANIFEST
+& $python -B -X utf8 scripts/chapter_stats.py --manifest $env:THESIS_MANIFEST --section 1.1
 ~~~
 
 1. 分章稿先只读检查。若派生稿缺失或已过期，先确认合稿没有独立改动，再去掉 `--check` 执行一次装配，随后复查。单篇稿直接使用配置中的 `paths.draft`，跳过装配及素材清单同步。
@@ -64,5 +66,5 @@ $images = @('--embed-images')
 ~~~
 
 4. 复核构建报告中的 `cover_pending_fields`、`image_status`、`image_counts` 及 `panel_layout`。正式提交可用 `--require-cover` 拦截缺项和容量风险。查看 `WORD_AUDIT.md`、`BODY_STATS.md` 和配套 JSON，说明缺图、未填项及核验范围。日常流程不启动排版程序，不渲染、不估页、不导入历史页数。离线核验无法确认实际显示、分页或域刷新结果。
-5. 论文进度答复使用本次 `body_stats.json` 的 `current.prose_han` 和对应稿件版本。只计第一章至末章的普通段落。尚未重建时说明统计来自哪一稿。
+5. 正文总字数只计各章普通段落。源稿进度按 `chapter_stats.py` 的 `summary` 说明稿号与版别，明确尚未核对 Word。交付核验使用对应成品的 `body_stats.json` 中 `current.prose_han`，差异须回查源稿和导出版本。
 6. 单稿与多版均按[交接与清理规则](references/iterations.md)收尾。由主责 Agent 更新唯一入口，区分当前工作源和最近可用成品。

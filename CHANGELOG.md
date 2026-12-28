@@ -1,3 +1,8 @@
+# 18.2.0 分章字数报告与公式检查
+
+- [分章统计](references/chapter-stats.md)直接读取 Markdown，按层级比较各版的直属和累计汉字数、段数与差值。默认输出 JSON，可在新目录同时生成离线交互网页和 `chapters.json`。
+- 新稿装配、预览同步和 Word 生成自动检查[行内关系与独立公式](references/markdown.md#表格及公式)。旧稿只读核对沿用原有兼容行为。
+
 # 18.1.0 分章概览、项目检查与本机私有导出
 
 - [分章概览](references/overview.md)支持按章节或关键词定位原文。分章源中的 `overview` 和 `plan` 注释在装配时移除，同步文献预览时保留。

@@ -73,6 +73,21 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --strict-cover
 
 以上路径相对示例工作区。使用原图时给导出和复核都加 `--embed-images`。脚本离线核对文档结构、引用和图件，不启动 Word。实际分页、字体和域刷新结果仍需作者在本机确认。
 
+## 不导出 Word 也能比较章节字数
+
+只需清单和正文分章。第一条在终端输出第 1.1 节及其子节的 JSON。第二条沿用上面的临时工作区，在尚不存在的 `counts/review-1/` 目录生成两版对比报告。
+
+~~~powershell
+python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.json --section 1.1
+python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1
+~~~
+
+用浏览器打开 `index.html`，搜索标题、展开章节或切换「仅直属」与「含下级」。附录单列。脚本或 AI 可直接读同目录的 `chapters.json`，按节点查字数、段数、两版差值与源行范围。报告不含原段落和写作计划，分享前仍需检查标题与文件名。详见[分章统计与数据字段](references/chapter-stats.md)。
+
+## 公式写在哪一行
+
+行内关系完整写作 `$n=a+b$`。需要独立成行时，使用单行双美元符并给出编号，例如 `$$ n=a+b \tag{1-1} $$`。分章装配、预览同步和新建 Word 会自动检查[公式写法](references/markdown.md#表格及公式)，原命令无需加参数。只读复核旧稿的 `--check` 和 `--check-preview` 保持兼容，不能代替新稿检查。
+
 ## 私有资料由作者在本机合入
 
 公共工作稿使用占位内容。题名、个人封面字段、致谢和成果由作者本人按[私有导出说明](references/private.md)运行 `scripts/private_export.py`。依次使用 `init`、`check`、`export`，每次显式指定 `--manifest` 和 `--private`。私有目录须独立于稿件、技能和 Git 仓库。成品只写入私有目录下新建的 `export-…/`。
