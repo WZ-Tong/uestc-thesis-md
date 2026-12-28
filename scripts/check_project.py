@@ -13,6 +13,7 @@ if __name__ == '__main__':
 
 import editions
 import panel_schema
+import formula_check
 import figure_notes as figures
 from assemble_md import bibliography_records, inspect_abstract, split_source_notes
 from markdown_paths import TOKENS, PROTECTED, source_base
@@ -237,6 +238,9 @@ class Check:
         for i,line in enumerate(masked.splitlines(), 1):
             if re.search(r'<!--|-->', MARKUP.sub('',line)):
                 self.report(path, i, 'marker', '注释标记未闭合或多余')
+        if kind not in ('title', 'references'):
+            for n, code, message in formula_check.issues(raw, self.labels):
+                self.report(path, n, code, message)
         self.links(path, masked)
         if kind == 'references':
             for i, line in enumerate(masked.splitlines(), 1):
@@ -373,7 +377,6 @@ class Check:
                 elif line.strip().startswith('$$'):
                     tag = EQUATION.search(line)
                     if not tag:
-                        self.report(path,n,'equation','独立公式缺少有效的编号标记')
                         continue
                     key = '式'+tag[1]
                 else:
