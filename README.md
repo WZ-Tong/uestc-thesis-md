@@ -1,14 +1,56 @@
-# uestc-thesis-md · 电子科技大学硕士论文
+# uestc-thesis-md · 电子科技大学硕士论文 Codex Skill
 
-面向电子科技大学（UESTC）中文学术学位硕士论文的 **Markdown 转 Word** 工具。每章维护一份 Markdown，默认导出含附录的完整版 DOCX，也可按清单指定其他版本。脚本用 Python 标准库生成和核对 OOXML，可独立运行，也可作为 Codex Skill 使用。项目由个人维护。
+这是一个面向电子科技大学（UESTC）中文学术学位硕士论文的 **Codex Skill（技能）**。你可以在 Codex 对话中让它从 Markdown 分章定位问题、统计字数，或导出并核验 Word。默认只导出含附录的完整版。项目由个人维护。
 
-[快速开始](#快速开始) · **[作者填写个人资料](references/private.md)** · [选择版本](#选择导出版本) · [复现截图](assets/demo/README.md) · [技能入口](SKILL.md) · [版本记录](CHANGELOG.md)
+安装后在论文工作区打开 **Codex 对话**，把下方清单路径换成你的脱敏稿路径，直接发送。
+
+~~~text
+$uestc-thesis-md 请只读检查 work/manifest.json 对应的脱敏稿，列出引文、图表和公式问题的文件名、行号与修复建议，不改稿、不导出。
+~~~
+
+[安装技能](#安装技能) · [对话用法](#对话用法) · **[作者填写个人资料](references/private.md)** · [命令行快速开始](#快速开始) · [选择版本](#选择导出版本) · [复现截图](assets/demo/README.md) · [版本记录](CHANGELOG.md)
+
+## 安装技能
+
+准备 Git 和 Python 3.10 及以上版本。在**终端**执行下面的 PowerShell 命令，安装到当前用户的技能目录。若只供一个仓库使用，在仓库根目录将第一行的 `$HOME` 换成 `$PWD`。两种位置任选其一，已安装则跳过。
+
+~~~powershell
+$skill = Join-Path $HOME '.agents/skills/uestc-thesis-md'
+git clone https://github.com/WZ-Tong/uestc-thesis-md.git $skill
+Test-Path -LiteralPath (Join-Path $skill 'SKILL.md')
+~~~
+
+最后一行应返回 `True`，表示技能根目录包含 [SKILL.md](SKILL.md)。在 Codex 中输入 `$` 选择技能，若未识别再重启 Codex。详见 [Codex 技能说明](https://developers.openai.com/codex/skills/)。
+
+## 对话用法
+
+下面每条都是可单独发送的对话示例。新建时指定空目录，已有项目直接指定[分章清单](assets/starter/manifest.json)。
+
+**新建**
+
+~~~text
+$uestc-thesis-md 请用公开起步示例在 work/ 新建脱敏分章工程，保留模板占位，说明各章在哪里编辑。
+~~~
+
+**统计**
+
+~~~text
+$uestc-thesis-md 请按 work/manifest.json 统计正文各章汉字数，附录单列，在新目录 counts/review/ 生成交互网页和 JSON。
+~~~
+
+**导出**
+
+~~~text
+$uestc-thesis-md 请按 work/manifest.json 核对脱敏稿和模板，导出完整版 Word，报告成品路径、正文汉字数和待填项，保留已有输出。
+~~~
+
+起步工程在 `work/thesis/` 编辑，示例统计网页在 `work/counts/review/index.html`，Word 在 `work/build/thesis.docx`。已有工程以清单和配置为准。检查与统计不需要校方模板，导出 Word 要先备齐[两份模板](references/word.md#模板文件名与指纹)。
 
 ## 私有资料由作者在本机合入
 
-**[按三步填写题名、封面、致谢与成果](references/private.md)**　已有分章工程时，作者在本机运行 `private_export.py init`，在独立目录编辑 `profile.json` 和两份可选 Markdown，随后运行 `check` 和 `export`。成品在该目录新建的 `export-…/` 中。公开稿保留占位，无需在仓库里填写真实信息。
+**[本人填写中英文题名与封面](references/private.md)**　只填一份 `profile.json`。作者导出先用迭代根目录的文件，再找 `~/.uestc/profile.json`，两者不合并。两处都没有时提示初始化，并用稿件题名和空白封面字段生成占位稿。普通导出和统计不会自动查找档案。
 
-私有原件和 Word 均为明文，题名也会写入文档属性。请勿上传、提交或发送给 AI。写作协助只提供本人授权的脱敏资料。
+**致谢和科研成果写在清单指定的 Markdown 分章，普通合稿和 Word 也包含这些文字。** 分享、提交或交给 Codex 处理前，先脱敏相关分章和衍生文件。不要提供个人档案或带身份信息的成品。
 
 ## Word 排版示例
 
@@ -26,7 +68,7 @@
 
 ## 快速开始
 
-准备 Python 3.10 或更高版本。将仓库存为 `uestc-thesis-md/`。在 Codex 中使用时，将它放入技能目录。以下示例在安装目录运行，使用 PowerShell 7。
+以下命令在技能根目录的 PowerShell 7 终端运行，可独立于 Codex 使用。转换脚本只依赖 Python 标准库。
 
 ### 1. 不用校方模板，先读一节
 
@@ -99,9 +141,9 @@ python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions -
 
 ## 选择导出版本
 
-[清单](assets/starter/manifest.json)须有 `editions`。装配、Word 导出、分章统计和本机私有导出默认选择唯一的 `include_appendices: true` 项。没有或有多个含附录版时，请明确选择。版本名由清单定义。
+[清单](assets/starter/manifest.json)须有 `editions`。装配、Word 导出、分章统计和作者导出默认选择唯一的 `include_appendices: true` 项。没有或有多个含附录版时，请明确选择。版本名由清单定义。
 
-`assemble_md.py` 每次只装配一个版本，最多传一次 `--edition`，不支持 `--all-editions`。多版 Markdown 装配请用 `export_editions.py --assemble-only`。下表适用于 `export_editions.py`、`chapter_stats.py` 和本机私有检查与导出。
+`assemble_md.py` 每次只装配一个版本，最多传一次 `--edition`，不支持 `--all-editions`。多版 Markdown 装配请用 `export_editions.py --assemble-only`。下表适用于 `export_editions.py`、`chapter_stats.py` 和作者检查与导出。
 
 | 需要的版本 | 添加到命令末尾的参数 |
 | --- | --- |

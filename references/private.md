@@ -1,28 +1,37 @@
 # 作者在本机填写与导出
 
-已按[快速开始](../README.md#快速开始)准备好分章工程后，只需在本机填一次资料，以后改稿复用。普通导出使用公开稿。以下三步由作者自己操作，**不要向 Agent 提供私人文件、截图、成品或内容**。只使用可信的技能、清单、配置和[校方模板](word.md#模板文件名与指纹)。
+**中英文题名和封面资料只填一份 `profile.json`。致谢和科研成果直接写进论文分章。** 普通装配、Word 导出和统计不会自动查找个人档案。只有作者本人在本机运行 `private_export.py` 时才按以下规则使用它。不要把档案、实名稿或截图发给 Agent。
 
-## 1. 建立独立目录
+## 1. 选择保存位置
 
-在安装目录打开 PowerShell 7，使用 Python 3.10 及以上版本。运行第一段，在提示处粘贴本机脱敏稿 `manifest.json` 的绝对路径，不加引号。以下示例使用 Windows 本机应用数据目录下的独立文件夹。若这个位置会同步、共享或已用于其他论文，先换成新的私有绝对路径。
+按[快速开始](../README.md#快速开始)在技能目录外准备分章工程。两个位置任选其一。
+
+| 使用范围 | 初始化选项 | 文件 |
+| --- | --- | --- |
+| 同一论文的多次迭代 | `--scope project` | 迭代根目录下的 `profile.json` |
+| 本机用户的各个工程 | `--scope user` | `~/.uestc/profile.json`，PowerShell 中为 `$HOME/.uestc/profile.json` |
+
+清单位于 `论文根/turnNN/工作稿/manifest.json` 时，迭代根是「论文根」，其中 NN 表示数字。其他结构默认取清单所在目录。要指定其他迭代根，给下面的 `init`、`check`、`export` 都加上同一组 `--root` 和实际路径。它必须是清单所在目录或其上级，不能位于技能目录内。
+
+**先确认保存位置是否安全。** 若工程会同步或共享，优先选用户级。若选项目级且项目在 Git 仓库内，先在迭代根的 `.gitignore` 加一行 `/profile.json`，并确认文件未受跟踪。忽略规则不会撤回已提交的文件，也不防同步或整目录打包。
+
+从安装目录打开 PowerShell 7，使用 Python 3.10 及以上版本。运行下段并输入清单绝对路径，不加引号。
 
 ~~~powershell
 $python = 'python'
 $tool = Join-Path $PWD 'scripts/private_export.py'
 $manifest = Read-Host '分章清单 manifest.json 的绝对路径'
-$personal = Join-Path $env:LOCALAPPDATA 'uestc-thesis-private'
 ~~~
 
-仅首次使用时执行初始化。已有资料请跳过本段。每次重开终端只需重新设置上面的四个变量。
+**首次初始化**　下面在迭代根生成一份空白 JSON。希望放到用户目录时，将最后一个词改为 `user`。已有档案就跳过这段，程序不会覆盖现有文件。重开终端只需重新设置上面的变量。
 
 ~~~powershell
-& $python -B -X utf8 $tool init --manifest $manifest --private $personal
-if ($LASTEXITCODE -eq 0) { Invoke-Item -LiteralPath $personal }
+& $python -B -X utf8 $tool init --manifest $manifest --scope project
 ~~~
 
-成功后打开的文件夹中有三份空白文件。同名文件已存在时停止，不覆盖。父目录须存在，路径不能经过符号链接或联接，私有目录须在稿件工程、技能和 Git 仓库之外，不能与它们互相包含。按批次建稿时放到整个工程之外。勿把姓名、学号或题名写进路径、命令行或环境变量。
+检查和导出自动选用迭代根的档案。仅当它不存在时，才使用用户级档案。**两份不合并。** 选中的文件无效或必填项不完整时，程序报错并停止。两处都没有时，程序会提示如何初始化，保留稿件题名，清空封面字段并使用占位。此时检查可以通过，导出的是占位稿。
 
-## 2. 作者自己填写
+## 2. 填写题名和封面
 
 在本机文本编辑器中打开 `profile.json`，用 UTF-8 保存。只改双引号内的值，保留全部键及 JSON 层级。学号等数字也用字符串，保留前导零。每项只填一行，不插制表符，不用「待填」「待补」代替必填信息。
 
@@ -40,31 +49,32 @@ if ($LASTEXITCODE -eq 0) { Invoke-Item -LiteralPath $personal }
 | 提交、答辩、授予日期 | `date_submit`、`date_defense`、`date_award` |
 | 答辩委员会主席、评阅人 | `chair`、`reviewers` |
 
-**致谢与成果**　分别在 `acknowledgements.md` 和 `achievements.md` 填正文。非空内容整段替换清单对应章节，保留由配置生成的一级标题。不要加入一级标题、图片或注释。清单须声明相应章节。文件留空或缺失时沿用公开稿内容，包括仍未填写的占位。导出后本人逐项核对。
+## 3. 在论文分章中写致谢和成果
 
-如需写作协助，只分享自己授权的脱敏提纲，列出事实、可用称谓占位和不得补写的内容。致谢可按授权起草，成果只润色所给事实，不推断署名、归属或发表状态。作者在本机核定并还原真实称谓。
+按 `manifest.json` 的 `body` 找到 `kind` 为 `acknowledgements` 和 `achievements` 的两项，直接编辑其 `file` 指向的 Markdown，保留一级标题，替换待写、待核定的正文。起步工程见[致谢示例](../assets/starter/thesis/acknowledgements.md)和[科研成果示例](../assets/starter/thesis/achievements.md)。不需要给 JSON 增加这两项，也不在档案目录另存一份。
 
-## 3. 检查，随后导出
+**普通合稿与 Word 也会带入致谢和成果，即使没有个人档案。** 共享、提交到仓库或交给 Agent 检查前，先制作脱敏稿，核对分章、合稿、成品与附件。写作协助只提供本人授权的脱敏提纲，成果只润色已核实的事实，不推断署名、归属或发表状态。
 
-保存文件，沿用第一步的 PowerShell 变量。下面先检查，通过后才导出。只检查时运行前两行即可。
+## 4. 检查和导出
+
+准备好[两份校方模板](word.md#模板文件名与指纹)，保存编辑内容。检查和导出都不传 `--scope`。只检查时执行前两行。
 
 ~~~powershell
 $versions = @()
-& $python -B -X utf8 $tool check --manifest $manifest --private $personal @versions
+& $python -B -X utf8 $tool check --manifest $manifest @versions
 if ($LASTEXITCODE -eq 0) {
-    & $python -B -X utf8 $tool export --manifest $manifest --private $personal @versions
-    if ($LASTEXITCODE -eq 0) { Invoke-Item -LiteralPath $personal }
+    & $python -B -X utf8 $tool export --manifest $manifest @versions
 }
 ~~~
 
-默认只选清单中唯一的含附录版。要全部版本，把第一行改为 `$versions = @('--all-editions')`。要指定某版，改为 `$versions = @('--edition', 'no_appendix')`，换成实际清单键，可重复传入不同键。没有唯一含附录版时必须明确选择。初始化不传选版参数。
+默认只选清单中唯一的含附录版。要全部版本，把第一行改为 `$versions = @('--all-editions')`。要指定某版，改为 `$versions = @('--edition', 'no_appendix')`，换成实际清单键，可重复传入不同键。没有唯一含附录版时必须明确选择。
 
-- `check` 核对字段、模板指纹、封面容量和输入范围，不生成 Word。按提示修正相应键，脚本不打印实填值。若导出失败，先检查公开稿能否独立装配，再核对模板和私有正文。
-- `export` 在私有目录的临时副本中运行 `export_editions.py --embed-images --require-cover`。核验通过后，新建 `export-随机串/`，其中仅保存所选 Word，不改公开稿，不上传或启动 Office。分章字数另用[公开稿统计](chapter-stats.md)。
-- **去哪里取成品**　打开私有目录里刚生成的 `export-…` 文件夹。内层路径取该版本的 `docx`，未指定时取配置的 `paths.docx`。起步示例的完整版在 `build/thesis.docx`，选中无附录版时还有 `build/thesis_no_appendix.docx`。每次导出使用新目录。
+- `check` 核对档案字段、模板指纹、封面容量和输入范围，不生成 Word。先看终端提示的档案层级或占位状态。错误按公开字段名或模板位置提示，不回显实填值。
+- `export` 在临时工作副本中嵌入本地图件、核验并仅保留选定的 Word，不改工作稿，不上传或启动 Office。输出在 `~/.uestc/exports/export-随机串/` 内，每次新建目录。内层路径取该版本的 `docx`，未指定时取配置的 `paths.docx`。起步示例的完整版为 `build/thesis.docx`，无附录版为 `build/thesis_no_appendix.docx`。
+- 仅 `export` 可追加 `--out-dir` 和外部目录路径，替换默认的 `~/.uestc/exports`，仍会在其下新建 `export-随机串/`。父目录须已存在。用户级档案目录和成品目录应独立于工程、技能及 Git 仓库，不能经过联接或符号链接。个人档案不得是硬链接。
 
 ## 隐私与提交前检查
 
-- 封面、扉页及填写的正文含身份信息。Word 的「文件 → 信息 → 属性」也可能暴露身份。脚本把题名写入文档属性 `docProps/core.xml`，Office 另存还可能加入作者或最后修改者。不要给 JSON 增添自定义属性。发送前请本人核对题名、属性、正文、图片、域、分页和收件对象。脚本不判断身份或内容真实性，不保证匿名。
-- 私有输入、临时文件和输出都是明文。限制本机访问权限，避免同步、共享或提交到仓库。正常结束和受控失败会清理临时区。若意外断电或强制终止，请在程序退出后检查 `.work-*` 残留。程序不加密，不执行磁盘安全擦除，也不控制系统备份。
-- 清单与配置放在稿件根，`paths.project_root` 为 `.`。使用本地模板或工程 `shared/templates` 中经 SHA-256 核对的两份模板。历史 Windows 模板联接只接受明确指向对应共享目录的情况。其他输入不得越界或经链接跳转，私有输入不得用硬链接。
+- Word 中的封面、扉页及正文可能包含身份信息。脚本把中文题名写入文档属性 `docProps/core.xml`，Office 另存还可能加入作者或最后修改者。发送前本人检查「文件 → 信息 → 属性」、正文、图片、域、分页和收件对象。程序不核验身份和事实，也不保证匿名。
+- 档案、临时文件和输出均为明文。请限制访问，避免同步和上传。正常结束或受控失败后清理临时区。若断电或强制终止，请在程序退出后检查导出目录内的 `.work-*` 残留。程序不提供加密、磁盘安全擦除或备份管理。
+- 清单和配置放在工作稿目录，`paths.project_root` 为 `.`。只使用可信的配置和模板。允许读取模板目录或工程 `shared/templates` 内经 SHA-256 核对的模板。旧版 Windows 模板联接只接受明确指向对应共享目录的情况。其他输入不得越界或经链接跳转。

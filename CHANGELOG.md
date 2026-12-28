@@ -1,3 +1,9 @@
+# 18.4.0 单一作者档案与分章填写
+
+- [作者导出](references/private.md)只用一份 `profile.json` 保存题名和封面。依次查找迭代根和用户目录，两处均缺失时输出占位稿，已选档案无效时停止。初始化按 `--scope project` 或 `--scope user` 选择位置。
+- 致谢、科研成果回到清单指定的 Markdown 分章，普通导出也会带入。分享、提交和交给 Agent 处理前请先脱敏。
+- [首页](README.md)补充 Codex Skill 安装、对话用法与终端命令的区别。
+
 # 18.3.1 本机填写与隐私提示
 
 - [技能入口](SKILL.md)按任务指向相应指南，单篇命令移入 [Word 导出](references/word.md#单篇稿件)。
