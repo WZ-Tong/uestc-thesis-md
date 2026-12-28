@@ -9,13 +9,16 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 
 ## 首次建稿先定目录
 
-只需构思、写片段或改已有稿时，直接处理材料。用户要新建分章工程时，在技能目录外选[论文根与轮次管理方式](references/getting-started.md#首次建稿)。在技能根运行 `python -B -X utf8 scripts/project.py init --root <新论文根>`。普通新目录或空目录按轮建 `turn01/work/manifest.json`，共用 `shared/templates/`。独立空 Git 仓库在根目录维护 `manifest.json`、`templates/` 和一份 README，靠[收轮提交](references/iterations.md#用提交记录一轮)区分轮次。
+只需构思、写片段或改已有稿时，直接处理材料。用户要新建分章工程时，在技能目录外选[论文根与轮次管理方式](references/getting-started.md#首次建稿)。在技能根运行 `python -B -X utf8 scripts/project.py init --root <新论文根>`。
+
+- **目录模式**　第一轮在 `turn01/work/` 修订分章，模板共用 `shared/templates/`。收轮后保留该目录，下一轮在 `turn02/work/` 开始。
+- **Git 模式**　独立空仓库在根目录维护 `manifest.json`、`templates/` 和一份 README。每次小迭代用普通提交记录。整轮验收后，给验收提交新建唯一的[收轮标签](references/iterations.md#用提交记录一轮)，如 `thesis-turn-1`。标签不移动，下一轮继续在原路径修订。
 
 ## 接续已有论文先读什么
 
 **仅在获准接续项目时**，先读论文根 `README.md` 的「接手」，再按链接查看当前轮的「下一步」，核对验收目标、可编辑源和最近冻结稿。目录模式看轮页，Git 模式看同一根页。结构不明时可用 `python -B -X utf8 scripts/project.py inspect --root <论文根> --json` 只读辨认，不在旧稿上初始化或迁移。用户只指定一章或片段时，直接处理指定内容，不为接手扩大读取范围。
 
-每次实质小迭代后，在获准更新的[同一份轮内记录](references/iterations.md#一轮怎么做)保留结果、实查范围、未决和当时建议，更新唯一有效的「下一步」。冻结一稿可以继续本轮，达到本轮目标后再按[收轮清单](references/iterations.md#何时收轮)处理。纯阅读不改入口，未获写入授权时在答复中给出建议。未经明确授权不提交或推送。
+每次实质小迭代后，在获准更新的[同一份轮内记录](references/iterations.md#一轮怎么做)保留结果、实查范围、未决和当时建议，更新唯一有效的「下一步」。冻结一稿可以继续本轮，达到本轮目标后再按[收轮清单](references/iterations.md#何时收轮)处理。纯阅读不改入口，未获写入授权时在答复中给出建议。提交、打标签和推送分别需要明确授权。
 
 ## 从用户给的材料开始
 

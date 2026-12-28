@@ -230,16 +230,75 @@ class ProjectCLI(unittest.TestCase):
         self.root = parent / ".." / "other"
         self.cli("init", ok=False)
 
-    def test_last_turn_only_uses_first_parent_trailers(self):
-        sha = "a" * 40
-        log = "b" * 40 + "\t\n" + sha + "\tThesis-Turn: 2\n" + "c" * 40 + "\tThesis-Turn: 1\n"
-        with patch.object(project, "git", return_value=log) as call:
-            self.assertEqual(project.last_turn(self.root), dict(number=2, commit=sha))
-            self.assertIn("--first-parent", call.call_args.args)
-        for marker in ("", "Thesis-Turn: 0", "Thesis-Turn: 3 draft", "Thesis-Turn: 2,Thesis-Turn: 3"):
-            with self.subTest(marker=marker), patch.object(project, "git",
-                                                           return_value=sha + "\t" + marker + "\n"):
-                self.assertIsNone(project.last_turn(self.root))
+    def git(self, *args):
+        result = self.command(GIT, "-C", self.root, *args)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip()
+
+    def history(self):
+        """Build only synthetic Git objects under this test's temporary root."""
+        self.repository(self.root)
+        self.env.update(GIT_AUTHOR_NAME=CANARY, GIT_COMMITTER_NAME=CANARY,
+                        GIT_AUTHOR_EMAIL="example@example.invalid",
+                        GIT_COMMITTER_EMAIL="example@example.invalid")
+        (self.root / "manifest.json").write_bytes(b"{}")
+        self.git("add", "--", "manifest.json")
+        self.tree = self.git("write-tree")
+
+    def revision(self, message, *parents, ref="HEAD"):
+        args = [arg for parent in parents for arg in ("-p", parent)]
+        oid = self.git("commit-tree", self.tree, *args, "-m", message)
+        self.git("update-ref", ref, oid)
+        return oid
+
+    def test_plain_commits_and_noncanonical_tags_do_not_close_turns(self):
+        self.history()
+        self.revision(CANARY + "\n\nThesis-Turn: 8")
+        self.assertIsNone(self.cli("inspect")["last_turn"])
+        for tag in ("thesis-turn-01", "thesis-turn-0", "thesis-turn-1a", "other/thesis-turn-1"):
+            self.git("tag", tag)
+        self.assertIsNone(self.cli("inspect")["last_turn"])
+
+    def test_annotated_and_lightweight_tags_after_more_work(self):
+        self.history()
+        first = self.revision("first")
+        self.git("tag", "-a", "thesis-turn-1", "-m", CANARY)
+        second = self.revision("ordinary", first)
+        self.assertEqual(self.cli("inspect")["last_turn"],
+                         dict(number=1, tag="thesis-turn-1", commit=first))
+        self.git("tag", "thesis-turn-2", second)
+        self.revision("more work", second)
+        self.assertEqual(self.cli("inspect")["last_turn"],
+                         dict(number=2, tag="thesis-turn-2", commit=second))
+
+    def test_merged_side_tag_is_not_a_first_parent_close(self):
+        self.history()
+        first = self.revision("base")
+        self.git("tag", "thesis-turn-1")
+        side = self.revision("side", first, ref="refs/heads/side")
+        self.git("tag", "thesis-turn-9", side)
+        main = self.revision("ordinary", first)
+        self.revision("merge", main, side)
+        self.assertEqual(self.cli("inspect")["last_turn"],
+                         dict(number=1, tag="thesis-turn-1", commit=first))
+
+    def test_two_closing_tags_on_same_commit_are_ambiguous(self):
+        self.history()
+        first = self.revision("base")
+        self.git("tag", "thesis-turn-1")
+        self.git("tag", "-a", "thesis-turn-2", "-m", CANARY)
+        self.revision("ordinary", first)
+        report = self.cli("inspect", ok=False)
+        self.assertEqual(report["mode"], "unknown")
+        self.assertIsNone(report["last_turn"])
+
+    def test_nearest_closing_tag_not_largest_number(self):
+        # Keep tag selection testable when the Git executable is absent.
+        old, new = "f" * 64, "a" * 64
+        tags = f"refs/tags/thesis-turn-8 {old} \nrefs/tags/thesis-turn-3 {new} \n"
+        with patch.object(project, "git", side_effect=[tags, new + "\n" + old + "\n"]):
+            self.assertEqual(project.last_turn(self.root),
+                             dict(number=3, tag="thesis-turn-3", commit=new))
 
     def test_distribution_scans_template_text_without_parsing_unexpanded_links(self):
         folder = self.root / "assets/project"

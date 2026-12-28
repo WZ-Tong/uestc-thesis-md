@@ -1,3 +1,8 @@
+# 19.3.0 用 Git 标签标记整轮验收
+
+- 区分[小迭代与整轮](references/iterations.md#用提交记录一轮)。Git 模式用普通提交记录小迭代，验收提交用唯一且不可移动的 `thesis-turn-1`、`thesis-turn-2` 等标签标记，下一轮沿用原路径。目录模式仍按轮留存。
+- [`project.py inspect`](references/getting-started.md#辨认已有工程) 只从当前第一父链的本地标签查找最近收轮，`last_turn` 包含轮号、标签名和提交号。提交尾注不再用作轮次依据。
+
 # 19.2.0 按目录或 Git 提交管理论文轮次
 
 - 新增 [`project.py init`](references/getting-started.md#首次建稿)，为普通空目录或独立空 Git 仓库准备分章工程、接手说明与模板目录。[`inspect`](references/getting-started.md#辨认已有工程) 只读辨认已有结构，不迁移旧稿。

@@ -58,16 +58,26 @@ def repository(root, *, empty):
 
 
 def last_turn(root):
-    """Return only a validated first-parent closing trailer and its full object ID."""
+    """Match local lightweight and annotated tags in the order of HEAD's first-parent chain."""
     try:
-        rows = git(root, "log", "--first-parent", "--no-notes", "--no-show-signature",
-                   "--format=%H%x09%(trailers:key=Thesis-Turn,separator=%x2C)")
+        refs = git(root, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)",
+                   "refs/tags/thesis-turn-*")
+        by_commit = {}
+        for row in refs.splitlines():
+            ref, direct, peeled = row.split(" ", 2)
+            match = re.fullmatch(r"refs/tags/(thesis-turn-([1-9][0-9]*))", ref)
+            if match:
+                by_commit.setdefault(peeled or direct, []).append(match)
+        if not by_commit:
+            return None
+        chain = git(root, "rev-list", "--first-parent", "HEAD", "--")
     except Refusal:
         return None
-    for row in rows.splitlines():
-        match = re.fullmatch(r"([0-9a-f]{40}|[0-9a-f]{64})\tThesis-Turn: ([1-9][0-9]{0,17})", row)
-        if match:
-            return {"number": int(match[2]), "commit": match[1]}
+    for commit in chain.splitlines():
+        if tags := by_commit.get(commit):
+            require(len(tags) == 1, "同一提交有多个收轮标签，无法确认最近轮次。请人工核对。")
+            tag, number = tags[0].groups()
+            return {"number": int(number), "tag": tag, "commit": commit}
     return None
 
 
@@ -99,7 +109,7 @@ def detect(root, initializing=False, mode="auto"):
             closing = last_turn(root)
             reason = "根清单与独立 Git 工作树同级。"
             if not closing:
-                reason += "未核实收轮提交，请查看根入口。"
+                reason += "未核实本地第一父链上的收轮标签，请查看根入口。"
             return layout(root, "git", reason, MANIFEST, closing)
         return layout(root, "single", "已有单目录清单，沿用现有工作源。", MANIFEST)
     require(not names - {".git"}, "未发现明确的轮目录或根清单，请人工确认。")
@@ -222,7 +232,7 @@ def main(argv=None):
         if report["manifest"]:
             print("工作清单", report["manifest"])
         if record := report["last_turn"]:
-            print("最近收轮", record["number"], record["commit"])
+            print("最近收轮", record["number"], record["tag"], record["commit"])
     return 0 if report["ok"] else 1
 
 
