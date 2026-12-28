@@ -1,36 +1,47 @@
 # 分章字数与交互报告
 
-从安装目录运行。只需 Python 3.10 及以上版本、明确指定的清单和对应 Markdown 分章，无需模板、合稿或已导出的 Word。
+在技能安装目录用 Python 3.10 及以上版本试算[起步稿](../assets/starter/manifest.json)的 1.1 节。无需合稿、Word 或模板，这条命令只在终端显示结果。
 
 ~~~powershell
-python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.json --section 1.1
+python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.json --section 1.1 --format md
 ~~~
 
-默认只统计清单中唯一 `include_appendices: true` 的版本，向标准输出写 JSON。须在清单中定义 `editions`。若没有含附录版或有多个，请用 `--edition` 显式选择，或用 `--all-editions` 统计全部。
+看到「1.1 研究背景」和来源 `thesis/chapters/ch01.md` 即可核对。本例未改动时有 53 个正文汉字、2 段。该节没有子节，所以直属和累计相同。父节的累计值包含所有下级，**求总数时只加直属值**，或直接读 JSON 的 `summary`。
 
-下面的 `$manifest` 指向工作副本清单。第一条显示 Markdown 表格，第二条把完整版报告保存为四个文件，第三条导出所有版本的对照网页和 JSON。
+## 统计工作稿
+
+按[运行设置](../SKILL.md#运行)把 `$manifest` 指向自己的清单。默认统计唯一的含附录版。脚本读取全部 `kind: chapter` 文件，选版包含附录时还读全部 `kind: appendix`。不读封面配置、致谢、成果、文献表和图件。先确认分类及路径正确。`--section` 在读完这些文件后才筛选，不能用来限制读取权限。
 
 ~~~powershell
-python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --format md
-python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1 --format csv --format md
-python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions --out-dir counts/compare-1
+& $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest
+& $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1
 ~~~
 
-- 可重复使用 `--edition` 指定版本及顺序，不能和 `--all-editions` 共用。两版差值为前者减后者，未收录的附录显示「—」。
-- 不指定目录时，`--format` 可选择一种终端输出格式 `json`、`csv` 或 `md`。指定目录时始终生成 `index.html` 和 `chapters.json`，可用 `--format csv` 和 `--format md` 另加 `chapters.csv` 和 `chapters.md`。
-- CSV 和 Markdown 每版每节一行，包含标题层级、直属与累计汉字和段数、出处及行号。CSV 另含节点标识、上级和混合计数。CSV 文件使用带 BOM 的 UTF-8，对可能被表格软件当作公式的单元格加单引号。需要原始文本时读取 JSON。
-- `--section` 可用编号、完整标题或节点 `id` 唯一选取子树。只选一节会重算本次合计。网页内搜索仅改变显示范围。
-- `--out-dir` 必须指向清单目录树中尚不存在的目录。相对路径以清单所在目录为准。拒绝越界、链接及覆盖。纯统计不读取 Word 配置，只能自动避开清单中显式声明的输入和输出。选择报告目录时，请自行避开从 Word 配置继承、未在清单中列出的路径。换稿后另用新目录。双击 `index.html` 离线查看，搜索编号、标题或文件名，展开章节，勾选「显示出处」查看源行范围。旁边的 `chapters.json` 与网页共用一份数据。
-- 只读取清单声明的正文与所选版本需要的附录，不读取封面配置、致谢、成果、文献表、图件或其他目录。无需先补齐图片和题录。正文分章须有一级标题，版本条件和代码围栏须配对。写作中尚有未标记的附录指向时，可先统计完整版。
-- 网页和 JSON 均包含标题、相对文件名、行号、计数和分章指纹，不包含原段落或写作计划。标题、文件名也可能包含敏感信息，交给 AI 前请先检查。
+第一条向终端输出 JSON。第二条在清单目录下新建 `counts/review-1/`。打开 `index.html` 即可离线展开章节，搜索编号、标题或文件名，切换直属与累计，勾选「显示出处」查看源行范围。`chapters.json` 与网页共用同一份数据。
 
-网页和 Markdown 按是否含附录显示「完整版」或「无附录版」。同类版本超过一个时按本次选版顺序编号。两版对比时，摘要标明哪一版正文更多，逐节差值按左列减右列计算。附录不参与正文比较。命令行、JSON 和 CSV 仍使用清单中的版本标识。
+- 限定统计范围时，`--section` 后跟唯一编号、完整标题或节点 `id`，合计按该节和所有下级重算。网页内搜索只改变显示范围。
+- `--out-dir` 要用清单目录树内未使用的新路径，不能越界、经过链接或覆盖已有目录。脚本只避开清单中显式声明的输入和输出，请另行避开从 Word 配置继承的路径。
+- 网页与 JSON 不含原段落或写作计划。标题、相对文件名、行号和分章指纹仍可能敏感，分享前先检查。
 
 ## 计数口径
 
 只计各章普通段落的汉字。按[分章语法](markdown.md)每个普通段落独占一行。排除标题、表格、表注、图片、题注、独立公式、代码块、独立待补块、引文标号和行内公式对象。概述、计划及预览文献定义不计入。普通段落中自然描述的研究局限照常计数。附录按同样规则单列，永不计入正文。
 
-图题、表题和表注前缀分别取自清单的 `captions.figure`、`captions.table`、`captions.table_note`，缺省时使用[统计默认值](../assets/chapter-stats.json)。显式提供的 `--table-note` 优先。请与导出配置的 `sections.table_note` 保持一致。源稿统计沿用导出器的行内标记和 `body_stats.py` 的汉字、混合单位规则。未完成稿中的非标准排版可能改变实际导出结果。最终交付以[导出后核验](word.md#正文汉字统计)为准。
+每份分章须以唯一的一级标题开头，注释、版本条件和代码围栏须配对。图片与题录可以稍后再补。若分章与成品计数不同，先核对选版、表注前缀和段落写法。正式交付以[成品正文统计](word.md#正文汉字统计)为准。
+
+图题、表题和表注前缀分别取自清单的 `captions.figure`、`captions.table`、`captions.table_note`，缺省时使用[统计默认值](../assets/chapter-stats.json)。单独统计时，`--table-note` 可覆盖表注前缀。通过 `export_editions.py --stats-only` 统计使用清单和默认值，随装配或 Word 导出统计时则优先使用配置的 `sections.table_note`。两处应保持一致。源稿统计沿用导出器的行内标记和 `body_stats.py` 的汉字、混合单位规则。
+
+## 比较版本和选择格式
+
+清单 `editions` 中的 `include_appendices: true` 表示含附录版。有多个含附录版或没有含附录版时，请用 `--edition` 明确选择，可重复指定不同版本及顺序。`--all-editions` 按清单顺序统计全部，与 `--edition` 互斥。无附录版仍有未标记的附录指向时，可先统计完整版，再补[版本条件](editions.md#标记可省略部分)。
+
+~~~powershell
+& $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions --out-dir counts/compare-1 --format csv --format md
+~~~
+
+恰好两版时，网页差值按左列减右列，未收录的附录显示「—」。正文合计不含附录。网页和 Markdown 按是否含附录显示「完整版」或「无附录版」，同类版本按本次选版顺序编号。选版参数、JSON 和 CSV 使用清单中的版本标识。
+
+不指定目录时，`--format` 只能选一种终端格式 `json`、`csv` 或 `md`。指定目录后始终生成网页与 JSON，上例再加 `chapters.csv` 和 `chapters.md`。CSV 和 Markdown 每版每节一行，包含标题层级、直属与累计汉字和段数、出处及行号。CSV 另含节点标识、上级和混合计数。CSV 文件使用带 BOM 的 UTF-8，对可能被表格软件当作公式的单元格加单引号。需要原始文本时读取 JSON。
 
 ## 读取 JSON
 
@@ -45,6 +56,6 @@ python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions -
 | `kind`、`number`、`title`、`level` | 节点所属正文或附录、编号、完整标题、标题级别 |
 | `source`、`start`、`end` | 相对清单的源文件名、含首尾的原文行号，从 1 开始。范围涵盖子树 |
 | `editions[版别].direct`、`editions[版别].total` | 节点的直属计数和含全部下级的累计计数。只对各节点的直属值求和，或只加根节点累计值 |
-| `prose_han`、`paragraphs`、`mixed_units` | 普通段落汉字数、段落数、汉字数加连续拉丁字母与数字串数 |
+| `prose_han`、`paragraphs`、`mixed_units` | 普通段落汉字数、段落数、汉字数加英文字母与数字串数（中间的点或短横线可连接成一串） |
 | `comparison`、`nodes[].delta` | 恰好选择两版时的正文合计差值和两版共有节点的各项差值 |
-| `source_sha256` | 本次展示的分章原文件指纹 |
+| `source_sha256` | 本次展示的分章完整原文件指纹，选节时仍以整份文件计算 |

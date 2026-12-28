@@ -1,3 +1,9 @@
+# 19.1.1 使用与核验说明
+
+- 重排入门导读。先按[获准读取范围](references/review.md#选范围)选择命令，再用起步稿演示如何定位诊断，区分指定分章与[概览筛选](references/overview.md)。
+- 核对[安装与模板获取](references/getting-started.md)、[演示](assets/demo/README.md)、[单篇](references/word.md)与[分版](references/editions.md)的命令和复核范围。
+- 补充[新旧稿并存时的交接示例](references/iterations.md)和[发布前核查](references/maintenance.md#发布前复核)说明。本次仅更新文档。
+
 # 19.1.0 写后自检与技能维护
 
 - [写后自检](references/review.md)支持指定章节、单篇或脱敏整稿。当前会话直接核对脚本提示，回读行文和结论依据。仅在明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。

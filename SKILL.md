@@ -1,54 +1,50 @@
 ---
 name: uestc-thesis-md
-description: 编辑和核验电子科技大学中文学术硕士论文 Markdown。用于定位章节、审阅交接、检查引用与图表公式、统计字数、生成及核对 Word，或指导作者在本机填写个人资料。支持分章和单篇稿。
+description: 辅助构思、撰写与审校电子科技大学中文学术硕士论文，按校方格式将分章或单篇 Markdown 导出为 Word。用于章节定位、审读交接、图表公式和引用检查、字数统计、成品核验与作者本机填写指导。
 ---
 
 # 电子科技大学学术硕士论文
 
-在 Codex 对话中输入 `$uestc-thesis-md`，指定脱敏稿和任务。首次使用见[安装与快速开始](references/getting-started.md)，其中包含[对话示例](references/getting-started.md#对话用法)和[终端命令](references/getting-started.md#快速开始)。
+帮助作者把研究材料写成可核验的论文，按需排版为 Word。在 Codex 中输入 `$uestc-thesis-md`，说明要解决的问题、可用材料和允许改动的范围。交付用户所要的大纲、修订稿、核查意见或成品即可，只查阅对应任务的说明。
 
-只处理用户指定且已确认公开或脱敏的材料。不要查找、探测或读取个人档案和私人成品，不代跑 `private_export.py`。作者询问填写时，提供[本机填写步骤](references/private.md)。题名与封面资料由作者本人填入一份 `profile.json`。
+## 从用户给的材料开始
 
-致谢和科研成果与正文同属清单分章，普通装配和导出也会带入。未经授权不得读取这两章或含其内容的衍生稿，也不要通过整稿检查、同步或导出间接读取。概览和统计的 `--section` 只筛选结果，不限制读取范围。代拟致谢仅用作者明确授权的脱敏提纲。成果只润色已给事实，不推断署名、归属或发表状态。
+**先确定授权范围。** 只处理指定的公开或脱敏材料。只读一节时直接用提供的片段，检查整章时用该章文件或清单与章序。概览和统计的 `--section` 只筛选结果。整稿预检、同步、装配和导出可能读入致谢与科研成果。未经授权不读这两章或含其内容的衍生稿。
 
-接手先读论文根 `README.md` 的「接手」，核对工作源与最近成品，保全合稿、批注及另存稿的独立修改。直接调用安装目录的脚本。新稿只取[起步示例](assets/starter/manifest.json)所需输入到独立工作目录，不在技能目录存放稿件或输出。
+| 手头有什么 | 从哪里动手 |
+| --- | --- |
+| 题目或材料 | 从证据能回答的研究问题拟标题和小节。缺数据时列待核项，不补造结果、文献或出处。只需构思时可直接在对话里交付。[从材料到正文](references/getting-started.md#从材料到正文) |
+| 一个分章文件 | 它只承载一章。直接在获准范围内改这一章，无需补齐其他章节或模板。 |
+| 分章清单 `manifest.json` | 按清单定位题名、前后置、正文和附录，修改对应源文件。装配把分章合成一份 Markdown。合稿、目录和导出的 Word 都是衍生物，保全其中独立修改与批注。 |
+| 单篇完整 Markdown | 题名、摘要、正文和后置部分都在同一文件，直接改这份源稿。导出 Word 时还需版式配置和两份校方模板。 |
 
-分章项目按[工作目录](references/getting-started.md#工作目录)组织前置、正文、附录、后置及图件。同稿各版共用编辑源。图片相对分章定位，按稳定主题放入 `thesis/figures/`，跨章复用同一文件。已发布的 Word 与原始依据保留归档，不为复建历史稿保留旧语法。
+例如作者说「可读第二章，只改 2.2 节。用甲组 12 件合格 11 件、乙组 8 件合格 7 件解释总体合格率，别动公式」。在[演示稿第二章](assets/demo/thesis/chapters/ch02.md#22-汇总方法)内定位该节，按样品件数解释分母，保留公式和附录标记。用原始计数复算，回读改动，交付位置、改写内容和验证范围。没有导出要求就到此为止。
 
 ## 写后自检
 
-1. 当前会话直接运行适用的[只读检查](references/review.md)，不为机械检查派子 Agent。用 `--chapter` 指定获准章节，可重复。省略时默认检查全部正文章节。整稿已脱敏且获准时可用 `--project`，已含[项目预检](references/checks.md)。单篇用 `--source`，会读完整文件。
-2. 在授权范围内回读原文。调章后核对标题与叙述层次、段落衔接和行文，逐项对照结论与证据，复核条件、单位、分母和引文，检查中英文摘要与正文是否一致。短节、重复等提示只用于定位，不设数量指标。
-3. 改后复查受影响部分，说明实查范围、未核项和待作者决定事项。只有用户明确委托才安排[独立评审](references/iterations.md#审阅交接与回应)。
+1. 当前会话对获准文件直接做[只读检查](references/review.md)，不为机械检查派子 Agent。`--source` 读取整个指定文件。`--chapter` 按清单章序或附录字母选章，可重复，省略时检查全部正文章节。整套脱敏且获准时才用 `--project`，已含[项目预检](references/checks.md)。
+2. 回读改动和获准的上下文，核对标题层次、段落衔接、条件、单位、分母、结论依据及引文。涉及双语摘要时核对两者与正文。短节或重复提示用于定位，不设数量指标。说明实查范围、未核项和待作者决定事项。
 
 ## 按任务查阅
 
-| 任务 | 操作与依据 |
-| --- | --- |
-| 定位章节、提示和计划 | 用[分章概览](references/overview.md)按清单定位，保留源稿中的概述和计划。 |
-| 改写、调序、补引文 | 按 [Markdown 约定](references/markdown.md)同步编号与指代。行内关系完整写作 `$n=a+b$`，独立公式单行写作 `$$ n=a+b \tag{1-1} $$`。 |
-| 插图、分图与题注 | 按[图件说明](references/figures.md)核对源图、图号及素材清单。 |
-| 查看字数或生成报告 | 用[分章统计](references/chapter-stats.md)读取 Markdown，附录单列。交付时以[成品正文统计](references/word.md#正文汉字统计)为准。 |
-| 装配、导出及复核 | 分章用[分版导出](references/editions.md)，单篇用[单篇稿件](references/word.md#单篇稿件)。导出前核对[模板指纹](references/word.md#模板文件名与指纹)和新输出路径。 |
-| 迭代、协作、审阅与收尾 | 按[论文迭代与交接](references/iterations.md)处理逐条回应、归档和清理，更新同一处接手入口。 |
-| 维护技能 | 用[技能自检](references/maintenance.md)核对公开分发文件，无需打开论文。 |
+- **初次使用或新建**　见[安装](references/getting-started.md#安装技能)、[对话示例](references/getting-started.md#对话用法)与[快速开始](references/getting-started.md#快速开始)。从[起步示例](assets/starter/manifest.json)取必要输入到技能目录外的[工作目录](references/getting-started.md#工作目录)。
+- **写作与定位**　[分章概览](references/overview.md)读取全部正文和附录。按 [Markdown 约定](references/markdown.md)处理标题、文献和公式。如 `$n=a+b$` 或独立一行的 `$$ n=a+b \tag{1-1} $$`。[图片路径](references/figures.md)相对分章。
+- **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
+- **作者资料**　只提供[本机填写指引](references/private.md)。不查找或读取档案和私人成品，不代跑 `private_export.py`。致谢只用获准的脱敏提纲，成果只润色已有事实，不推断署名、归属或发表状态。
+- **接手与协作**　在授权范围内先读项目接手说明，核对工作源与最近成品。按[迭代与归档](references/iterations.md)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
+- **维护技能**　用[技能自检](references/maintenance.md)核对分发文件，无需打开论文。
 
 ## 运行
 
-在安装目录打开干净的 PowerShell 7 会话，使用 Python 3.10 以上版本。将工作目录和文件名换为实际值。以下分章示例只读，按需选用。
+直接调用安装目录的脚本。以下示例在技能根目录用 PowerShell 7 和 Python 3.10 或更高版本运行。按实际工作稿调整文件名，单篇稿可略去 `$manifest`。显式传参，无需设置环境变量。
 
 ~~~powershell
 $python = 'python'
 $work = (Resolve-Path -LiteralPath (Read-Host '脱敏工作目录')).Path
-$env:THESIS_CONFIG = Join-Path $work 'word_config.json'
-$env:THESIS_MANIFEST = Join-Path $work 'manifest.json'
-$env:THESIS_PROJECT_ROOT = $work
-& $python -B -X utf8 scripts/review.py --manifest $env:THESIS_MANIFEST --chapter 1
-# 以下命令需获准读取相关版别的正文和附录
-& $python -B -X utf8 scripts/overview.py --manifest $env:THESIS_MANIFEST --section 1.1
-& $python -B -X utf8 scripts/export_editions.py --manifest $env:THESIS_MANIFEST --stats-only
+$manifest = Join-Path $work 'manifest.json'
+$config = Join-Path $work 'word_config.json'
 ~~~
 
-分版导出和统计默认只处理清单中唯一的 `include_appendices: true` 版本。无法唯一确定时先确认选版。`export_editions.py` 和 `chapter_stats.py` 可重复传 `--edition` 或选 `--all-editions`。`assemble_md.py` 一次仅装配一版，多版装配用 `export_editions.py --assemble-only`。
+仅获准检查清单和第一章时，运行 `& $python -B -X utf8 scripts/review.py --manifest $manifest --chapter 1`。仅获准读一份 Markdown 时用 `--source` 加该文件路径，省略清单与章序。
 
-正式导出用仅含必要输入的新工作副本。日常不启动 Office、不渲染、不估页。报告核验范围、缺图和待填项，离线结果不能确认分页或域刷新。
+分版装配、统计和导出默认选唯一的 `include_appendices: true` 项。选择其他版本见[选版参数](references/getting-started.md#选择导出版本)。日常不启动 Office、不渲染、不估页。报告缺图和待填项，离线结果不能确认分页或域刷新。
