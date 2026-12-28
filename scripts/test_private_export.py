@@ -8,6 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+
+import private_export
 from zipfile import ZipFile
 
 
@@ -115,6 +118,71 @@ class PrivateTest(unittest.TestCase):
         self.assertFalse((self.base / "outside.docx").exists())
         self.assertFalse(any(self.private.glob("export-*")))
 
+    def configured_editions(self):
+        data = json.loads(self.manifest.read_bytes())
+        first, second = data["editions"].values()
+        first["docx"] = "A/report.docx"
+        second["docx"] = "B/report.docx"
+        # An identifier that looks like a default must not override the actual flag.
+        data["editions"] = {"full": second, "book": first}
+        write_json(self.manifest, data)
+        return data
+
+    def test_selection_and_private_paths(self):
+        self.fill()
+        source = self.configured_editions()
+        public = snapshot(self.root)
+        for options, expected in (([], ["book"]), (["--edition", "full"], ["full"]),
+                                  (["--all-editions"], ["full", "book"]),
+                                  (["--edition", "book", "--edition", "full"], ["book", "full"])):
+            before = snapshot(self.private)
+            def synthetic(cmd, *, cwd, **kw):
+                editions = [cmd[i+1] for i,arg in enumerate(cmd) if arg == "--edition"]
+                self.assertEqual(editions, expected)
+                self.assertTrue(cwd.is_relative_to(self.private))
+                self.assertNotIn(SECRET, kw["env"].get("THESIS_DRAFT", ""))
+                (cwd/"unpublished.json").write_bytes(b"internal")
+                for name in editions:
+                    target = cwd / source["editions"][name]["docx"]
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(name.encode())
+                return subprocess.CompletedProcess(cmd, 0)
+            args = ["export", "--manifest", str(self.manifest), "--private", str(self.private), *options]
+            with mock.patch.object(private_export, "templates", return_value=self.base), \
+                 mock.patch.object(private_export.subprocess, "run", side_effect=synthetic) as run, \
+                 mock.patch.object(private_export.os, "umask"), mock.patch("builtins.print"):
+                self.assertEqual(private_export.main(args), 0)
+                run.assert_called_once()
+            after = snapshot(self.private)
+            added = after.keys()-before.keys()
+            self.assertEqual(len(added),len(expected))
+            self.assertEqual(len({p.parts[0] for p in added}),1)
+            self.assertTrue(all(p.parts[0].startswith("export-") for p in added))
+            self.assertEqual({Path(*p.parts[1:]) for p in added},
+                             {Path(source["editions"][n]["docx"]) for n in expected})
+            self.assertEqual(snapshot(self.root),public)
+            self.assertTrue(all(after[p]==sig for p,sig in before.items()))
+
+    def test_bad_version_options(self):
+        self.fill()
+        source = self.configured_editions()
+        for args in [("--edition","book","--all-editions"), ("--edition","absent"),
+                     ("--edition","book","--edition","book")]:
+            self.invoke("export", extra=args)
+        for flag in (True,False):
+            for row in source["editions"].values():
+                row["include_appendices"] = flag
+            with self.assertRaises(private_export.Refusal):
+                private_export.selected_profiles(source,self.config,None,False)
+            self.assertEqual(list(private_export.selected_profiles(source,self.config,["book"],False)), ["book"])
+
+    def test_docx_collisions(self):
+        source = self.configured_editions()
+        for path in ("a/REPORT.docx","a/report.docx/sub.docx","../target.docx","A/CON.docx"):
+            source["editions"]["full"]["docx"] = path
+            with self.subTest(path=path), self.assertRaises(private_export.Refusal):
+                private_export.selected_profiles(source,self.config,None,True)
+
     def test_private_symlink(self):
         dest = self.base / "dest"
         dest.mkdir()
@@ -176,8 +244,8 @@ class PrivateTest(unittest.TestCase):
         after = snapshot(self.private)
         self.assertTrue(all(after[k] == v for k, v in private.items()))
         added = list(after.keys() - private.keys())
-        self.assertEqual({p.name for p in added}, {"full.docx", "no_appendix.docx"})
-        self.assertEqual(len(added), 2)
+        self.assertEqual(len(added), 1)
+        self.assertEqual(Path(*added[0].parts[1:]), Path(self.config["paths"]["docx"]))
         for doc in added:
             with ZipFile(self.private / doc) as z:
                 xml = z.read("word/document.xml").decode("utf-8")

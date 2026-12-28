@@ -1,6 +1,7 @@
 """Export manifest-defined thesis editions with independent offline checks."""
 
 import argparse
+from contextlib import nullcontext
 from hashlib import sha256
 import json
 import os
@@ -12,8 +13,10 @@ from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
+import chapter_stats
 from assemble_md import read, resolve
-from editions import profiles, no_appendix, RESERVED
+from editions import profiles, no_appendix, RESERVED, select_editions
+from private_export import Refusal
 from word_media import load_crops
 from figure_notes import unique
 
@@ -184,14 +187,14 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
     return summary
 
 
-def compare_editions(reports):
+def compare_editions(reports, table_label):
     """The same body figures must have the same size, mask, original bytes and ordering."""
     keys = list(reports)
     def shared(name):
         audit=load(reports[name]/'word_audit.json')
         rows=[r for r in audit['artwork']['images'] if not re.match(r'^[A-Z]-',r['item'])]
         settings=load(reports[name]/'word_check.json')
-        common={k:v for k,v in settings['column_widths_twips'].items() if not re.match(r'^表[A-Z]-',k)}
+        common={k:v for k,v in settings['column_widths_twips'].items() if not re.match(re.escape(table_label) + r'[A-Z]-', k)}
         return rows,common
     if len(keys)>1:
         expected=shared(keys[0])
@@ -199,42 +202,85 @@ def compare_editions(reports):
             require(shared(name)==expected, f'两个版本的共同图件或表格列宽不同 {keys[0]} 与 {name}')
 
 
+def compare_stats(results, data):
+    mismatches = []
+    for name, result in results.items():
+        source = data['summary'][name]['chapter']['prose_han']
+        word = result['prose_han']
+        if source != word:
+            mismatches.append(f'{name} 分章 {source}，Word {word}，相差 {abs(source-word)}')
+    require(not mismatches, '正文汉字数不一致，已保留两份统计供核对。' + '。'.join(mismatches))
+
+
 def export(args):
-    manifest=args.manifest.resolve()
-    root=manifest.parent
-    source=load(manifest)
-    cfg_file=resolve(root,source['config'])
-    cfg=load(cfg_file)
-    specs=profiles(source,cfg)
-    selected=args.edition or list(specs)
-    require(len(selected)==len(set(selected)) and set(selected)<=specs.keys(),'版本名重复或未知')
-    assembled=preflight(manifest,selected,specs,args.check,args.assemble_only)
-    with TemporaryDirectory(dir=root) as temp:
-        reports={n:(Path(temp)/n if args.check else resolve(root,specs[n]['audit_dir'])) for n in selected}
-        results={}
+    manifest = args.manifest.absolute()
+    root = manifest.parent
+    source = load(manifest)
+    selected = select_editions(source.get('editions'), args.edition, args.all_editions)
+    # Count-only mode does not require a Word configuration, templates or a draft.
+    if args.stats_only:
+        if args.stats_dir:
+            dest = chapter_stats.preflight(root, args.stats_dir, source)
+        data = chapter_stats.report(manifest, editions=selected)
+        if args.stats_dir:
+            chapter_stats.publish(root, dest, data, args.format)
+        return data
+
+    cfg_file = resolve(root, source['config'])
+    cfg = load(cfg_file)
+    specs = profiles(source, cfg)
+    if args.stats_dir:
+        dest = chapter_stats.preflight(root, args.stats_dir, source, cfg)
+        data = chapter_stats.report(manifest, editions=selected, table_note=cfg['sections']['table_note'])
+    assembled = preflight(manifest, selected, specs, args.check, args.assemble_only)
+    with TemporaryDirectory() if args.check else nullcontext() as temp:
+        reports = {n: (Path(temp)/n if args.check else resolve(root,specs[n]['audit_dir']))
+                   for n in selected}
+        results = {}
         for name in selected:
-            results[name]=verify(root,manifest,cfg_file,cfg,name,specs[name],reports[name],args,name in assembled)
+            results[name] = verify(root, manifest, cfg_file, cfg, name, specs[name],
+                                   reports[name], args, name in assembled)
         if not args.assemble_only:
-            compare_editions(reports)
-        return results
+            compare_editions(reports, source['captions']['table'])
+    if args.stats_dir:
+        chapter_stats.publish(root, dest, data, args.format)
+        if not args.assemble_only:
+            compare_stats(results, data)
+    return results
 
 
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--manifest',type=Path,default=Path(os.getenv('THESIS_MANIFEST','manifest.json')))
-    parser.add_argument('--edition',action='append',help='清单内的版本名，可重复指定，默认全部')
+def main(argv=None):
+    parser=argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--manifest',type=Path,required=True)
+    versions=parser.add_mutually_exclusive_group()
+    versions.add_argument('--edition',action='append',help='清单内版本名，可重复指定')
+    versions.add_argument('--all-editions',action='store_true',help='导出全部版本，默认仅选唯一含附录版')
+    parser.add_argument('--stats-only',action='store_true',help='仅统计分章，不加载 Word 配置或模板')
+    parser.add_argument('--stats-dir',type=Path,help='在清单目录内新建统计目录，输出交互 HTML 和 JSON')
+    parser.add_argument('--format',choices=('json','csv','md'),action='append',
+                        help='仅统计时指定输出格式，写统计目录时可重复指定附加格式')
     parser.add_argument('--check',action='store_true',help='只读核对已生成合稿和原始导出，诊断写入临时目录')
     parser.add_argument('--assemble-only',action='store_true',help='只装配和核对各版 Markdown')
     parser.add_argument('--strict-cover',action='store_true')
     parser.add_argument('--require-cover',action='store_true')
     parser.add_argument('--embed-images',action='store_true')
     parser.add_argument('--tests',action='store_true',help='附加每版独立导出回归')
-    args=parser.parse_args()
-    if args.assemble_only and any((args.strict_cover,args.require_cover,args.tests,args.embed_images)):
-        parser.error('--assemble-only 与导出选项互斥')
+    args=parser.parse_args(argv)
+    if args.check and (args.stats_dir or args.stats_only):
+        parser.error('--check 仅核对原稿，不可同时指定 --stats-dir 或 --stats-only')
+    if args.stats_only and args.assemble_only:
+        parser.error('--stats-only 与 --assemble-only 互斥')
+    if (args.stats_only or args.assemble_only) and any((args.strict_cover,args.require_cover,args.tests,args.embed_images)):
+        parser.error('不生成 Word 时不能指定 Word 导出选项')
+    if args.format and not args.stats_dir and (not args.stats_only or len(args.format) != 1):
+        parser.error('--format 须配合 --stats-dir 或单独统计，多种格式需指定 --stats-dir')
     try:
-        print(json.dumps(export(args),ensure_ascii=False,indent=2))
-    except (ValueError,TypeError,KeyError,OSError) as err:
+        results = export(args)
+        if args.stats_only and not args.stats_dir:
+            sys.stdout.write(chapter_stats.serialize(results, args.format[0] if args.format else 'json'))
+        else:
+            print(json.dumps(results,ensure_ascii=False,indent=2))
+    except (ValueError,TypeError,KeyError,OSError,Refusal) as err:
         parser.error(str(err))
 
 

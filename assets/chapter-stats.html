@@ -107,7 +107,7 @@ const report=JSON.parse($("data").textContent);
 const nodes=report.nodes, names=Object.keys(report.editions), index=new Map(nodes.map(n=>[n.id,n]));
 const parents=new Set(nodes.map(n=>n.parent).filter(Boolean)), open=new Set();
 const format=n=>n.toLocaleString("zh-CN"), signed=n=>(n>0?"+":"")+format(n);
-const label=k=>k==="full"?"完整版":k==="no_appendix"?"无附录版":k;
+const label=k=>k+(report.editions[k]?"（含附录）":"（无附录）");
 function el(tag,cls="",message=""){
   const item=document.createElement(tag);
   item.className=cls;

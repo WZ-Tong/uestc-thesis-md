@@ -1,12 +1,13 @@
 """Exercise offline chapter statistics on synthetic Markdown only."""
 from contextlib import redirect_stderr, redirect_stdout
+import csv
 from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from chapter_stats import count_prose, html_report, main, publish, report
+from chapter_stats import count_prose, html_report, main, preflight, publish, report, serialize
 from private_export import Refusal
 
 
@@ -48,7 +49,7 @@ class StatsTest(unittest.TestCase):
         self.manifest.write_text(json.dumps(self.data), "utf8")
 
     def test_tree(self):
-        data = report(self.manifest)
+        data = report(self.manifest, all_editions=True)
         self.assertEqual(data["summary"]["full"]["chapter"]["prose_han"], 13)
         self.assertEqual(data["summary"]["no_appendix"]["chapter"]["prose_han"], 7)
         self.assertEqual(data["summary"]["full"]["appendix"]["prose_han"], 2)
@@ -112,6 +113,81 @@ class StatsTest(unittest.TestCase):
                 publish(self.root, path, {})
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             main([])
+
+    def test_edition_flags_not_names(self):
+        self.data["editions"] = {"full": {"include_appendices": False},
+                                 "bound": {"include_appendices": True}}
+        self.save()
+        self.assertEqual(report(self.manifest)["editions"], {"bound": True})
+        selected = report(self.manifest, ["bound", "full"])
+        self.assertEqual(list(selected["summary"]), ["bound", "full"])
+        self.assertEqual(selected["comparison"]["chapter"]["prose_han"], 6)
+        for options in ({}, {"missing": {"include_appendices": False}},
+                        {"a": {"include_appendices": True}, "b": {"include_appendices": True}}):
+            self.data["editions"] = options
+            self.save()
+            with self.assertRaises(ValueError):
+                report(self.manifest)
+        del self.data["editions"]
+        self.save()
+        with self.assertRaises(ValueError):
+            report(self.manifest)
+
+    def test_manifest_labels_and_note_override(self):
+        self.data["captions"] = {"table": "数据表", "figure": "示意图"}
+        self.save()
+        (self.root / "ch.md").write_text(
+            "# 第三章 例\n**数据表3-1 例**\n**示意图3-1 图**\n说明：表注\n$x$有变量。\n", "utf8")
+        stats = report(self.manifest, table_note="说明：")
+        metrics = next(iter(stats["summary"].values()))["chapter"]
+        self.assertEqual((metrics["prose_han"], metrics["paragraphs"]), (3, 1))
+
+    def test_table_note_precedence(self):
+        self.data["captions"] = {"table_note": "备注："}
+        self.save()
+        (self.root / "ch.md").write_text("# 第一章 例\n备注：说明\n短注：例\n", "utf8")
+        for override, expected in ((None, 3), ("短注：", 4)):
+            data = report(self.manifest, table_note=override)
+            self.assertEqual(next(iter(data["summary"].values()))["chapter"]["prose_han"], expected)
+
+    def test_formats_and_preflight(self):
+        target = self.root / "results/next"
+        self.assertEqual(preflight(self.root, "results/next"), target)
+        self.assertFalse(target.parent.exists())
+        base = ["--manifest", str(self.manifest)]
+        with redirect_stdout(StringIO()):
+            main([*base, "--all-editions", "--out-dir", str(target), "--format", "csv", "--format", "md"])
+        self.assertEqual({p.name for p in target.iterdir()},
+                         {"index.html", "chapters.json", "chapters.csv", "chapters.md"})
+        data = json.loads((target / "chapters.json").read_text("utf8"))
+        self.assertTrue((target / "chapters.csv").read_bytes().startswith(b"\xef\xbb\xbf"))
+        for fmt in ("md", "csv"):
+            out = StringIO()
+            with redirect_stdout(out):
+                main([*base, "--all-editions", "--format", fmt])
+            self.assertEqual((target / ("chapters." + fmt)).read_text("utf-8-sig"), out.getvalue())
+        records = list(csv.DictReader(StringIO(serialize(data, "csv"))))
+        self.assertEqual(len(records), 9)
+        self.assertEqual(records[1]["total_prose_han"], "11")
+        self.assertEqual(records[1]["direct_paragraphs"], "1")
+        self.assertEqual(records[1]["parent"], records[0]["id"])
+        self.assertEqual(records[-1]["edition"], "no_appendix")
+        for args in (["--all-editions", "--edition", "full"], ["--format", "csv", "--format", "md"]):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                main(base + args)
+
+    def test_spreadsheet_and_markdown_escaping(self):
+        data = report(self.manifest)
+        for start in ("=", "-", "+", "@", "＠", "\t", " \ufeff="):
+            title = start + 'x("a,b")|[bad](file) <img>'
+            data["nodes"][0]["title"] = title
+            row = next(csv.DictReader(StringIO(serialize(data, "csv"))))
+            self.assertEqual(row["title"], "'" + title)
+            markdown = serialize(data, "md")
+            self.assertIn(r"\|\[bad\]", markdown)
+            self.assertNotIn("<img>", markdown)
+            self.assertNotIn("不要泄漏", markdown)
+            self.assertEqual(data["nodes"][0]["title"], title)
 
     def test_forbidden_inputs(self):
         for file in ("../outside.md", "missing.md", "missing-title.md", "C:/test.md", "a.json"):

@@ -123,18 +123,38 @@ def project(text, include, source, changes=None):
     return value
 
 
+def select_editions(config, requested=None, all_editions=False):
+    """Choose by the manifest's appendix flag, never by a particular identifier."""
+    if not isinstance(config, dict) or not config:
+        raise ValueError('须在清单中定义非空的 editions 版本表')
+    for name, row in config.items():
+        if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,48}', name)
+                or not isinstance(row, dict) or type(row.get('include_appendices')) is not bool):
+            raise ValueError('请核对版本名和 include_appendices 布尔值')
+    if requested:
+        if all_editions:
+            raise ValueError('--edition 与 --all-editions 不能同时使用')
+        if (isinstance(requested, str) or len(set(requested)) != len(requested)
+                or any(name not in config for name in requested)):
+            raise ValueError('版本名称重复或未在清单中定义')
+        return list(requested)
+    if all_editions:
+        return list(config)
+    selected = [name for name, row in config.items() if row['include_appendices']]
+    if len(selected) != 1:
+        raise ValueError('无法确定唯一的含附录版本，请用 --edition 或 --all-editions 明确选择')
+    return selected
+
+
 def profiles(manifest, cfg):
     """Resolve every named output together, so a typo cannot overwrite a sibling edition."""
     base = cfg['paths']
-    named = manifest.get('editions',{'full':{'include_appendices':True}})
-    if not isinstance(named,dict) or not named:
-        raise ValueError('editions 须为非空版本表')
+    named = manifest.get('editions')
     seen = set()
     result = {}
-    for name, row in named.items():
-        if (not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,48}',name) or not isinstance(row,dict)
-                or type(row.get('include_appendices')) is not bool
-                or set(row)-{'include_appendices','draft','docx','audit_dir','outputs'}):
+    for name in select_editions(named, all_editions=True):
+        row = named[name]
+        if set(row)-{'include_appendices','draft','docx','audit_dir','outputs'}:
             raise ValueError('版本名或参数无效 '+name)
         item = {k:row.get(k,base[k]) for k in ('draft','docx','audit_dir')}
         item['include_appendices'] = row['include_appendices']

@@ -1,16 +1,22 @@
 """逐节统计分章 Markdown 中普通段落的汉字和段数。默认只输出 JSON。"""
 import argparse
 from collections import Counter
+import csv
+from functools import lru_cache
 from hashlib import sha256
+import html
+from io import StringIO
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import unicodedata
 
 from assemble_md import split_source_notes
 from body_stats import HAN, LATIN
 from build_word import INLINE
-from editions import project
+from editions import project, select_editions
 from overview import parse_overview
 from private_export import Refusal, decode, explicit, ordinary, read, relative
 
@@ -44,8 +50,18 @@ def _inline(match):
     return token
 
 
-def count_prose(lines, table_note="注："):
+@lru_cache(maxsize=1)
+def _defaults():
+    return decode(TEMPLATE.with_suffix(".json").read_bytes())
+
+
+def count_prose(lines, table_note=None, captions=None):
     """Count only paragraphs that map to Normal (AppendixBody is tallied separately)."""
+    labels = captions or {}
+    table_note = table_note or labels.get("table_note") or _defaults()["table_note"]
+    figure = labels.get("figure") or _defaults()["figure"]
+    table = labels.get("table") or _defaults()["table"]
+    skip = ("#", "|", ">", "![", "$$", "- ", table_note, "**" + figure, "**" + table)
     counts = combine([])
     code = None
     comment = False
@@ -64,7 +80,7 @@ def count_prose(lines, table_note="注："):
         if line.startswith("<!--"):
             comment = "-->" not in line
             continue
-        if (not line or line.startswith(("#", "|", ">", "![", "**图", "**表", "$$", "- ", table_note))
+        if (not line or line.startswith(skip)
                 or re.match(r"^\[\^(?:ref-)?\d+\]:", line)):
             continue
         prose = INLINE.sub(_inline, line)
@@ -77,31 +93,15 @@ def count_prose(lines, table_note="注："):
     return counts
 
 
-def _edition_rows(clean, headings, include, table_note):
+def _edition_rows(clean, headings, include, table_note, captions):
     projected = project(clean, include, "分章")
     _, visible = parse_overview(projected)
     if [(r["level"], r["title"]) for r in visible] != [(r["level"], r["title"]) for r in headings]:
         raise ValueError("版本条件改变了标题结构")
     lines = projected.splitlines()
     starts = [r["start"] - 1 for r in visible] + [len(lines)]
-    return [count_prose(lines[start + 1:stop], table_note)
+    return [count_prose(lines[start + 1:stop], table_note, captions)
             for start, stop in zip(starts, starts[1:])]
-
-
-def _editions(data, requested):
-    config = data.get("editions", {"full": {"include_appendices": True}})
-    names = requested or list(config)
-    if not names or len(names) != len(set(names)):
-        raise ValueError("请指定不重复的版本")
-    result = {}
-    for name in names:
-        if name not in config or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,48}", name):
-            raise ValueError("未知版本或版本名有误")
-        flag = config[name]["include_appendices"]
-        if type(flag) is not bool:
-            raise ValueError("include_appendices 需要布尔值")
-        result[name] = flag
-    return result
 
 
 def _inputs(data, with_appendix):
@@ -123,7 +123,7 @@ def _inputs(data, with_appendix):
     return selected
 
 
-def _chapter(root, kind, path, ordinal, editions, table_note):
+def _chapter(root, kind, path, ordinal, editions, table_note, captions):
     name = path.as_posix()
     payload = read(root / path, private=True)
     raw = split_source_notes(payload.decode("utf-8-sig"))[0]
@@ -134,7 +134,7 @@ def _chapter(root, kind, path, ordinal, editions, table_note):
     active = {k: v for k, v in editions.items() if kind == "chapter" or v}
     # The full and shortened texts are projections of the same source positions.
     try:
-        variants = {flag: _edition_rows(clean, heads, flag, table_note)
+        variants = {flag: _edition_rows(clean, heads, flag, table_note, captions)
                     for flag in set(active.values())}
     except ValueError:
         raise ValueError(f"{name} 请检查版本条件、标题或代码块，必要时先统计完整版") from None
@@ -172,16 +172,19 @@ def _select(nodes, section):
             and head["start"] <= n["start"] <= head["end"]]
 
 
-def report(manifest, editions=None, section=None, table_note="注："):
+def report(manifest, editions=None, section=None, table_note=None, all_editions=False):
     manifest = explicit(str(manifest))
-    if manifest.suffix.lower() != ".json" or not table_note:
+    if manifest.suffix.lower() != ".json" or table_note == "":
         raise ValueError("请指定清单 JSON 和有效的表注前缀")
     data = decode(read(manifest, private=True))
-    versions = _editions(data, editions)
+    config = data.get("editions")
+    selected = select_editions(config, editions, all_editions)
+    versions = {key: config[key]["include_appendices"] for key in selected}
+    captions = data.get("captions")
     counts, nodes, hashes = Counter(), [], {}
     for kind, path in _inputs(data, any(versions.values())):
         counts[kind] += 1
-        items, digest = _chapter(manifest.parent, kind, path, counts[kind], versions, table_note)
+        items, digest = _chapter(manifest.parent, kind, path, counts[kind], versions, table_note, captions)
         nodes.extend(items)
         hashes[path.as_posix()] = digest
     nodes = _select(nodes, section)
@@ -207,13 +210,78 @@ def report(manifest, editions=None, section=None, table_note="注："):
     return result
 
 
+def _rows(data):
+    for key, include in data["editions"].items():
+        for n in data["nodes"]:
+            if key not in n["editions"]:
+                continue
+            row = dict(edition=key, include_appendices=include)
+            row.update((k, n[k]) for k in ("kind", "id", "parent", "level", "number", "title"))
+            for mode in ("direct", "total"):
+                row.update((mode + "_" + k, v) for k, v in n["editions"][key][mode].items())
+            row.update((k, n[k]) for k in ("source", "start", "end"))
+            yield row
+
+
+def _csv_cell(value):
+    if isinstance(value, str):
+        normalized = unicodedata.normalize("NFKC", value)
+        if re.match(r"[\s\ufeff\x00-\x1f]*[=+\-@]", normalized) or value.startswith(("\t", "\r", "\n")):
+            return "'" + value
+    return value
+
+
+def _md_cell(value):
+    text = " ".join(str(value if value is not None else "").splitlines())
+    return re.sub(r"([\\`*_\[\]~|])", r"\\\1", html.escape(text, quote=False))
+
+
+def serialize(data, format="json"):
+    if format == "json":
+        return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    if format == "csv":
+        output = StringIO()
+        writer = csv.writer(output, lineterminator="\n")
+        for i, row in enumerate(_rows(data)):
+            if not i:
+                writer.writerow(row)
+            writer.writerow(map(_csv_cell, row.values()))
+        return output.getvalue()
+    if format == "md":
+        lines = TEMPLATE.with_suffix(".md").read_text(encoding="utf8").splitlines()
+        template = lines.pop()
+        for row in _rows(data):
+            lines.append(template.format_map({k: _md_cell(v) for k, v in row.items()}))
+        return "\n".join(lines) + "\n"
+    raise ValueError("未知统计格式")
+
+
 def html_report(data):
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     payload = payload.replace("&", r"\u0026").replace("<", r"\u003c").replace(">", r"\u003e")
     return TEMPLATE.read_text(encoding="utf8").replace("%%CHAPTERS%%", payload)
 
 
-def publish(root, directory, data):
+def check_outputs(root, dest, source, cfg):
+    """Protect every edition's declared outputs, including unselected editions."""
+    reserved = [source.get('config'), source.get('title'), *source.get('outputs', {}).values()]
+    for item in (*source.get('front', {}).values(), *source.get('body', [])):
+        reserved.append(item.get('file'))
+    for spec in source['editions'].values():
+        reserved.extend(spec.get(key) for key in ('draft', 'docx', 'audit_dir'))
+        reserved.extend(spec.get('outputs', {}).values())
+    if cfg is not None:
+        reserved.extend(path for key, path in cfg['paths'].items()
+                        if key not in ('project_root', 'template_dir'))
+    for value in reserved:
+        if value is not None:
+            path = root / relative(value)
+            if dest.is_relative_to(path) or path.is_relative_to(dest):
+                raise ValueError('统计目录与稿件或版本输出路径冲突')
+
+
+def preflight(root, directory, source=None, cfg=None):
+    """Resolve an unused report directory without creating files or folders."""
     root = Path(root).absolute()
     arg = Path(directory)
     if arg.is_absolute():
@@ -228,31 +296,52 @@ def publish(root, directory, data):
         if parent == root or root in parent.parents:
             if ordinary(parent, missing=True) is None:
                 break
-    if dest.exists() or dest.is_symlink():
+            if not parent.is_dir():
+                raise ValueError("报告目录的上级路径不是目录")
+    if os.path.lexists(dest):
         raise ValueError("报告目录已存在，请使用新的目录")
-    markup = html_report(data)
+    if source is not None:
+        check_outputs(root, dest, source, cfg)
+    return dest
+
+
+def publish(root, directory, data, format=None):
+    dest = preflight(root, directory)
+    outputs = {"chapters.json": serialize(data), "index.html": html_report(data)}
+    extra = [format] if isinstance(format, str) else format or []
+    for extension in dict.fromkeys(extra):
+        if extension != "json":
+            outputs["chapters." + extension] = serialize(data, extension)
     dest.mkdir(parents=True, exist_ok=False)
-    for filename, text in (("chapters.json", json.dumps(data, ensure_ascii=False, indent=2) + "\n"),
-                           ("index.html", markup)):
-        with (dest / filename).open("x", encoding="utf8", newline="\n") as stream:
+    for filename, text in outputs.items():
+        encoding = "utf-8-sig" if filename.endswith(".csv") else "utf8"
+        with (dest / filename).open("x", encoding=encoding, newline="\n") as stream:
             stream.write(text)
 
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--manifest", required=True, help="显式指定清单路径")
-    cli.add_argument("--edition", action="append", help="按清单的版本名选择，可重复")
+    options = cli.add_mutually_exclusive_group()
+    options.add_argument("--edition", action="append", help="按清单的版本名选择，可重复")
+    options.add_argument("--all-editions", action="store_true", help="统计全部版本，默认只统计唯一含附录版")
+    cli.add_argument("--format", choices=("json", "csv", "md"), action="append",
+                     help="默认输出 JSON，写目录时可重复指定附加格式")
     cli.add_argument("--section", help="仅统计指定编号、完整标题或节点 id 及其子树")
-    cli.add_argument("--table-note", default="注：", help="表注前缀，默认使用起步配置")
+    cli.add_argument("--table-note", help="覆盖清单中的表注前缀")
     cli.add_argument("--out-dir", help="清单目录内尚不存在的报告目录")
     args = cli.parse_args(argv)
+    formats = args.format or ["json"]
+    if not args.out_dir and len(formats) != 1:
+        cli.error("多种格式需指定 --out-dir")
     try:
         manifest = explicit(args.manifest)
-        data = report(manifest, args.edition, args.section, args.table_note)
+        data = report(manifest, args.edition, args.section, args.table_note, args.all_editions)
         if args.out_dir:
-            publish(manifest.parent, args.out_dir, data)
+            dest = preflight(manifest.parent, args.out_dir, decode(read(manifest, private=True)))
+            publish(manifest.parent, dest, data, formats)
         else:
-            print(json.dumps(data, ensure_ascii=False, indent=2))
+            sys.stdout.write(serialize(data, formats[0]))
     except (OSError, TypeError, KeyError, AttributeError, Refusal, UnicodeError, json.JSONDecodeError):
         cli.error("请检查清单、分章、编码及路径，不允许越界或链接")
     except ValueError as error:

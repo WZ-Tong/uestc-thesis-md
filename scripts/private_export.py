@@ -11,7 +11,7 @@ import sys
 import tempfile
 import warnings
 
-from editions import profiles
+from editions import profiles, select_editions
 from figure_notes import unique
 from markdown_paths import TOKENS, source_base
 from overview import strip_overview
@@ -219,7 +219,25 @@ def collect(root, manifest, cfg, private, titles):
     return files
 
 
-def export(private, source, cfg, specs, files, location):
+def selected_profiles(source, cfg, requested, all_editions):
+    try:
+        profiles_by_name = profiles(source, cfg)
+        selected = select_editions(profiles_by_name, requested, all_editions)
+    except ValueError:
+        raise Refusal("请检查版本定义、路径和名称。默认须有唯一含附录版，可用 --edition 或 --all-editions 指定。") from None
+    # A file cannot also be a directory, even on a case-insensitive destination.
+    output_paths = set()
+    for spec in profiles_by_name.values():
+        for value in (spec["draft"], spec["audit_dir"], *spec["outputs"].values()):
+            relative(value)
+        docx = relative(spec["docx"].casefold())
+        require(not any(docx == p or docx in p.parents or p in docx.parents for p in output_paths),
+                "版本文档输出路径冲突。")
+        output_paths.add(docx)
+    return {name: profiles_by_name[name] for name in selected}
+
+
+def export(private, source, cfg, specs, files, location, manifest_name):
     with tempfile.TemporaryDirectory(prefix=".work-", dir=private) as temp:
         stage = Path(temp)
         # Only this temporary configuration uses an absolute path. The exporter
@@ -227,7 +245,7 @@ def export(private, source, cfg, specs, files, location):
         cfg["paths"]["template_dir"] = str(location)
         cfg_path = relative(source["config"])
         files[cfg_path] = encode(cfg)
-        files[Path("manifest.json")] = encode(source)
+        files[manifest_name] = encode(source)
         for rel, data in files.items():
             dst = stage / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -235,15 +253,22 @@ def export(private, source, cfg, specs, files, location):
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("THESIS_", "PYTHON"))}
         env.update(TEMP=temp, TMPDIR=temp, TMP=temp, PYTHONNOUSERSITE="1")
         cmd = [sys.executable, "-B", "-s", "-X", "utf8", str(SCRIPTS / "export_editions.py"),
-               "--manifest", str(stage / "manifest.json"), "--embed-images", "--require-cover"]
+               "--manifest", str(stage / manifest_name), "--embed-images", "--require-cover"]
+        for name in specs:
+            cmd.extend(("--edition", name))
         result = subprocess.run(cmd, cwd=stage, env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         require(result.returncode == 0, "私有导出未通过，请检查公开稿、模板和私有内容。")
-        documents = {name: read(stage / relative(spec["docx"])) for name, spec in specs.items()}
+        paths = [relative(spec["docx"]) for spec in specs.values()]
+        documents = {path: read(stage / path, private=True) for path in paths}
     # A unique directory is created only after all edition checks and staging cleanup.
     output = Path(tempfile.mkdtemp(prefix="export-", dir=private))
-    for name, data in documents.items():
-        write(output / (name + ".docx"), data)
+    for rel, data in documents.items():
+        target = output / rel
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        ordinary(target.parent)
+        require(target.parent.resolve().is_relative_to(output.resolve()))
+        write(target, data)
 
 
 def perform(args):
@@ -252,7 +277,7 @@ def perform(args):
     source = decode(read(manifest))
     config = relative(source["config"])
     require(config.parent == Path(".") and config.suffix.lower() == ".json"
-            and config.name.lower() != "manifest.json")
+            and config.name.casefold() != manifest.name.casefold())
     cfg = decode(read(root / config))
     if args.operation == "init":
         init_profile(private, cfg)
@@ -262,11 +287,9 @@ def perform(args):
     for key, value in paths.items():
         if key not in {"project_root", "template_dir"}:
             relative(value)
-    specs = profiles(source, cfg)
-    for name, spec in specs.items():
-        relative(name)
-        for value in (spec["draft"], spec["docx"], spec["audit_dir"], *spec["outputs"].values()):
-            relative(value)
+    specs = selected_profiles(source, cfg, args.edition, args.all_editions)
+    if not any(spec["include_appendices"] for spec in specs.values()):
+        source["body"] = [row for row in source["body"] if row["kind"] != "appendix"]
     location = templates(root, cfg)
     titles = personal(private, cfg)
     files = collect(root, source, cfg, private, titles)
@@ -274,12 +297,12 @@ def perform(args):
         info = cover_parts(location, cfg, *titles)[-1]
         require(not info["overflow"], "封面字段超出容量。")
     else:
-        export(private, source, cfg, specs, files, location)
+        export(private, source, cfg, specs, files, location, relative(manifest.name))
 
 
 class QuietParser(argparse.ArgumentParser):
     def error(self, message):
-        raise Refusal("参数无效。请指定操作、--manifest 和 --private。")
+        raise Refusal("请指定操作、--manifest 和 --private。--edition 与 --all-editions 互斥。")
 
 
 def main(argv=None):
@@ -288,7 +311,12 @@ def main(argv=None):
         parser.add_argument("operation", choices=("init", "check", "export"))
         parser.add_argument("--manifest", required=True)
         parser.add_argument("--private", required=True)
+        versions = parser.add_mutually_exclusive_group()
+        versions.add_argument("--edition", action="append", help="选择清单中的版本，可重复指定不同名称")
+        versions.add_argument("--all-editions", action="store_true", help="选择清单中全部版本")
         args = parser.parse_args(argv)
+        require(args.operation != "init" or not (args.edition or args.all_editions),
+                "初始化不需要选择版本。")
         if os.name != "nt":
             os.umask(0o077)
         with warnings.catch_warnings():

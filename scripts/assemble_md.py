@@ -11,7 +11,7 @@ from formula_check import validate as validate_formulas
 from overview import parse_overview, strip_overview
 from panel_schema import group
 from markdown_paths import rebase, source_base
-from editions import project, profiles, no_appendix, check_appendix_targets, RESERVED
+from editions import project, profiles, select_editions, no_appendix, check_appendix_targets, RESERVED
 
 
 def read(path):
@@ -167,18 +167,15 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     root = manifest_path.parent
     config_path = config_override.resolve() if config_override else resolve(root, manifest['config'])
     config = json.loads(read(config_path))
-    include=True
     edits=[]
-    if edition is not None:
-        choices=profiles(manifest,config)
-        if edition not in choices:
-            raise ValueError('未知版本 '+edition)
-        spec=choices[edition]
-        include=spec['include_appendices']
-        if not include and (sync_source_citations or preview):
-            raise ValueError('同步分章文献预览请使用包含所有附录的版本')
-        config['paths']['draft']=spec['draft']
-        manifest['outputs']=spec['outputs']
+    choices=profiles(manifest,config)
+    edition, = select_editions(choices, [edition] if edition is not None else None)
+    spec=choices[edition]
+    include=spec['include_appendices']
+    if not include and (sync_source_citations or preview):
+        raise ValueError('同步分章文献预览请使用包含所有附录的版本')
+    config['paths']['draft']=spec['draft']
+    manifest['outputs']=spec['outputs']
     draft_path = resolve(root, config['paths']['draft'])
     labels = config['sections']
     protected = {manifest_path, config_path}
@@ -272,12 +269,10 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     parts.extend(s + ('' if item.get('compact') else '\n') for item,s in zip(body,texts))
     draft = '\n\n'.join(parts).rstrip()+'\n'
     _,editorial=without_notes(draft)
-    details={}
-    if edition is not None:
-        if not include:
-            no_appendix(draft,'合稿')
-        details=dict(edition=edition,include_appendices=include,conditions=edits,
-                     appendix_targets=check_appendix_targets(draft,labels))
+    if not include:
+        no_appendix(draft,'合稿')
+    details=dict(edition=edition,include_appendices=include,conditions=edits,
+                 appendix_targets=check_appendix_targets(draft,labels))
     if 'draft' in manifest['outputs']:
         raise ValueError('合稿路径只由配置文件的paths.draft定义')
     outputs = {'draft':config['paths']['draft'], **manifest['outputs']}
@@ -332,19 +327,23 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
                      ensure_ascii=False))
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     location = cli.add_mutually_exclusive_group()
     location.add_argument('--manifest',type=Path,help='显式指定清单路径，优先于THESIS_MANIFEST')
     location.add_argument('--root',type=Path,help='从所给目录或其上一层查找manifest.json')
     cli.add_argument('--config',type=Path,help='本次使用的配置，覆盖清单的config')
-    cli.add_argument('--edition',help='从清单 editions 选择独立的输出组')
+    cli.add_argument('--all-editions',action='store_true',help=argparse.SUPPRESS)
+    cli.add_argument('--edition',action='append',help='从清单选一个版本，默认只装配唯一含附录版')
     action = cli.add_mutually_exclusive_group()
     action.add_argument('--check',action='store_true',help='只读比对所有派生文件')
     action.add_argument('--sync-source-citations',action='store_true',help='装配并同步分章预览所需的本地文献定义')
     action.add_argument('--sync-preview',dest='preview',action='store_const',const='sync',help='仅同步分章文献定义，不写合稿和目录')
     action.add_argument('--check-preview',dest='preview',action='store_const',const='check',help='只读检查分章文献定义，不要求已有合稿')
-    opts = cli.parse_args()
+    opts = cli.parse_args(argv)
+    if opts.all_editions or len(opts.edition or []) > 1:
+        cli.error('本入口只装配单个版本，多版请使用 export_editions.py --assemble-only')
+    edition = opts.edition[0] if opts.edition else None
     if opts.root:
         path = opts.root/'manifest.json'
         if not path.is_file():
@@ -352,7 +351,7 @@ def main():
     else:
         path = opts.manifest or Path(os.environ.get('THESIS_MANIFEST','manifest.json'))
     try:
-        assemble(path.expanduser().resolve(), opts.config, opts.check, opts.sync_source_citations,opts.edition,opts.preview)
+        assemble(path.expanduser().resolve(), opts.config, opts.check, opts.sync_source_citations,edition,opts.preview)
     except (OSError, KeyError, ValueError, TypeError, re.error) as e:
         cli.error(str(e))
 
