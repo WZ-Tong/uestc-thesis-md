@@ -5,7 +5,7 @@ import re
 import stat
 
 from private_export import Refusal, decode, explicit, ordinary, read, relative, require
-from project import git, last_turn, repository
+from project import git, last_markers, repository
 
 
 RELATIONS = {"unborn": "尚无提交", "detached": "分离 HEAD", "no_upstream": "未配置上游",
@@ -15,7 +15,7 @@ LIMIT = 20
 
 
 def receipt(root, head):
-    empty = {"mode": None, "counts": None, "warnings": None}
+    empty = {"mode": None, "counts": None, "warnings": None, "review": None}
     if not head:
         return dict(empty, state="no_commit")
     base = root / "build" / head[:12]
@@ -31,12 +31,15 @@ def receipt(root, head):
         mode = data["mode"]
         require(mode in ("markdown", "word"))
         outputs = data["outputs"]
-        require({"index.html", "chapters.json"} <= outputs.keys() and 3 <= len(outputs) <= 4)
+        auxiliary = {"index.html", "chapters.json", "review.html", "review.json"}
+        review = {k: data["review"][k] for k in ("errors", "warnings", "suggestions")}
+        require(all(type(v) is int and v >= 0 for v in review.values()))
+        require(auxiliary <= outputs.keys() and len(outputs) - len(auxiliary) in (1, 2))
         docs = []
         for name, digest in outputs.items():
             path = relative(name)
             require(path.name == name and re.fullmatch("[a-f0-9]{64}", digest))
-            if name not in ("index.html", "chapters.json"):
+            if name not in auxiliary:
                 docs.append(path.suffix.lower())
             info = ordinary(base / path)
             require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size)
@@ -48,7 +51,7 @@ def receipt(root, head):
         warning = data.get("warnings")
         return dict(state="present", mode=mode, directory="build/" + head[:12], counts=counts,
                     warnings=warning if type(warning) is int and warning >= 0 else None,
-                    verification="receipt_and_presence_only")
+                    review=review, verification="receipt_and_presence_only")
     except (ValueError, TypeError, AttributeError, KeyError, OSError, Refusal):
         return dict(empty, state="invalid")
 
@@ -104,7 +107,8 @@ def status(value):
                 relation = ("diverged" if ahead and behind else "ahead" if ahead else
                             "behind" if behind else "equal")
     counts = changes(root)
-    turn = last_turn(root) if head else None
+    markers = last_markers(root) if head else dict(last_turn=None, last_baseline=None, last_version=None)
+    turn = markers["last_turn"]
     local, more_local = requests(root, head, turn["commit"] if turn else None)
     incoming, more_incoming = requests(root, upstream_head, head)
     checkpoint = receipt(root, head)
@@ -123,7 +127,7 @@ def status(value):
         advice.append("本提交缺少可核实的交付记录。")
     require(head == resolve(root, "HEAD"), "检查期间 HEAD 有变化，请重新查询。")
     return dict(ok=True, branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
-                relation=relation, ahead=ahead, behind=behind, changes=counts, last_turn=turn,
+                relation=relation, ahead=ahead, behind=behind, changes=counts, **markers,
                 checkpoint=checkpoint, local_only=True, requests=dict(local=local, incoming=incoming,
                 more_local=more_local, more_incoming=more_incoming), advice=advice)
 
@@ -137,13 +141,19 @@ def describe(row):
         lines[-1] += f"（领先 {row['ahead']}，落后 {row['behind']}）"
     lines.append("暂存 {staged}，未暂存 {unstaged}，未跟踪 {untracked}，冲突 {conflicts}".format(**row["changes"]))
     lines.append("最近收轮 " + (row["last_turn"] or {}).get("tag", "未核实"))
+    for key, label in (("last_baseline", "最近迁入基线"), ("last_version", "最近轮内版本")):
+        if snapshot := row.get(key):
+            lines.append(f"{label} {snapshot['tag']}  {snapshot['commit']}")
     info = row["checkpoint"]
     if info["mode"]:
         lines.append(f"本提交交付 {info['mode']}  {info['directory']}（只核回执与文件存在性）")
         lines.append(f"正文 {info['counts']['chapter']} 个汉字，附录 {info['counts'].get('appendix', '未知')} 个汉字")
     else:
         lines.append("交付记录 " + ("无法核实" if info["state"] == "invalid" else "暂无"))
-    lines.append("警告 " + ("无统计" if info["warnings"] is None else str(info["warnings"])))
+    lines.append("预检警告 " + ("无统计" if info["warnings"] is None else str(info["warnings"])))
+    if review := info.get("review"):
+        lines.append(f"整稿审阅 错误 {review['errors']}，警告 {review['warnings']}，建议 {review['suggestions']}"
+                     f"  {info['directory']}/review.html")
     for key, label in (("local", "本地收轮后"), ("incoming", "缓存上游独有")):
         commits = row["requests"][key]
         if commits:

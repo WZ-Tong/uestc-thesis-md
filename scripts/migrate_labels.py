@@ -147,7 +147,7 @@ def migrate(manifest, notes=None, write=False):
         if raw.endswith("\n"):
             text += "\n"
         store(notes, text.replace("\n", "\r\n") if "\r\n" in raw else text)
-    elif (root/"materials/figures.json").exists():
+    elif (root/"figures/index.json").exists():
         raise ValueError("存在素材清单，请同时指定 --notes")
 
     if write and edits:

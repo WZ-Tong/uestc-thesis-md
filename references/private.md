@@ -75,7 +75,7 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 ### 先检查输入
 
-清单和配置同放在技能目录外的工作稿根目录，`paths.project_root` 为 `.`。模板填在配置的 `paths.template_dir` 中，使用稿内相对目录（如 `templates`）。作者命令不接受绝对模板路径、联接或符号链接。
+清单和配置同放在技能目录外的工作稿根目录，`paths.project_root` 为 `.`。模板填在配置的 `paths.template_dir` 中，使用稿内相对目录（新建工程为 `source/templates`）。作者命令不接受绝对模板路径、联接或符号链接。
 
 检查与导出都会读取所选版本的前置、正文、后置和引用图件。默认选择清单中唯一的含附录版，需其他版本时先看[选版方法](#选择其他版本或输出目录)。
 
@@ -94,7 +94,7 @@ $versions = @()
 & $python -B -X utf8 $tool export @project @versions
 ~~~
 
-`export` 在临时副本中替换题名、合入封面、嵌入图件并核验。它不改源稿、不上传、不启动 Office，成功后只保留选定版本的 Word。到 `$HOME/.uestc/exports/` 查找刚生成的 `export-随机串/`。按起步配置，完整版在该文件夹的 `build/thesis.docx`，无附录版在 `build/thesis_no_appendix.docx`。其他工程以选中版本的 `docx` 为准，省略时沿用配置的 `paths.docx`。
+`export` 在临时副本中替换题名、合入封面、嵌入图件并核验。它不改源稿、不上传、不启动 Office，成功后只保留选定版本的 Word。到 `$HOME/.uestc/exports/` 查找刚生成的 `export-随机串/`。新建工程默认在该文件夹的 `build/` 下按中文题名命名。以选中版本的 `docx` 为准，省略时沿用配置的 `paths.docx`。
 
 ### 选择其他版本或输出目录
 

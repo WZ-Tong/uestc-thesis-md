@@ -1,18 +1,8 @@
-# Local profile, templates and private exports
-/library/files/
-/figure-originals/
-/library/catalog.md
-profile.json
-.uestc/
-templates/
-*.docx
-.work-*/
-export-*/
-
-# Derived files
-build/
-generated/
-validation/
-counts/
+/profile.json
+/source/templates/
+/references/*.pdf
+/references/catalog.md
+/build/
 /draft.md
-/draft_no_appendix.md
+/generated/
+/validation/

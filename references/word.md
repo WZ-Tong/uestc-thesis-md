@@ -36,7 +36,7 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 & $python -B -X utf8 scripts/body_stats.py --config $config --docx $docx
 ~~~
 
-**判定结果**　确认每步退出码均为 0，再核对下表。按起步配置，成品在 `build/thesis.docx`，报告在 `validation/`。导出成功仍可能有待补图片或待填封面。
+**判定结果**　确认每步退出码均为 0，再核对下表。新建工程按[题名或指定路径](editions.md#输出路径)命名，公开示例固定为 `build/thesis.docx`，报告在 `validation/`。导出成功仍可能有待补图片或待填封面。
 
 | 在哪里看 | 核对什么 |
 | --- | --- |
@@ -65,7 +65,7 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 | 中国学生研究生学位论文撰写规范，提取独创性声明与论文使用授权页 | `template.declaration_file` | `uestc-thesis-guidelines-zh.docx` |
 
 1. 新下载的文件可按表命名。若保留下载原名，在新稿配置中填写实际文件名，同步修改 `template.sha256` 中的键，单纯改名不改变指纹值。
-2. `paths.template_dir` 相对 `paths.project_root`。文件和目录各级路径均不得经过联接或符号链接。单篇构建可用绝对模板目录。为兼顾工程预检和作者本机导出，建议 `project_root` 为 `.`，模板使用稿内 `templates/`。
+2. `paths.template_dir` 相对 `paths.project_root`。文件和目录各级路径均不得经过联接或符号链接。单篇构建可用绝对模板目录。为兼顾工程预检和作者本机导出，建议 `project_root` 为 `.`，新建工程的模板使用稿内 `source/templates/`，单独试用公开示例时以该示例的配置为准。
 3. 用 `Get-FileHash -Algorithm SHA256 -LiteralPath $file` 逐份核对，`$file` 为模板实际路径。若不匹配，先核实来源、模板版本、提取范围、说明行和 `slots` 字段位置，再决定是否更新新稿配置。封面按页、行、单元格、段落定位，序号从 1 开始。
 
 ## 配置

@@ -2,7 +2,7 @@
 
 ## 先写一节正文
 
-在[工作副本](getting-started.md#工作目录)中编辑分章源文件，例如 `chapters/ch01.md`。下面用 20 件虚构样品说明一个写法。先交代比较对象，再给出可复算的数值和结论。只写这一节时，无需准备 Word 模板或其他章节。
+在[工作副本](getting-started.md#工作目录)中编辑分章源文件，例如 `source/chapters/ch01.md`。下面用 20 件虚构样品说明一个写法。先交代比较对象，再给出可复算的数值和结论。只写这一节时，无需准备 Word 模板或其他章节。
 
 ~~~markdown
 # 第一章 样品分组与统计
@@ -45,7 +45,7 @@
 已有数字稿先保留 Git 快照。在整稿已脱敏且授权的前提下，按[运行设置](../SKILL.md#运行)预览映射。下例包含图件说明，没有该文件时省略 `--notes` 及其参数。
 
 ~~~powershell
-$notes = Join-Path $work 'materials/figures.json'
+$notes = Join-Path $work 'figures/index.json'
 & $python -B -X utf8 scripts/migrate_labels.py --manifest $manifest --notes $notes
 ~~~
 
@@ -62,7 +62,7 @@ $notes = Join-Path $work 'materials/figures.json'
 <!-- 待绘：两组采用相同长度的条形，分别标明样品件数。 -->
 ~~~
 
-填入[演示图片](../assets/demo/figures/samples/pass-rates.svg)时先确认文件位于本稿 `figures/samples/`。从 `chapters/ch01.md` 写 `(../figures/samples/pass-rates.svg)`，合稿 `draft.md` 中会变成 `(figures/samples/pass-rates.svg)`。普通 Markdown 文件链接及链接定义同样重定位，外部 URL、同页锚点和代码示例保持原样。普通文件链接用于 Markdown 预览，不会自动转成 Word 超链接。
+填入[演示图片](../assets/demo/figures/samples/pass-rates.svg)时先确认文件位于本稿 `figures/samples/`。从 `source/chapters/ch01.md` 写 `(../../figures/samples/pass-rates.svg)`，合稿 `draft.md` 中会变成 `(figures/samples/pass-rates.svg)`。普通 Markdown 文件链接及链接定义同样重定位，外部 URL、同页锚点和代码示例保持原样。普通文件链接用于 Markdown 预览，不会自动转成 Word 超链接。
 
 多幅图片共用一个图号时参见[分图](figures.md#分图)。如需保留可见的编辑提醒，另写 `> 【待补】核对样品记录。`，导出后可见但不计入正文汉字。
 
@@ -183,7 +183,7 @@ English abstract.
 若当前稿有配套 JSON，以素材清单为逐图说明的维护入口。键与题注同形，如 `图{合格占比}`。每条的 `purpose`、`focus`、`panels`、`source`、`limit` 分别保存作用、看点、分图和所需交件、来源及适用边界。先在清单中修改，再显式同步分章、装配与复核。删除图片时同时核对引用、素材说明与清单。沿用 [运行设置](../SKILL.md#运行)，在本工具包根目录操作。以下示例假定含附录版使用配置的 `paths.draft`。`figure_notes.py` 检查全部 `body` 文件，写入前还会备份题名、前置、后置、各章及已有合稿。备份目录应位于工作副本之外且尚不存在。确认按素材清单改写分章后再逐条运行，任一步失败即停止。
 
 ~~~powershell
-$notes = Join-Path $work 'materials/figures.json'
+$notes = Join-Path $work 'figures/index.json'
 $backup = Join-Path (Split-Path $work -Parent) ('before_notes_' + (Get-Date -Format 'yyyyMMdd_HHmmss'))
 & $python -B -X utf8 scripts/figure_notes.py --manifest $manifest --notes $notes --write --backup $backup
 & $python -B -X utf8 scripts/assemble_md.py --manifest $manifest

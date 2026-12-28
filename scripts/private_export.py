@@ -245,10 +245,13 @@ def collect(root, manifest, cfg, titles):
     return files
 
 
-def selected_profiles(source, cfg, requested, all_editions):
+def selected_profiles(source, cfg, requested, all_editions, *, root=None, title=None):
+    from docx_name import TitleError
     try:
-        profiles_by_name = profiles(source, cfg)
+        profiles_by_name = profiles(source, cfg, root=root, title=title)
         selected = select_editions(profiles_by_name, requested, all_editions)
+    except TitleError as exc:
+        raise Refusal(str(exc)) from None
     except ValueError:
         raise Refusal("请检查版本定义、路径和名称。默认须有唯一含附录版，可用 --edition 或 --all-editions 指定。") from None
     # A file cannot also be a directory, even on a case-insensitive destination.
@@ -315,15 +318,16 @@ def perform(args):
     for key, value in paths.items():
         if key not in {"project_root", "template_dir"}:
             relative(value)
-    specs = selected_profiles(source, cfg, args.edition, args.all_editions)
-    if not any(spec["include_appendices"] for spec in specs.values()):
-        source["body"] = [row for row in source["body"] if row["kind"] != "appendix"]
-    location = templates(root, cfg)
     if profile is None:
         cfg["cover"] = dict.fromkeys(cover_keys(cfg), "")
         titles = None
     else:
         titles = personal(profile, cfg)
+    specs = selected_profiles(source, cfg, args.edition, args.all_editions,
+                              root=root, title=titles[0] if titles is not None else None)
+    if not any(spec["include_appendices"] for spec in specs.values()):
+        source["body"] = [row for row in source["body"] if row["kind"] != "appendix"]
+    location = templates(root, cfg)
     files = collect(root, source, cfg, titles)
     if args.operation == "check":
         if titles is None:

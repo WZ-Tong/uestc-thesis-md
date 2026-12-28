@@ -10,6 +10,8 @@ import json
 import shutil
 import struct
 import unittest
+
+from test_edition_fixture import enable_dual_editions
 import zlib
 
 from assemble_md import assemble
@@ -29,7 +31,7 @@ class EditionsTest(unittest.TestCase):
         self.root=Path(tmp.name).resolve()/'source'
         shutil.copytree(STARTER,self.root)
         self.file=self.root/'manifest.json'
-        self.man=load(self.file)
+        self.man=enable_dual_editions(self.file)
         self.cfg=load(self.root/self.man['config'])
         self.spec=profiles(self.man,self.cfg)
 

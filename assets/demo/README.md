@@ -6,7 +6,7 @@
 
 1. [第一章表 1-1](chapters/ch01.md#12-合格率计算)给出虚构记录。甲组 12 件中 11 件合格，乙组 8 件中 7 件合格。由此可复算总体合格率为 90.0%。
 2. [第二章 2.2 节](chapters/ch02.md#22-汇总方法)解释为何两组等权平均得到 89.6%，并用编号公式说明加权方法。
-3. 比较 1.2 节和 2.2 节中的附录指引。完整版保留指引和两份附录，无附录版省去指引和附录。复现后，两版普通正文应分别为 528 和 512 个汉字，附录另计 229 个汉字。
+3. 比较 1.2 节和 2.2 节中的附录指引。默认稿保留指引和两份附录。额外选择无附录版后，可对照删去指引和附录的结果。复现后，两版普通正文应分别为 528 和 512 个汉字，附录另计 229 个汉字。
 
 | 位置 | 示例内容 |
 | --- | --- |
@@ -14,12 +14,25 @@
 | [中文摘要](frontmatter/abstract_zh.md)与[英文摘要](frontmatter/abstract_en.md) | 四组对应关键词、[主要符号](frontmatter/symbols.md)、[缩略词](frontmatter/abbreviations.md) |
 | [第一章](chapters/ch01.md) | [并排分图与总题](../screenshots/word-panels.png)、[三线表与编号公式](../screenshots/word-table-equation.png)、交叉引用和上标文献尾注 |
 | [第二章](chapters/ch02.md) | 三级标题、[合格率单图](figures/samples/pass-rates.svg)、行内公式、加权平均公式与解释性脚注 |
-| [致谢](backmatter/acknowledgements.md)与[成果页](backmatter/achievements.md) | 直接使用清单指定的正文 Markdown，参考文献沿用[起步稿题录](../starter/backmatter/references.md) |
+| [致谢](backmatter/acknowledgements.md)与[成果页](backmatter/achievements.md) | 直接使用清单指定的正文 Markdown，参考文献沿用[起步稿文献库](../starter/references/metadata.json) |
 | [附录 A](appendices/appendix_a.md)与[附录 B](appendices/appendix_b.md) | 术语说明、带表注的清点记录、文献复引 |
 
-Word 同时生成章节目次、图目录、表目录、页眉和页脚。源稿中的图件地址相对分章文件，合稿使用相对演示工作区根目录的地址。[素材清单](materials/figures.json)与源稿注释按图号对应。
+Word 同时生成章节目次、图目录、表目录、页眉和页脚。源稿中的图件地址相对分章文件，合稿使用相对演示工作区根目录的地址。[素材清单](figures/index.json)与源稿注释按图号对应。
+
+## 默认只生成含附录稿
+
+在技能根目录创建演示副本并装配。无需模板，合稿写入 `draft.md`，统计页写入 `counts/report/index.html`。如需 Word，按下文准备校方模板，默认成品为 `build/thesis.docx`。
+
+~~~powershell
+$work = Join-Path ([IO.Path]::GetTempPath()) ("uestc-demo-" + [guid]::NewGuid())
+python -B -X utf8 assets/demo/prepare.py $work
+python -B -X utf8 scripts/export_editions.py --manifest (Join-Path $work 'manifest.json') --assemble-only --stats-dir counts/report
+$work
+~~~
 
 ## 复现双版 Word 与统计
+
+需要对照无附录版时，在新演示目录上执行 `prepare.py` 并加 `--with-no-appendix`。脚本只向演示副本的清单加入[无附录版定义](no_appendix.json)。`--all-editions` 会导出清单中已定义的全部版本。
 
 在技能根目录用 PowerShell 7 和 Python 3.10 或更高版本运行。下面两条路径任选其一。[准备脚本](prepare.py)从[起步工程](../starter/manifest.json)读取清单和版式配置，加入第二章、示例封面和图件，创建独立工作副本。各段末尾显示工作目录，以下输出路径相对该目录。
 
@@ -29,7 +42,7 @@ Word 同时生成章节目次、图目录、表目录、页眉和页脚。源稿
 
 ~~~powershell
 $work = Join-Path ([IO.Path]::GetTempPath()) ("uestc-demo-" + [guid]::NewGuid())
-python -B -X utf8 assets/demo/prepare.py $work
+python -B -X utf8 assets/demo/prepare.py $work --with-no-appendix
 $manifest = Join-Path $work 'manifest.json'
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --all-editions --assemble-only --stats-dir counts/report --format csv --format md
 $work
@@ -44,7 +57,7 @@ $work
 ~~~powershell
 $work = Join-Path ([IO.Path]::GetTempPath()) ("uestc-demo-" + [guid]::NewGuid())
 $templates = (Resolve-Path -LiteralPath (Read-Host '校方模板目录')).Path
-python -B -X utf8 assets/demo/prepare.py $work --templates $templates
+python -B -X utf8 assets/demo/prepare.py $work --with-no-appendix --templates $templates
 $manifest = Join-Path $work 'manifest.json'
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --all-editions --embed-images --require-cover --stats-dir counts/report --format csv --format md
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --all-editions --embed-images --require-cover --check
@@ -53,7 +66,7 @@ $work
 
 除合稿和统计外，打开 `build/thesis.docx` 和 `build/thesis_no_appendix.docx`，对照封面、分图、公式与附录。两版都嵌入三幅 SVG，包括一幅单图和一组双面板分图。封面姓名、编号、日期和致谢均为演示文字。
 
-`--all-editions` 选中两版，省略时默认只选完整版。`--require-cover` 要求配置中必填项已填，演示稿已提供虚构信息。导出和核验都不启动 Office，实际分页受字体和 Word 版本影响。
+双版示例中省略 `--all-editions` 时也只导出含附录稿。`--require-cover` 要求配置中必填项已填，演示稿已提供虚构信息。导出和核验都不启动 Office，实际分页受字体和 Word 版本影响。
 
 ## 概览与报告截图
 

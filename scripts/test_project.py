@@ -84,36 +84,67 @@ class ProjectCLI(unittest.TestCase):
         meta = json.loads(manifest.read_bytes())
         config = json.loads((manifest.parent / meta["config"]).read_bytes())
         self.assertFalse(any(config["cover"].values()))
-        self.assertEqual(config["paths"]["template_dir"], "templates")
+        self.assertEqual(config["paths"]["template_dir"], "source/templates")
         self.assertEqual(config["paths"]["draft"], "draft.md")
-        self.assertEqual(meta["editions"]["no_appendix"]["draft"], "draft_no_appendix.md")
-        self.assertTrue((self.root / "chapters/ch01.md").is_file())
-        for folder in ("templates", "figures", "appendices", "backmatter", "frontmatter"):
+        self.assertEqual(meta["editions"], {"full": {"include_appendices": True}})
+        self.assertEqual(config["paths"]["docx"], "build/{title}.docx")
+        self.assertTrue((self.root / "source/chapters/ch01.md").is_file())
+        self.assertEqual({p.name for p in self.root.iterdir() if p.is_dir()},
+                         {".git", "source", "figures", "references"})
+        self.assertEqual(meta["title"], "source/frontmatter/title.md")
+        self.assertEqual(meta["references_library"], "references/metadata.json")
+        for folder in ("frontmatter", "chapters", "appendices", "backmatter"):
+            self.assertFalse((self.root / folder).exists())
+            self.assertTrue((self.root / "source" / folder).is_dir())
+        for folder in ("source/templates", "figures", "references"):
             self.assertTrue((self.root / folder).is_dir())
         readme = (self.root / "README.md").read_text(encoding="utf-8")
-        for keyword in ("scripts/checkpoint.py", "--assemble-only", "build/", "thesis-turn-1"):
-            self.assertIn(keyword, readme)
-        self.assertEqual(self.git("check-attr", "text", "--", "chapters/ch01.md"),
-                         "chapters/ch01.md: text: unset")
-        ignored = ["profile.json", "templates/template.docx", "build/abcdef0/report.json",
-                   "draft.md", "draft_no_appendix.md", "generated/toc.md", "library/files/a.txt"]
-        self.assertEqual(self.git("check-ignore", "--", *ignored, "chapters/draft.md", "library/metadata.json").splitlines(),
+        handoff = (self.root / "HANDOFF.md").read_text(encoding="utf-8")
+        self.assertIn("## 接手", readme)
+        self.assertIn("[下一步](HANDOFF.md#下一步)", readme)
+        self.assertEqual(readme.count("下一步"), 2)
+        self.assertEqual(handoff.count("## 下一步"), 1)
+        for keyword in ("## 小迭代记录", "## 提交后编译", "## 收轮", "scripts/checkpoint.py",
+                        "scripts/build_index.py", "build/index.html", "review.html", "source/templates/",
+                        "--assemble-only", "build/", "thesis-turn-1", "thesis-version-19b"):
+            self.assertIn(keyword, handoff)
+            self.assertNotIn(keyword, readme)
+        self.assertEqual(self.git("check-attr", "text", "--", "source/chapters/ch01.md"),
+                         "source/chapters/ch01.md: text: unset")
+        ignored = ["profile.json", "source/templates/template.docx", "build/abcdef0/report.json",
+                   "draft.md", "generated/toc.md", "references/article.pdf"]
+        self.assertEqual(self.git("check-ignore", "--", *ignored, "source/chapters/draft.md", "references/metadata.json").splitlines(),
                          ignored)
         self.assertTrue((self.root / ".gitignore").is_file())
         ignore = (self.root / ".gitignore").read_text(encoding="utf-8")
-        for rule in ("profile.json", "*.docx", "templates/"):
+        for rule in ("/profile.json", "/references/*.pdf", "/source/templates/"):
             self.assertIn(rule, ignore)
         starter = SCRIPTS.parent / "assets/starter"
-        names = ["manifest.json", meta["config"], meta["title"], meta["references_library"], "materials/figures.json",
+        names = ["manifest.json", meta["config"], meta["title"], meta["references_library"], "figures/index.json",
                  *(v["file"] for v in meta["front"].values() if "file" in v),
                  *(v["file"] for v in meta["body"])]
         for name in names:
-            source, copy = starter / name, manifest.parent / name
-            self.assertEqual(source.read_bytes(), copy.read_bytes())
+            source, copy = starter / name.removeprefix("source/"), manifest.parent / name
+            if name == meta["config"]:
+                expected = json.loads(source.read_bytes())
+                self.assertEqual(expected["paths"]["docx"], "build/thesis.docx")
+                expected["paths"]["docx"] = "build/{title}.docx"
+                expected["paths"]["template_dir"] = "source/templates"
+                self.assertEqual(json.loads(copy.read_bytes()), expected)
+            elif name == "manifest.json":
+                expected = json.loads(source.read_bytes())
+                expected["title"] = "source/" + expected["title"]
+                for item in [*expected["front"].values(), *expected["body"]]:
+                    if "file" in item:
+                        item["file"] = "source/" + item["file"]
+                self.assertEqual(json.loads(copy.read_bytes()), expected)
+            else:
+                self.assertEqual(source.read_bytes(), copy.read_bytes())
             self.assertFalse(source.samefile(copy))
         self.assertFalse(list(self.root.rglob("profile.json")))
         self.assertFalse(list(self.root.rglob("*.docx")))
         self.check_links(self.root / "README.md")
+        self.check_links(self.root / "HANDOFF.md")
         draft = manifest.parent / config["paths"]["draft"]
         self.assertFalse(draft.exists())
         for tool, flags in [("check_project", ["--json"]), ("assemble_md", []),
@@ -139,6 +170,7 @@ class ProjectCLI(unittest.TestCase):
         info = self.cli("init")
         self.assertEqual(info["mode"], "git")
         self.assertEqual(info["entry"], "README.md")
+        self.assertEqual(info["handoff"], "HANDOFF.md")
         self.assertEqual(info["manifest"], "manifest.json")
         self.assertTrue((self.root / ".git").is_dir())
         self.assertEqual(self.git("for-each-ref"), "")
@@ -183,6 +215,26 @@ class ProjectCLI(unittest.TestCase):
         self.cli("init", ok=False)
         self.check_inputs()
 
+    @unittest.skipUnless(GIT, "requires Git")
+    def test_ignore_rules_keep_manuscript_inputs(self):
+        self.cli("init")
+        ignored = ["profile.json", "references/article.pdf", "references/catalog.md",
+                   "source/templates/template.docx", "build/preview-abc/chapters.json",
+                   "validation/word.json", "generated/toc.md", "draft.md"]
+        tracked = ["README.md", "HANDOFF.md", "manifest.json", "word_config.json",
+                   "source/chapters/ch01.md", "source/chapters/draft.md", "references/metadata.json",
+                   "references/validation/results.json", "references/build/report.pdf", "notes.tmp",
+                   "figures/index.json", "figures/group.svg", "figures/source.pdf", "figures/drawing.drawio",
+                   "notes.docx", "draft_no_appendix.md", ".env", "__pycache__/a.pyc",
+                   "source/notes.md.bak", "source/chapters/.notes.md.swp", ".vscode/settings.json"]
+        self.assertEqual(self.git("check-ignore", "--", *ignored, *tracked).splitlines(), ignored)
+
+    def test_legacy_repository_without_handoff(self):
+        self.history()
+        self.revision("old")
+        (self.root / "README.md").write_text("# Example", encoding="utf8")
+        self.assertIsNone(self.cli("inspect")["handoff"])
+
     def test_missing_root_manifest(self):
         self.repository(self.root)
         nested = self.root / "nested"
@@ -198,7 +250,7 @@ class ProjectCLI(unittest.TestCase):
         self.cli("init", ok=False)
 
     def test_protect_existing_files(self):
-        for name in ("README.md", "profile.json", "word_config.json", CANARY + ".md"):
+        for name in ("README.md", "HANDOFF.md", "profile.json", "word_config.json", CANARY + ".md"):
             with self.subTest(file=name):
                 self.root = self.base / name.replace(".", "-")
                 self.root.mkdir()
@@ -309,6 +361,32 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(self.cli("inspect")["last_turn"],
                          dict(number=1, tag="thesis-turn-1", commit=first))
 
+    def test_baselines_and_versions_are_independent_of_turns(self):
+        self.history()
+        base = self.revision("base")
+        self.git("tag", "-a", "thesis-baseline-19a", "-m", CANARY)
+        self.assertIsNone(self.cli("inspect")["last_turn"])
+        version = self.revision("version", base)
+        self.git("tag", "thesis-version-19b")
+        side = self.revision("side", base, ref="refs/heads/side")
+        self.git("tag", "thesis-version-99z", side)
+        self.git("tag", "thesis-baseline-88", side)
+        main = self.revision("merge", version, side)
+        self.git("tag", "thesis-turn-19")
+        for invalid in ("thesis-baseline-temp", "thesis-version-1/a", "external/thesis-baseline-22"):
+            self.git("tag", invalid)
+        info = self.cli("inspect")
+        self.assertEqual(info["last_turn"]["commit"], main)
+        self.assertEqual(info["last_baseline"], dict(version="19a", tag="thesis-baseline-19a", commit=base))
+        self.assertEqual(info["last_version"], dict(version="19b", tag="thesis-version-19b", commit=version))
+        later = self.revision("latest", main)
+        self.git("tag", "thesis-baseline-v1.2-rc.1")
+        self.git("tag", "-a", "thesis-version-2_3", "-m", CANARY)
+        info = self.cli("inspect")
+        self.assertEqual(info["last_turn"]["commit"], main)
+        self.assertEqual(info["last_baseline"]["commit"], later)
+        self.assertEqual(info["last_version"]["version"], "2_3")
+
     def test_two_closing_tags_on_same_commit_are_ambiguous(self):
         self.history()
         first = self.revision("base")
@@ -356,7 +434,7 @@ class ProjectCLI(unittest.TestCase):
 
     def test_inspect_uses_names_only(self):
         self.repository(self.root)
-        for name in ("README.md", "profile.json", "manifest.json"):
+        for name in ("README.md", "HANDOFF.md", "profile.json", "manifest.json"):
             (self.root / name).write_bytes(b"\xff")
         with patch.object(Path, "open", side_effect=AssertionError("unexpected read")):
             self.assertEqual(project.detect(self.root)["mode"], "git")

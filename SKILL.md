@@ -28,7 +28,7 @@ $uestc-thesis-md "D:/论文工作区"
 只给路径时默认只读接手，无需旧会话或先问管理方式。用户另有任务时以该任务和授权范围为准，只指定一章或片段就直接处理对应内容。
 
 1. **找到工作根。** 直接读给定目录 `README.md` 的「接手」。若它指向子目录中的当前工作根，先沿链接进入，再按工作根识别结构。不要选中历史档案。
-2. **找到下一步。** 在论文仓库根页找「下一步」。结构不明时，在技能目录执行 `python -B -X utf8 scripts/project.py inspect --root "<工作根绝对路径>" --json` 只读辨认。首次使用 Git 尚无收轮标签属正常情况，不凭编号猜测进度。
+2. **找到下一步。** 从根页进入 `HANDOFF.md` 的「下一步」，核对本轮目标和验收条件。结构不明时，在技能目录执行 `python -B -X utf8 scripts/project.py inspect --root "<工作根绝对路径>" --json` 只读辨认。首次使用 Git 尚无收轮标签属正常情况，不凭编号猜测进度。
 3. **说明接手结果。** 核对当前目标、可编辑源、最近冻结稿与下一步。对入口明确指定的事项，只读核对必要的公开或脱敏材料，说明查到什么、还缺什么、下一步如何验收。缺少入口或依据时指出具体缺口。
 
 以用户给出的路径为边界。只按需查阅其内明确引用的资料，包括兄弟目录中的档案。`MIGRATION.md` 等仅在需要追溯来源时查阅。仅给路径时不查私人或路径外资料，不写文件、初始化、迁移、导出、渲染、提交、打标签或推送。
@@ -41,13 +41,14 @@ $uestc-thesis-md "D:/论文工作区"
 $uestc-thesis-md 新建论文 "D:/论文工作区"
 ~~~
 
-在技能根运行 `python -B -X utf8 scripts/project.py init --root "<新论文根绝对路径>" --json`。检查成功结果、根 README、清单、第一章和 .gitignore。用 Git 管理同一套工作源。默认不联网、不提交。单独构思或修改片段无需初始化。
+在技能根运行 `python -B -X utf8 scripts/project.py init --root "<新论文根绝对路径>" --json`。检查成功结果、导航页 README、交接页 HANDOFF、清单、第一章和 .gitignore。按[工作目录](references/getting-started.md#工作目录)将分章放在 `source/`，入稿图和可编辑母版放在 `figures/`，题录与附件放在 `references/`。用 Git 管理同一套工作源。默认不联网、不提交。单独构思或修改片段无需初始化。
 
 ## 何时提交和编译
 
-- **动笔前**　核对仓库与现有改动。若有 `tools/uestc-thesis-md` 子模块，先核对锁定提交与实际检出，优先使用匹配版本。缺失或不一致时按[版本与成品](references/iterations.md#每次提交的成品)处理。
+- **动笔前**　核对仓库与现有改动。若有 `.agents/skills/uestc-thesis-md` 子模块，先核对锁定提交与实际检出，优先使用匹配版本。缺失或不一致时按[版本与成品](references/iterations.md#每次提交的成品)处理。
 - **完成一个可独立复核的改动后**　先自检，更新提纲、下一步和必要的依据。已有提交授权时，选择本次文件做一次普通提交。只读、零碎未完成改动和检查失败时暂不提交。
-- **每次论文提交后**　在获准使用整套脱敏稿时，从技能根运行 `python -B -X utf8 scripts/checkpoint.py --root "<论文仓库绝对路径>"`。交付与该提交对应的本机 Word 和统计链接。缺模板、素材或授权时明确缺口，不能沿用旧成品冒充新稿。
+- **每次论文提交后**　在获准使用整套脱敏稿时，从技能根运行 `python -B -X utf8 scripts/checkpoint.py --root "<论文仓库绝对路径>"`。交付本机 Word、字数树和诊断。编译或打标签后按[查阅历次交付](references/iterations.md#如何查阅历次交付)刷新本机版本索引。缺模板、素材或授权时明确缺口，不能沿用旧成品冒充新稿。
+- **迁入或交付审阅稿时**　获准后用[附注标签](references/iterations.md#用提交记录一轮)分别标记来源 `thesis-baseline-19a` 和已核验稿 `thesis-version-19b`（稿号仅为示例），写明来源、变更、检查与未决。两种标签均不收轮。
 - **[整轮验收](references/iterations.md#用提交记录一轮)后**　获准才在验收提交上新建唯一标签，如 `thesis-turn-1`。推送另按授权执行。
 
 ## 从用户给的材料开始
@@ -93,4 +94,4 @@ $config = Join-Path $work 'word_config.json'
 
 仅获准检查清单和第一章时，运行 `& $python -B -X utf8 scripts/review.py --manifest $manifest --chapter 1`。仅获准读一份 Markdown 时用 `--source` 加该文件路径，省略清单与章序。
 
-分版装配、统计和导出默认选唯一的 `include_appendices: true` 项。选择其他版本见[选版参数](references/getting-started.md#选择导出版本)。电子版与彩色打印保留真实原件，黑白输出用[印前筛查](references/figures.md#印前筛查)找风险。日常不启动 Office、不渲染、不估页。报告缺图和待填项，离线结果不能确认分页或域刷新。
+默认只交付一份含附录的 Word。新建稿的 `word_config.json` 用 `paths.docx = build/{title}.docx`，按题名分章的中文题名命名。提交号区分输出目录，Git 标签记录历史，均不拼入文件名。定制文件名与特殊版见[选版参数](references/getting-started.md#选择导出版本)。电子版与彩色打印保留真实原件，黑白输出用[印前筛查](references/figures.md#印前筛查)找风险。日常不启动 Office、不渲染、不估页。报告缺图和待填项，离线结果不能确认分页或域刷新。

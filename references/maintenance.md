@@ -12,7 +12,7 @@ python -B -X utf8 scripts/check_skill.py
 
 ## 检查哪些文件
 
-检查技能根的文件、`agents/`、`scripts/`、`references/` 及 `assets/` 的顶层文件和 `starter/`、`demo/`、`screenshots/`、`project/` 四个子目录。`project/` 内的 `.in` 模板按文本检查隐私风险，展开后的 README 链接由建稿测试核对。跳过 `.git` 和 `__pycache__`。范围内未被 Git 跟踪的文件也会检查。
+检查技能根的文件、`agents/`、`scripts/`、`references/` 及 `assets/` 的顶层文件和 `starter/`、`demo/`、`screenshots/`、`project/` 四个子目录。`project/` 内的 `.in` 模板按文本检查隐私风险，展开后的 README 与 HANDOFF 链接由建稿测试核对。跳过 `.git` 和 `__pycache__`。范围内未被 Git 跟踪的文件也会检查。
 
 - 核对 Markdown 相对链接的路径、大小写和常用标题锚点，跳过代码示例、注释以及 HTTP、HTTPS 和邮件链接。按文档所在目录解析路径。遇到联接、符号链接或多重硬链接时报告问题，不读链接内容。
 - `assets/screenshots/` 只收 PNG，至少一张。检查尺寸、区块和 CRC，核对每张图都由根 `README.md` 以内嵌图展示。

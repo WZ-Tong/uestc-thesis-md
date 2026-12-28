@@ -8,6 +8,8 @@ import shutil
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+
+from test_edition_fixture import enable_dual_editions
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -53,6 +55,7 @@ class FormulaExportTest(unittest.TestCase):
         return status or 0, output.getvalue()
 
     def test_assembly_and_sync_refuse_before_writing(self):
+        enable_dual_editions(self.manifest)
         raw = self.chapter.read_text('utf8') + '\n<!-- plan:\nx=y\n-->\n\n私密内容 x=y。\n'
         saved = raw.replace('\n','\r\n').encode('utf-8-sig')
         self.chapter.write_bytes(saved)
@@ -66,7 +69,7 @@ class FormulaExportTest(unittest.TestCase):
             self.assertFalse((self.root / 'generated').exists())
 
     def test_sync_retains_raw_notes_and_ignores_reference_text(self):
-        refs = self.root/"library/metadata.json"
+        refs = self.root/"references/metadata.json"
         data = json.loads(refs.read_bytes())
         data["records"]["uestc-thesis"]["citation"] += " x=y https://example.org/?x=y"
         refs.write_text(json.dumps(data), 'utf8')

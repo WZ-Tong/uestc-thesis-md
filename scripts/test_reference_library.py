@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 import unittest
+
+from test_edition_fixture import enable_dual_editions
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
@@ -15,7 +17,7 @@ import chapter_stats
 import check_skill
 from check_project import Check
 from private_export import collect, encode, Refusal
-from reference_library import inspect, migrate, validate
+from reference_library import inspect, items, migrate, rename, validate
 from word_notes import Notes
 
 
@@ -62,6 +64,7 @@ class LibraryTests(unittest.TestCase):
         self.main.write_text(text+"\n<!-- appendix-only -->限定[^ref-extra]。<!-- /appendix-only -->\n","utf8")
 
     def test_first_use_edition_projection_and_uncited(self):
+        self.source = enable_dual_editions(self.manifest)
         self.fixture()
         self.assertEqual(inspect(self.manifest)["unused"],["ref-unused"])
         for edition in ("full","no_appendix"):
@@ -82,12 +85,11 @@ class LibraryTests(unittest.TestCase):
         self.fixture()
         item = self.data["records"]["second"]
         content = b"plain text attachment"
-        item["attachments"] = [dict(path="files/record.txt",sha256=sha256(content).hexdigest(),
+        item["attachments"] = [dict(path="record.txt",sha256=sha256(content).hexdigest(),
                                     url="https://example.org/record")]
         self.path.write_bytes(encode(self.data))
         self.assertEqual(inspect(self.manifest,True)["missing"][0]["key"],"second")
-        path = self.path.parent/"files/record.txt"
-        path.parent.mkdir()
+        path = self.path.parent/"record.txt"
         path.write_bytes(content)
         self.assertEqual(inspect(self.manifest,True)["verified"],1)
         path.write_bytes(b"changed")
@@ -95,20 +97,20 @@ class LibraryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"SHA-256"):
             inspect(self.manifest,True)
         files = collect(self.root,self.source,self.cfg,None)
-        self.assertEqual(files[Path("library/metadata.json")],self.path.read_bytes())
-        self.assertNotIn(Path("library/files/record.txt"), files)
+        self.assertEqual(files[Path("references/metadata.json")],self.path.read_bytes())
+        self.assertNotIn(Path("references/record.txt"), files)
         self.build()
 
     def test_markdown_index_and_optional_attachment_checks(self):
         self.fixture()
         row = self.data["records"]["second"]
         row.update(verification="public_document", scope="首页", url="https://example.org/source",
-                   attachments=[dict(path="files/a (1).txt",sha256="0"*64,version="v1")])
+                   attachments=[dict(path="a (1).txt",sha256="0"*64,version="v1")])
         self.path.write_bytes(encode(self.data))
         md = inspect(self.manifest,markdown=True)
         self.assertIn("[1] \x60[^ref-second]\x60",md)
         self.assertIn("[原始链接](https://example.org/source)",md)
-        self.assertIn("(files/a%20%281%29.txt)",md)
+        self.assertIn("(a%20%281%29.txt)",md)
         self.assertIn("公开文档",md)
         self.assertIn("未验指纹",md)
         self.assertNotIn("SHA-256 相符",md)
@@ -190,8 +192,140 @@ class LibraryTests(unittest.TestCase):
         migrate(self.manifest,keys=keys,metadata=extra,write=True)
         self.assertEqual(json.loads(self.path.read_bytes()),data)
 
+    def files(self, names=("原件 A.txt", "edition.htm")):
+        self.fixture()
+        folder = self.path.parent
+        attachments = self.data["records"]["second"]["attachments"] = []
+        for name in names:
+            payload = ("synthetic " + name).encode()
+            (folder / name).write_bytes(payload)
+            attachments.append(dict(path=name, sha256=sha256(payload).hexdigest(),
+                                    version="author", url="https://example.org/item"))
+        self.path.write_bytes(encode(self.data))
+        return folder
+
+    def test_rename_preserves_originals_and_rechecks(self):
+        folder = self.files()
+        original = self.path.read_bytes()
+        preview = rename(self.manifest)
+        self.assertEqual(preview["verified"],2)
+        self.assertEqual(preview["changes"][0]["target"],"second.txt")
+        self.assertFalse((folder / "second.txt").exists())
+        self.assertEqual(original,self.path.read_bytes())
+        result = rename(self.manifest,write=True)
+        self.assertEqual(result["changes"],preview["changes"])
+        self.assertFalse(result["warnings"])
+        backup = self.root / result["backup"]
+        self.assertEqual(backup.parent, self.root / "build/references")
+        self.assertEqual(original,(backup / "metadata.json").read_bytes())
+        for pair in result["changes"]:
+            self.assertEqual((self.path.parent / pair["target"]).read_bytes(),
+                             (backup / pair["source"]).read_bytes())
+            self.assertFalse((self.path.parent / pair["source"]).exists())
+        self.assertTrue((folder / "second-2.htm").exists())
+        self.assertEqual(inspect(self.manifest,True)["verified"],2)
+        self.assertEqual(rename(self.manifest,write=True)["changes"],[])
+        row = json.loads(self.path.read_bytes())["records"]["second"]
+        self.assertEqual(row["attachments"][1]["version"],"author")
+
+    def test_rename_blocks_missing_corrupt_and_occupied(self):
+        folder = self.files()
+        original = self.path.read_bytes()
+        old = folder / "edition.htm"
+        data = old.read_bytes()
+        old.unlink()
+        self.assertEqual(len(rename(self.manifest)["missing"]),1)
+        with self.assertRaisesRegex(ValueError,"缺少"):
+            rename(self.manifest,write=True)
+        old.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError,"SHA-256"):
+            rename(self.manifest,write=True)
+        old.write_bytes(data)
+        (folder / "SECOND-2.htm").write_bytes(b"occupied")
+        with self.assertRaisesRegex(ValueError,"已存在"):
+            rename(self.manifest,write=True)
+        self.assertEqual(original,self.path.read_bytes())
+        self.assertEqual((folder / "SECOND-2.htm").read_bytes(),b"occupied")
+        self.assertFalse((folder / "second.txt").exists())
+        self.assertFalse((self.root / "build/references").exists())
+
+    def test_rename_rejects_shared_path_ambiguous_targets_and_unsafe_paths(self):
+        self.files()
+        rows = self.data["records"]
+        shared = rows["second"]["attachments"][0]
+        rows["unused"]["attachments"] = [shared]
+        self.path.write_bytes(encode(self.data))
+        with self.assertRaisesRegex(ValueError,"重复"):
+            rename(self.manifest,write=True)
+        rows["second-2"] = rows.pop("unused")
+        for path in ("different.htm",".hidden.pdf","files/sample.txt",
+                     "README.md","Metadata.JSON","catalog.md",
+                     "files/../../bad.pdf","files/CON.pdf","files/profile.json"):
+            with self.subTest(path=path):
+                rows["second-2"]["attachments"] = [dict(shared,path=path)]
+                self.path.write_bytes(encode(self.data))
+                with self.assertRaises((ValueError,Refusal)):
+                    rename(self.manifest,write=True)
+
+    def test_reserved_destinations_and_invalid_build_directory(self):
+        self.files(("original.md",))
+        rows = self.data["records"]
+        rows["README"] = rows.pop("second")
+        self.path.write_bytes(encode(self.data))
+        with self.assertRaisesRegex(ValueError,"避开"):
+            rename(self.manifest,write=True)
+        rows["second"] = rows.pop("README")
+        self.path.write_bytes(encode(self.data))
+        build = self.root / "build"
+        build.write_bytes(b"occupied")
+        for action in (rename,items):
+            with self.assertRaisesRegex(ValueError,"本机目录"):
+                action(self.manifest,write=True)
+        self.assertEqual(build.read_bytes(),b"occupied")
+
+    def test_rename_refuses_hardlinks(self):
+        folder = self.files()
+        (folder / "alias").hardlink_to(folder / "edition.htm")
+        with self.assertRaisesRegex(ValueError,"普通"):
+            rename(self.manifest,write=True)
+        self.assertFalse((folder / "second.txt").exists())
+
+    def test_rename_failure_leaves_active_set_untouched(self):
+        folder = self.files()
+        original = self.path.read_bytes()
+        before = {p:p.read_bytes() for p in folder.iterdir()}
+        with patch("migrate_labels.replace_file",side_effect=OSError("synthetic")),self.assertRaises(OSError):
+            rename(self.manifest,write=True)
+        self.assertEqual(original,self.path.read_bytes())
+        self.assertEqual(before,{p:p.read_bytes() for p in folder.iterdir() if p.is_file()})
+        self.assertEqual(rename(self.manifest,write=True)["verified"],2)
+
+    def test_items_snapshot_has_one_authority(self):
+        folder = self.files()
+        (folder / "edition.htm").unlink()
+        preview = items(self.manifest)
+        target = self.root / preview["directory"]
+        self.assertEqual(target.parent,self.root / "build/references/items")
+        self.assertFalse(target.exists())
+        items(self.manifest,write=True)
+        self.assertEqual(len(list(target.glob("*.json"))),len(self.data["records"]))
+        second = target / "second.json"
+        saved = json.loads(second.read_bytes())
+        self.assertEqual(saved["metadata_sha256"],sha256(self.path.read_bytes()).hexdigest())
+        self.assertEqual(saved["record"],self.data["records"]["second"])
+        self.assertEqual(items(self.manifest,write=True)["directory"],preview["directory"])
+        second.write_bytes(b"edited")
+        with self.assertRaisesRegex(ValueError,"不覆盖"):
+            items(self.manifest,write=True)
+        self.assertEqual(second.read_bytes(),b"edited")
+        self.data["records"]["second"]["scope"] = "new"
+        self.path.write_bytes(encode(self.data))
+        self.assertNotEqual(items(self.manifest,write=True)["directory"],preview["directory"])
+        self.assertEqual(second.read_bytes(),b"edited")
+
+
     def test_distribution_check_includes_nested_metadata(self):
-        path = Path("assets/starter/library/metadata.json")
+        path = Path("assets/starter/references/metadata.json")
         target = self.root/path
         target.parent.mkdir(parents=True)
         target.write_bytes(b"\xff")

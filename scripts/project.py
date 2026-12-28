@@ -9,13 +9,14 @@ import stat
 import subprocess
 from contextlib import ExitStack
 
-from private_export import Refusal, decode, explicit, ordinary, read, relative, require
+from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require
 
 
 SKILL = Path(__file__).resolve().parents[1]
 STARTER = SKILL / "assets/starter"
 RESOURCES = SKILL / "assets/project"
 ENTRY = "README.md"
+HANDOFF = "HANDOFF.md"
 MANIFEST = "manifest.json"
 
 
@@ -33,6 +34,12 @@ def git(root, *args, allowed=(0,)):
     try:
         run = subprocess.run(command, cwd=root, env=env, stdin=subprocess.DEVNULL,
                              capture_output=True, timeout=15)
+        # Git can still read its default XDG ignore file with global config disabled.
+        # Retry only a successful status whose sole warning is this file's denied ACL.
+        if (args[:1] == ("status",) and run.returncode == 0 and run.stderr and all(
+                re.fullmatch(rb"warning: unable to access '[^\r\n]*[/\\]git[/\\]ignore': Permission denied", line)
+                for line in run.stderr.splitlines())):
+            return git(root, "-c", "core.excludesFile="+os.devnull, *args, allowed=allowed)
         require(run.returncode in allowed and not run.stderr,
                 "Git 状态无法核实，请检查仓库后重试。")
         return run.stdout.decode("utf-8")
@@ -59,33 +66,55 @@ def repository(root, *, empty):
                 "仓库已有引用、暂存内容或稀疏检出，不能初始化。")
 
 
-def last_turn(root):
-    """Match local lightweight and annotated tags in the order of HEAD's first-parent chain."""
+VERSION = r"[vV]?[0-9][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*"
+MARKER = re.compile(r"thesis-(?:(turn)-([1-9][0-9]*)|(baseline|version)-("+VERSION+r"))")
+
+
+def last_markers(root):
+    """Nearest local tags by kind on HEAD's first-parent chain. Never read tag messages."""
+    result = dict(last_turn=None, last_baseline=None, last_version=None)
     try:
         refs = git(root, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)",
-                   "refs/tags/thesis-turn-*")
+                   "refs/tags/thesis-turn-*", "refs/tags/thesis-baseline-*", "refs/tags/thesis-version-*")
         by_commit = {}
         for row in refs.splitlines():
             ref, direct, peeled = row.split(" ", 2)
-            match = re.fullmatch(r"refs/tags/(thesis-turn-([1-9][0-9]*))", ref)
-            if match:
-                by_commit.setdefault(peeled or direct, []).append(match)
+            tag = ref.removeprefix("refs/tags/")
+            match = MARKER.fullmatch(tag)
+            if not match:
+                continue
+            kind = "last_" + (match[1] or match[3])
+            info = dict(number=int(match[2])) if match[1] else dict(version=match[4])
+            commit = peeled or direct
+            by_commit.setdefault(commit, {}).setdefault(kind, []).append(dict(info, tag=tag, commit=commit))
         if not by_commit:
-            return None
+            return result
         chain = git(root, "rev-list", "--first-parent", "HEAD", "--")
     except Refusal:
-        return None
+        return result
     for commit in chain.splitlines():
-        if tags := by_commit.get(commit):
-            require(len(tags) == 1, "同一提交有多个收轮标签，无法确认最近轮次。请人工核对。")
-            tag, number = tags[0].groups()
-            return {"number": int(number), "tag": tag, "commit": commit}
-    return None
+        for kind, entries in by_commit.get(commit, {}).items():
+            if result[kind] is not None:
+                continue
+            if kind == "last_turn":
+                require(len(entries) == 1, "同一提交有多个收轮标签，无法确认最近轮次。请人工核对。")
+            # Multiple names on one snapshot are aliases, never additional closed turns.
+            result[kind] = entries[0]
+            if len(entries) > 1:
+                result[kind]["aliases"] = [item["tag"] for item in entries[1:]]
+        if all(result.values()):
+            break
+    return result
 
 
-def layout(root, reason, manifest=None, closing=None):
+def last_turn(root):
+    return last_markers(root)["last_turn"]
+
+
+def layout(root, reason, manifest=None, markers=None):
     return dict(mode="git", reason=reason, entry=ENTRY if (root / ENTRY).is_file() else None,
-                manifest=manifest, last_turn=closing)
+                handoff=HANDOFF if (root / HANDOFF).is_file() else None, manifest=manifest,
+                **(markers or dict(last_turn=None, last_baseline=None, last_version=None)))
 
 
 def detect(root):
@@ -97,15 +126,16 @@ def detect(root):
     repository(root, empty=empty)
     if empty:
         return layout(root, "已确认是独立空 Git 工作树，可在根目录建稿。")
-    if ENTRY in names:
-        require(stat.S_ISREG(ordinary(root / ENTRY).st_mode), "根入口必须是普通文件。")
+    for note in (ENTRY, HANDOFF):
+        if note in names:
+            require(stat.S_ISREG(ordinary(root / note).st_mode), "入口和交接页必须是普通文件。")
     require(MANIFEST in names and stat.S_ISREG(ordinary(root / MANIFEST).st_mode),
             "请确认仓库根目录中有普通文件 manifest.json。")
-    closing = last_turn(root)
+    markers = last_markers(root)
     reason = "根清单与独立 Git 工作树同级。"
-    if not closing:
+    if not markers["last_turn"]:
         reason += "未核实本地第一父链上的收轮标签，请查看根入口。"
-    return layout(root, reason, MANIFEST, closing)
+    return layout(root, reason, MANIFEST, markers)
 
 
 def starter():
@@ -114,7 +144,10 @@ def starter():
     manifest = decode(data)
     config = relative(manifest["config"])
     require(config == Path("word_config.json"), "起步配置路径异常。")
-    files = {Path(MANIFEST): data, config: read(STARTER / config, private=True)}
+    options = decode(read(STARTER / config, private=True))
+    options["paths"]["docx"] = "build/{title}.docx"
+    options["paths"]["template_dir"] = "source/templates"
+    files = {config: encode(options)}
     inputs = [manifest["title"]]
     inputs.extend(item["file"] for item in manifest["front"].values() if "file" in item)
     inputs.extend(item["file"] for item in manifest["body"])
@@ -122,17 +155,25 @@ def starter():
         path = relative(item)
         require(path.parts[0] in {"frontmatter", "chapters", "appendices", "backmatter"}
                 and path.suffix == ".md", "起步文件类型异常。")
-        files[path] = read(STARTER / path, private=True)
+        files[Path("source") / path] = read(STARTER / path, private=True)
+    manifest["title"] = "source/" + manifest["title"]
+    for row in [*manifest["front"].values(), *manifest["body"]]:
+        if "file" in row:
+            row["file"] = "source/" + row["file"]
+    files[Path(MANIFEST)] = encode(manifest)
     library = relative(manifest["references_library"])
-    require(library == Path("library/metadata.json"))
+    require(library == Path("references/metadata.json"))
     files[library] = read(STARTER / library, private=True)
-    figures = Path("materials/figures.json")
+    figures = Path("figures/index.json")
     files[figures] = read(STARTER / figures, private=True)
 
     first = next(row["file"] for row in manifest["body"] if row["kind"] == "chapter")
-    pages = [read(RESOURCES / name, private=True).decode("utf-8")
-             for name in ("root.md.in", "turn.md.in", "git.md.in")]
-    files[Path(ENTRY)] = "\n".join(pages).format(chapter=first).encode()
+    def page(*names):
+        parts = [read(RESOURCES / name, private=True).decode("utf-8").rstrip() for name in names]
+        return ("\n\n".join(parts).replace("{chapter}", first)+"\n").encode("utf8")
+
+    files[Path(ENTRY)] = page("root.md.in")
+    files[Path(HANDOFF)] = page("turn.md.in", "git.md.in")
     for name in ("gitignore", "gitattributes"):
         files[Path("." + name)] = read(RESOURCES / (name + ".in"), private=True)
     return files
@@ -152,7 +193,7 @@ def undo(path, created):
 
 def initialize(root):
     files = starter()
-    dirs = {Path("templates"), Path("figures")}
+    dirs = {Path("source/templates")}
     for path in files:
         dirs.update(path.parents)
     dirs.discard(Path("."))
@@ -195,7 +236,8 @@ def main(argv=None):
         sub.add_argument("--json", action="store_true")
     args = cli.parse_args(argv)
     creating = args.action == "init"
-    report = dict(ok=False, action=args.action, mode="unknown", entry=None, manifest=None, last_turn=None)
+    report = dict(ok=False, action=args.action, mode="unknown", entry=None, handoff=None,
+                  manifest=None, last_turn=None, last_baseline=None, last_version=None)
     try:
         root = explicit(args.root)
         require(root.parent != root and ".git" not in [s.lower() for s in root.parts])
@@ -217,8 +259,13 @@ def main(argv=None):
         print(f'{label[report["mode"]]}（{report["mode"]}）', report["reason"])
         if report["entry"]:
             print("接手入口", report["entry"])
+        if report["handoff"]:
+            print("写作交接", report["handoff"])
         if report["manifest"]:
             print("工作清单", report["manifest"])
+        for key, label in (("last_baseline", "最近迁入基线"), ("last_version", "最近轮内版本")):
+            if snapshot := report[key]:
+                print(label, snapshot["tag"], snapshot["commit"])
         if record := report["last_turn"]:
             print("最近收轮", record["number"], record["tag"], record["commit"])
     return 0 if report["ok"] else 1

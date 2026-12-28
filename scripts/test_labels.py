@@ -6,6 +6,8 @@ from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
 import unittest
+
+from test_edition_fixture import enable_dual_editions
 from unittest.mock import patch
 
 from assemble_md import assemble
@@ -85,7 +87,7 @@ class ProjectTests(unittest.TestCase):
         self.manifest = self.root/"manifest.json"
         self.chapter = self.root/"chapters/ch01.md"
         self.config = self.root/"word_config.json"
-        self.notes = self.root/"materials/figures.json"
+        self.notes = self.root/"figures/index.json"
         self.draft = self.root/"draft.md"
 
     def compile(self, edition="full", check=False):
@@ -95,6 +97,7 @@ class ProjectTests(unittest.TestCase):
         return json.loads(result.getvalue())
 
     def test_insert_delete_and_projection(self):
+        enable_dual_editions(self.manifest)
         item = self.root/"appendices/appendix_b.md"
         item.write_text(item.read_text("utf8")+"\n\n**表{补表}　补表**\n", "utf8")
         text = self.chapter.read_text("utf8")

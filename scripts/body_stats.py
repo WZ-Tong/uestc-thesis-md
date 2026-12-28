@@ -189,7 +189,12 @@ def main():
         ap.error('需要--config或THESIS_CONFIG')
     cfg=json.loads(a.config.read_text(encoding='utf-8-sig'))
     base=a.config.resolve().parent
-    current=a.docx or base/cfg['paths']['docx']
+    from docx_name import from_draft
+    try:
+        draft=Path(os.environ["THESIS_DRAFT"]) if os.environ.get("THESIS_DRAFT") else None
+        current=a.docx or from_draft(base,cfg["paths"],draft)
+    except ValueError as exc:
+        ap.error(str(exc))
     out=a.out or base/cfg['paths']['audit_dir']
     if a.with_pages and not a.saved_docx and os.environ.get('THESIS_SAVED_DOCX'):
         a.saved_docx=Path(os.environ['THESIS_SAVED_DOCX'])

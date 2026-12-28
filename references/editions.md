@@ -1,8 +1,12 @@
 # 同一组分章生成多个版本
 
-先生成一份完整版。日后要交无附录版，继续编辑同一组分章，由清单控制保留哪些内容。已有整篇 Markdown 且不需要分版时，直接按[单篇稿件](word.md#单篇稿件)处理。
+日常只生成一份含附录稿。有额外交付要求时再配置其他版本。已有整篇 Markdown 且不需要分版时，直接按[单篇稿件](word.md#单篇稿件)处理。
 
 ## 输出路径
+
+`project.py init` 为新建工程配置 `word_config.json` 中的 `paths.docx`。默认值 `build/{title}.docx` 取清单 `title` 所指分章的中文题名。日常改名只改题名分章。交付方要求固定文件名时，可写 `build/thesis.docx`。显式配置的版本级 `docx` 优先。使用 `checkpoint.py` 时，Word 置于 `build/<提交号前12位>/` 中。文件名不自动附加版别、稿号或轮次。
+
+题名分章以 `# 中文题名` 开头。单篇稿取合稿首行，作者私有导出取实际使用的题名。`{title}` 只可在相对路径的文件名中出现一次。不能用于文件名的连续符号会替换为下划线。若题名为空、生成保留名、文件名超过 255 个 UTF-8 字节或目标重名，先改用安全且独立的固定路径。
 
 在技能安装目录沿用[运行设置](../SKILL.md#运行)，让 `$manifest` 指向[新工作副本](getting-started.md#快速开始)的清单。准备好清单、Word 配置和全部分章。普通装配会读取题名、致谢、文献表和成果，不查找个人档案。请先确认整套工作稿可读且已脱敏。作者个人信息另见[本机填写与导出](private.md)。
 
@@ -30,7 +34,7 @@
 & $python -B -X utf8 scripts/export_editions.py --manifest $manifest --embed-images --strict-cover --check
 ~~~
 
-第一条导出并核验。确认退出码为 0 后再使用成品。按起步配置，成品在 `build/thesis.docx`，核对 `validation/edition.json` 中的 `ok`、`docx_sha256`、`prose_han`、`images` 和 `cover_pending_fields`。第二条供日后复核同一原始成品，诊断只写临时目录。导出失败可能留下部分文件，不能只凭 DOCX 存在判定成功。排查后用新工作副本重试。
+第一条导出并核验。确认退出码为 0 后再使用成品。按公开示例的固定配置，成品在 `build/thesis.docx`，核对 `validation/edition.json` 中的 `ok`、`docx_sha256`、`prose_han`、`images` 和 `cover_pending_fields`。第二条供日后复核同一原始成品，诊断只写临时目录。导出失败可能留下部分文件，不能只凭 DOCX 存在判定成功。排查后用新工作副本重试。
 
 `--embed-images` 启用本地图片嵌入，复核时保留同一开关。`--strict-cover` 在预估封面或扉页溢出时拒绝生成或复核，不检查字段是否填齐。改用 `--require-cover` 可同时要求必填字段完整。原始导出不带历史页码，也不自动启动 Word 刷新目录。
 
@@ -47,7 +51,7 @@
 | 指定多个版本 | `--edition full --edition no_appendix` |
 | 清单中的全部版本 | `--all-editions` |
 
-表中名称来自起步示例，使用时换成实际清单键。`--edition` 可重复指定不同键，与 `--all-editions` 互斥。导出与复核都带相同选版参数。`assemble_md.py` 一次只处理一版，`export_editions.py` 可批量装配、导出和统计。
+起步清单只有 `full`。如确需第二版，可把[特殊版示例](../assets/demo/no_appendix.json)的键值合入清单的 `editions` 对象，为各版指定独立输出。表中名称换成实际清单键。`--edition` 可重复指定不同键，与 `--all-editions` 互斥。导出与复核都带相同选版参数。`assemble_md.py` 一次只处理一版，`export_editions.py` 可批量装配、导出和统计。
 
 每版可单独覆盖配置 `paths` 中的 `draft`、`docx`、`audit_dir`，还可整体覆盖清单的 `outputs`，此时须同时给出 `toc` 与 `captions`。相对路径从清单所在目录起算，使用正斜线。所有版本的合稿与配置中 `paths.draft` 在同一目录，以共用原图相对路径。即使只装配一版，仍会核对所有版本的路径是否重名，比较时忽略大小写。
 

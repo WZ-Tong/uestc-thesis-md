@@ -11,13 +11,15 @@ def write(path, data):
         f.write("\n")
 
 
-def prepare(destination, templates=None):
+def prepare(destination, templates=None, *, with_no_appendix=False):
     demo = Path(__file__).resolve().parent
     starter = demo.parent / "starter"
     destination = destination.resolve()
     if destination.is_relative_to(demo.parents[1]):
         raise ValueError("请在技能目录外新建演示工作区")
     manifest = json.loads((starter / "manifest.json").read_bytes())
+    if with_no_appendix:
+        manifest["editions"].update(json.loads((demo / "no_appendix.json").read_bytes()))
     cfg = json.loads((starter / manifest["config"]).read_bytes())
     fmt = json.loads((demo / "format.json").read_bytes())
     if fmt["cover"].keys() != cfg["cover"].keys():
@@ -27,7 +29,7 @@ def prepare(destination, templates=None):
         cfg["paths"]["template_dir"] = str(templates.absolute())
     manifest["body"].insert(1, {"kind": "chapter", "file": "chapters/ch02.md", "toc": True})
     sources = [manifest["references_library"], manifest["title"], *(r["file"] for r in manifest["front"].values() if "file" in r),
-               *(r["file"] for r in manifest["body"]), "materials/figures.json"]
+               *(r["file"] for r in manifest["body"]), "figures/index.json"]
     sources.extend(p.relative_to(demo) for p in (demo / "figures").rglob("*.svg"))
     destination.mkdir(parents=True, exist_ok=False)
     for name in sources:
@@ -45,5 +47,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path, help="新的工作目录")
     parser.add_argument("--templates", type=Path, help="已有物理模板目录，只在演示工作区记录路径")
+    parser.add_argument("--with-no-appendix", action="store_true", help="额外加入无附录版，便于对照演示")
     args = parser.parse_args()
-    prepare(args.destination, args.templates)
+    prepare(args.destination, args.templates, with_no_appendix=args.with_no_appendix)

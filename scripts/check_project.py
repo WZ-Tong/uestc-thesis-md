@@ -104,7 +104,10 @@ class Check:
         source_base(m, self.manifest)
         self.variants = set()
         try:
-            specs = editions.profiles(m, cfg)
+            specs = editions.profiles(m, cfg, root=self.root)
+        except editions.TitleError as exc:
+            self.report(self.config, line_at(cfgtext, 'docx'), 'docx-title', str(exc))
+            specs = {}
         except (ValueError, TypeError, KeyError):
             self.report(self.manifest, line_at(self.raw, 'editions'), 'editions',
                         '检查各版开关、合稿目录、输出路径及重复名称')
@@ -348,7 +351,7 @@ class Check:
                         'panels', '检查分图、父题、图号与相邻素材注释')
 
     def inventory(self):
-        index = self.root / 'materials/figures.json'
+        index = self.root / 'figures/index.json'
         try:
             ordinary(index)
         except FileNotFoundError:

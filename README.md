@@ -14,6 +14,7 @@ $uestc-thesis-md 看看上游的新要求，先别改
 $uestc-thesis-md 比较最近两次提交，只说正文发生了什么变化
 $uestc-thesis-md 只审第二章，找出比较条件不一致的地方
 $uestc-thesis-md 检查文献出处和缺少的原件
+$uestc-thesis-md 列出各版 Word、正文统计和待核项
 $uestc-thesis-md 哪些图在黑白打印时最可能看不清？
 $uestc-thesis-md 新建论文 "D:/论文工作区"
 ```
@@ -132,7 +133,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 ## 分版与统计
 
-默认完整版保留[第 1.2 节](assets/demo/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
+新建论文默认只生成一份含附录的 Word，文件名取自中文题名。下表展示[按需增加第二版](assets/demo/README.md#复现双版-word-与统计)后的对照效果。演示稿保留[第 1.2 节](assets/demo/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
 
 | 演示稿 | 正文汉字 | 编号图 | 编号表 | 编号公式 | 目录链接 | 文献引用 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

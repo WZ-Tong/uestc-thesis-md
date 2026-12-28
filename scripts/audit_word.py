@@ -32,6 +32,14 @@ def cli_inputs(parser, with_source=False):
     from word_media import load_crops
     config=json.loads(a.config.read_text(encoding='utf-8-sig'))
     config['figure_crops']=load_crops(a.config,config)
+    from docx_name import from_draft
+    try:
+        draft=getattr(a, 'source', None)
+        if draft is None and os.environ.get('THESIS_DRAFT'):
+            draft=Path(os.environ['THESIS_DRAFT'])
+        a.docx=a.docx or from_draft(a.config.parent,config['paths'],draft)
+    except ValueError as exc:
+        parser.error(str(exc))
     for key,path_key in [('docx','docx'),('out','audit_dir')]+([('source','draft')] if with_source else []):
         path=getattr(a,key) or a.config.parent/config['paths'][path_key]
         setattr(a,key,path.expanduser().resolve())

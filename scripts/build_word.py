@@ -614,10 +614,15 @@ def load_config(path):
     return path,cfg
 
 
-def configured_paths(path,config,project=None):
+def configured_paths(path,config,project=None,*,draft=None,docx=None):
     """Paths in the profile are relative to the profile, except the directory below project_root."""
     source=config["paths"]
-    paths={k:(path.parent/v).resolve() for k,v in source.items() if k not in ("template_dir","project_root")}
+    paths={k:(path.parent/v).resolve() for k,v in source.items() if k not in ("template_dir","project_root","docx")}
+    from docx_name import from_draft, TOKEN, TitleError
+    if docx and TOKEN in docx.name:
+        raise TitleError()
+    if docx or "docx" in source:
+        paths["docx"]=(docx or from_draft(path.parent,source,draft)).resolve()
     paths["project_root"]=physical_path(project if project is not None else path.parent/source["project_root"])
     paths["template_dir"]=physical_path(paths["project_root"]/source["template_dir"])
     return paths
@@ -642,7 +647,11 @@ def main():
     a=ap.parse_args()
     try:
         a.config,config=load_config(a.config)
-        paths=configured_paths(a.config,config,a.project_root)
+        from docx_name import TOKEN
+        paths=configured_paths(a.config,config,a.project_root,draft=a.from_draft,docx=a.check or a.out)
+        named=TOKEN in config["paths"]["docx"] and not (a.check or a.out)
+        if named and paths["docx"].exists():
+            ap.error("题名对应的 DOCX 已存在，请使用 --check 核对或指定新的输出路径。")
     except (ValueError,KeyError,OSError) as e:
         ap.error(str(e))
     a.from_draft=a.from_draft or paths["draft"]
@@ -697,7 +706,10 @@ def main():
                 if builder.export_cache is not None:
                     page_cache.parent.mkdir(exist_ok=True,parents=True)
                     page_cache.write_text(json.dumps(builder.export_cache,ensure_ascii=False,indent=2)+"\n",encoding="utf8")
-                os.replace(tmp,target)
+                if named:
+                    os.link(tmp,target)  # Never replace an existing title-based output.
+                else:
+                    os.replace(tmp,target)
             result["ok"]=True
     except FormulaError as error:
         ap.error(str(error))

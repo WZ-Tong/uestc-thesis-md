@@ -229,7 +229,7 @@ def export(args):
 
     cfg_file = resolve(root, source['config'])
     cfg = load(cfg_file)
-    specs = profiles(source, cfg)
+    specs = profiles(source, cfg, root=root)
     if args.stats_dir:
         dest = chapter_stats.preflight(root, args.stats_dir, source, cfg)
         data = chapter_stats.report(manifest, editions=selected, table_note=cfg['sections']['table_note'])

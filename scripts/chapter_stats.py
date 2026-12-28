@@ -308,6 +308,8 @@ def check_outputs(root, dest, source, cfg):
         reserved.extend(spec.get(key) for key in ('draft', 'docx', 'audit_dir'))
         reserved.extend(spec.get('outputs', {}).values())
     if cfg is not None:
+        from editions import profiles
+        reserved.extend(spec['docx'] for spec in profiles(source, cfg, root=root).values())
         reserved.extend(path for key, path in cfg['paths'].items()
                         if key not in ('project_root', 'template_dir'))
     for value in reserved:

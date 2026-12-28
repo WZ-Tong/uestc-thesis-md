@@ -8,6 +8,9 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+from unittest.mock import patch
+
+import project
 import status
 
 CANARY = "SyntheticPrivateStatus7"
@@ -79,6 +82,49 @@ class StatusTests(unittest.TestCase):
         self.git("merge", "--no-edit", "other", ok=False)
         self.assertEqual(self.inspect()["changes"]["conflicts"], 1)
 
+    def test_baseline_and_named_version_do_not_close_or_hide_requests(self):
+        base = self.commit("a", "thesis-request: " + CANARY)
+        self.git("tag", "-a", "thesis-baseline-19a", "-m", CANARY)
+        recent = self.commit("b")
+        self.git("tag", "thesis-version-19b")
+        self.commit("c")
+        row = self.inspect()
+        self.assertEqual(row["last_baseline"], dict(version="19a", tag="thesis-baseline-19a", commit=base))
+        self.assertEqual(row["last_version"], dict(version="19b", tag="thesis-version-19b", commit=recent))
+        self.assertIsNone(row["last_turn"])
+        self.assertEqual(row["requests"]["local"], [base])
+        for key in ("last_baseline","last_version"):
+            self.assertIn(row[key]["tag"], status.describe(row))
+            self.assertIn(row[key]["commit"], status.describe(row))
+        self.git("tag", "thesis-turn-19")
+        closed = self.inspect()
+        self.assertEqual(closed["last_turn"]["number"],19)
+        self.assertEqual(closed["last_version"], row["last_version"])
+        self.assertFalse(closed["requests"]["local"])
+
+    def test_readable_xdg_ignore_is_honoured(self):
+        self.commit("base")
+        with TemporaryDirectory() as xdg, patch.dict(os.environ, {"XDG_CONFIG_HOME": xdg}):
+            folder = Path(xdg) / "git"
+            folder.mkdir()
+            (folder / "ignore").write_text("*.synthetic-cache\n", encoding="utf8")
+            (self.root / "result.synthetic-cache").write_bytes(b"ignored")
+            (self.root / "notes.md").write_bytes(b"visible")
+            self.assertEqual(self.inspect()["changes"]["untracked"], 1)
+
+    def test_only_the_denied_user_ignore_can_retry(self):
+        denied = b"warning: unable to access '/synthetic/git/ignore': Permission denied\n"
+        first = subprocess.CompletedProcess([],0,stdout=b"",stderr=denied)
+        clean = subprocess.CompletedProcess([],0,stdout=b"? note.md\0",stderr=b"")
+        with patch.object(project.subprocess,"run",side_effect=[first,clean]) as run:
+            self.assertEqual(status.changes(self.root)["untracked"], 1)
+            self.assertIn("core.excludesFile="+os.devnull,run.call_args.args[0])
+        first.stderr += b"warning: another problem\n"
+        with patch.object(project.subprocess,"run",return_value=first) as run:
+            with self.assertRaises(project.Refusal):
+                status.changes(self.root)
+            run.assert_called_once()
+
     def test_behind_and_missing_ref(self):
         self.commit("a")
         self.git("checkout", "-qb", "other")
@@ -100,8 +146,24 @@ class StatusTests(unittest.TestCase):
                        counts={"chapter": {"prose_han": 27}}, ignored=CANARY)
         path = dest / "checkpoint.json"
         path.write_text(json.dumps(receipt))
-        self.assertEqual(self.inspect()["checkpoint"]["counts"]["chapter"], 27)
-        self.assertIsNone(self.inspect()["checkpoint"]["warnings"])
+        self.assertEqual(self.inspect()["checkpoint"]["state"], "invalid")
+        receipt.update(review=dict(errors=0, warnings=5, suggestions=9, ignored=CANARY), warnings=2)
+        for name in ("review.html", "review.json", "draft.md"):
+            outputs[name] = "0" * 64
+            (dest / name).write_bytes(CANARY.encode())
+        path.write_text(json.dumps(receipt))
+        info = self.inspect()
+        self.assertEqual(info["checkpoint"]["counts"]["chapter"], 27)
+        self.assertEqual(info["checkpoint"]["review"], dict(errors=0, warnings=5, suggestions=9))
+        self.assertIn("预检警告 2", status.describe(info))
+        self.assertIn("警告 5，建议 9", status.describe(info))
+        (dest / "review.html").unlink()
+        self.assertEqual(self.inspect()["checkpoint"]["state"], "invalid")
+        (dest / "review.html").write_bytes(CANARY.encode())
+        outputs.pop("review.json")
+        path.write_text(json.dumps(receipt))
+        self.assertEqual(self.inspect()["checkpoint"]["state"], "invalid")
+        outputs["review.json"] = "0" * 64
         receipt.update(commit="1" * 40, warnings=9)
         path.write_text(json.dumps(receipt))
         self.assertEqual(self.inspect()["checkpoint"]["state"], "invalid")

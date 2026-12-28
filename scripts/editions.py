@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from figure_notes import NOTES, without_notes
+from docx_name import TitleError, docx_name
 
 START = '<!-- appendix-only -->'
 END = '<!-- /appendix-only -->'
@@ -146,7 +147,7 @@ def select_editions(config, requested=None, all_editions=False):
     return selected
 
 
-def profiles(manifest, cfg):
+def profiles(manifest, cfg, *, root=None, title=None):
     """Resolve every named output together, so a typo cannot overwrite a sibling edition."""
     base = cfg['paths']
     named = manifest.get('editions')
@@ -157,6 +158,7 @@ def profiles(manifest, cfg):
         if set(row)-{'include_appendices','draft','docx','audit_dir','outputs'}:
             raise ValueError('版本名或参数无效 '+name)
         item = {k:row.get(k,base[k]) for k in ('draft','docx','audit_dir')}
+        item['docx'] = docx_name(item['docx'], title=title, root=root, source=manifest.get('title'))
         item['include_appendices'] = row['include_appendices']
         item['outputs'] = row.get('outputs',manifest['outputs'])
         if not isinstance(item['outputs'],dict) or set(item['outputs'])!={'captions','toc'}:

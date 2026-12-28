@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+from test_edition_fixture import dual_editions
 from unittest import mock
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -277,7 +279,7 @@ class PrivateTest(unittest.TestCase):
         self.assertFalse(any(self.exports.glob("export-*")))
 
     def configured_editions(self):
-        data = json.loads(self.manifest.read_bytes())
+        data = dual_editions(json.loads(self.manifest.read_bytes()))
         first, second = data["editions"].values()
         first["docx"] = "A/report.docx"
         second["docx"] = "B/report.docx"

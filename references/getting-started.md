@@ -27,7 +27,7 @@ $root = Read-Host '新论文根的绝对路径'
 python -B -X utf8 scripts/project.py init --root $root --json
 ~~~
 
-脚本初始化或复用 Git，创建根 README、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`manifest` 和 `git status --short`。用实际研究问题替换根页目标、收轮条件和下一步。第一章从 `chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。写作与单章检查无需模板。
+脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。写作与单章检查无需模板。
 
 完成一次可复核的工作后按[提交与编译](iterations.md#每次提交的成品)留存。初始示例不算论文冻结稿。首次建稿无需联网、提交或打标签。
 
@@ -40,7 +40,7 @@ $root = Read-Host '论文仓库根的绝对路径'
 python -B -X utf8 scripts/project.py inspect --root $root --json
 ~~~
 
-先看 `ok` 和 `reason`，再从 `entry` 和 `manifest` 找到入口及清单。`last_turn` 取第一父链上最近的本地[收轮标签](iterations.md#用提交记录一轮)，没有标签时按根页判断进度。识别失败不要运行初始化覆盖旧稿。检查不会联网、迁移或提交。只读单章无需检查整个仓库。
+先看 `ok` 和 `reason`，再从 `entry` 和 `manifest` 找到入口及清单。`last_turn` 取第一父链上最近的本地[收轮标签](iterations.md#用提交记录一轮)，`last_baseline` 和 `last_version` 分别指向最近的迁入基线和审阅稿。缺失时按交接页判断进度。识别失败不要运行初始化覆盖旧稿。检查不会联网、迁移或提交。只读单章无需检查整个仓库。
 
 ## 从材料到正文
 
@@ -114,27 +114,35 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 
 如果作者一直在同一个 Markdown 文件里维护题名、摘要、正文及后置部分，这份[完整单篇稿](word.md#单篇稿件)本身就是编辑源，不需要为它建立分章清单。
 
-同一套输入用于历次提交和不同导出版别。演示工程的常用路径如下。
+同一套输入用于历次提交和不同导出版别。下图为新建项目及加入材料、编译后的常用路径。公开示例直接使用示例目录的清单。
 
 ~~~text
 论文仓库/
-├─ README.md                   接手、目标与下一步
+├─ README.md                   接手与导航
+├─ HANDOFF.md                  目标、下一步与修订记录
 ├─ .gitignore                  本机档案、模板与产物
 ├─ manifest.json               分章顺序、版别与输出
 ├─ word_config.json            模板、样式与默认路径
-├─ frontmatter/                题名和摘要等
-├─ chapters/ch01.md            正文，每章一份
-├─ appendices/                 附录分章
-├─ backmatter/                 致谢、参考文献、科研成果
-├─ figures/samples/            图件按主题分组
-├─ library/metadata.json       稳定文献键和原件索引
-├─ materials/figures.json      图件说明
-├─ templates/                  本机模板
-├─ draft.md                    直接装配的临时合稿
+├─ source/                     论文文字
+│  ├─ frontmatter/             题名和摘要等
+│  ├─ chapters/ch01.md         正文，每章一份
+│  ├─ appendices/              附录分章
+│  ├─ backmatter/              致谢、参考文献标题和科研成果
+│  └─ templates/               本机校方模板，不提交
+├─ figures/                    入稿图和可编辑母版按主题分组
+│  └─ index.json               图件说明
+├─ references/                 参考文献
+│  ├─ metadata.json            唯一可编辑的文献目录
+│  └─ <引用键>.pdf             本机文献原件
+├─ .agents/skills/             按需添加的技能子模块
 └─ build/                      本机成品
+   ├─ index.html               跨版本查阅入口
+   └─ <提交号前12位>/           每次提交独立保留
 ~~~
 
-在 `chapters/ch01.md` 中用 `../figures/samples/group-a.svg` 引图。该路径相对分章所在目录，装配为 `draft.md` 时自动改为 `figures/samples/group-a.svg`。可[复现演示](../assets/demo/README.md)查看实际效果。图件按稳定主题分子目录，正文和附录可引用同一文件。各版从清单装配。原始证据按出处保留，插入论文的图件放在仓库内。详见[图件路径](figures.md)和[跨稿归档](iterations.md#跨稿共享与归档)。
+根目录的忽略规则只列出本项目的作者资料、模板、文献 PDF 与生成物。添加其他格式的受限材料时先检查授权和路径，提交前逐项确认差异。
+
+在 `source/chapters/ch01.md` 中用 `../../figures/samples/group-a.svg` 引图。地址相对分章目录，装配为根目录下的 `draft.md` 时自动改为 `figures/samples/group-a.svg`。可[复现演示](../assets/demo/README.md)查看实际效果。图件按稳定主题分子目录，正文和附录可引用同一文件。直接使用原始导出时无需重复备份同字节图片。修改过的版本应能追溯原件和处理过程。原始证据按出处保留，插入论文的图件放在仓库内。详见[图件路径](figures.md)和[跨稿归档](iterations.md#跨稿共享与归档)。
 
 ## 私有资料由作者在本机合入
 
@@ -182,7 +190,7 @@ $work
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-only
 ~~~
 
-打开 `$work` 下的 `draft.md` 阅读完整版。需要两版时，给上面的装配命令加 `--all-editions`，起步示例还会生成 `draft_no_appendix.md`。两版共用同一组分章。再次装配若提示派生稿与源稿不一致，先保留其中独立修改。确认派生稿可替换后，按[单版装配](markdown.md#分章装配与预览)用 `assemble_md.py` 逐版更新。
+打开 `$work` 下的 `draft.md` 阅读完整版。再次装配若提示派生稿与源稿不一致，先保留其中独立修改。确认派生稿可替换后，按[单版装配](markdown.md#分章装配与预览)用 `assemble_md.py` 逐版更新。
 
 在源文件中记录写作提示、附录指引和引文时，可参考下面的片段。不要把它直接追加到现有章节。
 
@@ -198,9 +206,9 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 
 ### 3. 准备模板，导出 DOCX
 
-从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在 `$root/templates/` 放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
+从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在 `$root/source/templates/` 放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
 
-这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成交互式分章统计，第二条只读核对已有成品。如需两版，在首次导出和后续复核时都加 `--all-editions`。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
+这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成交互式分章统计，第二条只读核对已有成品。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
 
 ~~~powershell
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --strict-cover --stats-dir counts/release
@@ -209,22 +217,21 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --strict-cover
 
 | 版本 | Word 文件 | 核验摘要 |
 | --- | --- | --- |
-| 完整版（默认） | `build/thesis.docx` | `validation/edition.json` |
-| 无附录版（选中时） | `build/thesis_no_appendix.docx` | `validation/no_appendix/edition.json` |
+| 新建稿（默认含附录） | `build/待填中文题名.docx` | `validation/edition.json` |
 
 以上路径相对示例工作区。`--strict-cover` 检查封面容量，允许示例信息留空。要嵌入已有的本地图件，请给导出和复核都加 `--embed-images`。脚本离线核对文档结构、引用和图件，不启动 Word。实际分页、字体和域刷新结果仍需作者在本机确认。
 
 ## 不导出 Word 也能比较章节字数
 
-统计读取清单列出的所有正文。选中任一含附录版时还会读取全部附录。`--section` 仅筛选结果。第一条显示完整版统计 JSON，第二条用 Markdown 列出第 1.1 节及其子节。第三条沿用第 2 步的 `$manifest`，在工作稿内新建 `counts/review-1/`，写出两版对照网页、JSON、CSV 与 Markdown。
+统计读取清单列出的所有正文。选中任一含附录版时还会读取全部附录。`--section` 仅筛选结果。第一条显示完整版统计 JSON，第二条用 Markdown 列出第 1.1 节及其子节。第三条沿用第 2 步的 `$manifest`，在工作稿内新建 `counts/review-1/`，写出分章统计网页、JSON、CSV 与 Markdown。
 
 ~~~powershell
 python -B -X utf8 scripts/export_editions.py --manifest assets/starter/manifest.json --stats-only
 python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.json --section 1.1 --format md
-python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions --out-dir counts/review-1 --format csv --format md
+python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1 --format csv --format md
 ~~~
 
-用浏览器打开 `index.html`，搜索标题、展开章节或切换「仅直属」与「含下级」。附录单列。脚本或 AI 可直接读同目录的 `chapters.json`，按节点查字数、段数、两版差值与源行范围。报告不含原段落和写作计划，分享前仍需检查标题与文件名。详见[分章统计与数据字段](chapter-stats.md)。
+用浏览器打开 `index.html`，搜索标题、展开章节或切换「仅直属」与「含下级」。附录单列。脚本或 AI 可直接读同目录的 `chapters.json`，按节点查字数、段数与源行范围。报告不含原段落和写作计划，分享前仍需检查标题与文件名。详见[分章统计与数据字段](chapter-stats.md)。
 
 普通 Word 导出始终生成基于成品的 `body_stats.json` 和 `BODY_STATS.md`。`--stats-dir` 生成的报告按分章 Markdown 计算，也可与 `--assemble-only`、`--stats-only` 搭配。详见[导出组合](editions.md#选择产物)。
 
@@ -234,16 +241,9 @@ python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions -
 
 ## 选择导出版本
 
-[清单](../assets/starter/manifest.json)须有 `editions`。装配、Word 导出、分章统计和作者导出默认选择唯一的 `include_appendices: true` 项。没有或有多个含附录版时，请明确选择。版本名由清单定义。
+日常装配、导出和统计无需选版。新建清单只含一份保留附录的稿件。新建工程用 `word_config.json` 的 `paths.docx` 指定 `build/{title}.docx`。改中文题名后，下次编译会采用新文件名。需要指定交付名时，可改成固定路径。独立的公开演示工程采用固定名 `build/thesis.docx`。详见[输出路径](editions.md#输出路径)。
 
-`assemble_md.py` 每次只装配一个版本，最多传一次 `--edition`，不支持 `--all-editions`。多版 Markdown 装配请用 `export_editions.py --assemble-only`。下表适用于 `export_editions.py`、`chapter_stats.py` 和作者检查与导出。
-
-| 需要的版本 | 添加到命令末尾的参数 |
-| --- | --- |
-| 仅完整版 | 无 |
-| 指定某一版 | `--edition no_appendix`，换成清单中的键 |
-| 选定多个版本 | 重复使用 `--edition`，每次写一个不同键 |
-| 全部版本 | `--all-editions`，与 `--edition` 互斥 |
+另有交付要求时才[配置特殊版本](editions.md#选择版本)。可选版与 Git 中的[稿号和轮次](iterations.md#用提交记录一轮)分别管理。
 
 ## 写作与核验
 

@@ -21,6 +21,7 @@ from word_media import image_path
 
 SUMMARY = "checkpoint.json"
 STATS = ("chapters.json", "index.html")
+REVIEW = ("review.json", "review.html")
 STATS_DIR = ".checkpoint-stats"
 
 
@@ -94,7 +95,10 @@ def snapshot(root, stage, commit):
             require(value == ".")
         else:
             public_path(value)
-    specs = selected_profiles(source, cfg, None, False)
+    # Names must come from the same committed bytes as the assembled manuscript.
+    require(public_path(source["title"]).suffix.lower() == ".md")
+    fetch([source["title"]])
+    specs = selected_profiles(source, cfg, None, False, root=stage)
     (edition, spec), = specs.items()
     for name in (spec["draft"], spec["docx"], spec["audit_dir"], *spec["outputs"].values()):
         public_path(name)
@@ -102,8 +106,8 @@ def snapshot(root, stage, commit):
              *(row["file"] for row in source["body"])]
     require(all(public_path(name).suffix.lower() == ".md" for name in texts))
     fetch(texts)
-    if "materials/figures.json" in entries:
-        fetch(["materials/figures.json"])
+    if "figures/index.json" in entries:
+        fetch(["figures/index.json"])
     if "references_library" in source:
         name = source["references_library"]
         require(public_path(name).suffix == ".json" and name not in hashes)
@@ -166,7 +170,7 @@ def tool_version(root, commit):
     scripts = [p for p in sorted((SKILL / "scripts").glob("*.py")) if not p.name.startswith("test_")]
     code = {p.name: digest(read(p)) for p in scripts}
     version = {"version": read(SKILL / "VERSION").decode().strip(), "scripts_sha256": digest(encode(code))}
-    line = git(root, "ls-tree", commit, "--", "tools/uestc-thesis-md")
+    line = git(root, "ls-tree", commit, "--", ".agents/skills/uestc-thesis-md")
     pinned = line.split()[2] if line.startswith("160000 commit ") else None
     if (SKILL / ".git").exists():
         repository(SKILL, empty=False)
@@ -194,7 +198,10 @@ def existing(dest, commit, spec):
             "已有目录属于其他交付。")
     names = {Path(spec["draft"]).name, Path(spec["docx"]).name}
     found = set(old["outputs"])
-    require(found.issubset(names.union(STATS)) and set(STATS) <= found and found & names)
+    required = set(STATS + REVIEW)
+    require(found.issubset(names | required) and required <= found and found & names)
+    require(old["mode"] in ("markdown", "word") and
+            (Path(spec["docx"]).name in found) == (old["mode"] == "word"))
     require({p.name for p in dest.iterdir()} == found | {SUMMARY}, "已有交付目录包含其他文件。")
     for name in found:
         require(digest(read(dest / name, private=True)) == old["outputs"][name],
@@ -216,6 +223,93 @@ def print_inventory(stage, spec, docx_sha256):
         images.append(row)
     require(len(images) == art["embedded"])
     return {"chapters": audit["title_counts"]["chapters"], "embedded": len(images), "images": images}
+
+
+def review_outputs(stage, manifest, spec):
+    """Inspect only the captured commit. No profile discovery, source excerpts or absolute links."""
+    from review import Review
+    args = argparse.Namespace(manifest=str(stage / "manifest.json"), chapter=None, source=None,
+                              project=True, strict=False)
+    report = Review(120).result(args)
+    report.update(schema="thesis-review/1", commit=manifest["commit"],
+                  mode=manifest["mode"], edition=manifest["edition"])
+    manifest["review"] = {k: report[k] for k in ("errors", "warnings", "suggestions")}
+    links = [(Path(spec[key]).name, label) for key, label in (("docx", "Word 稿"), ("draft", "合稿"))
+             if Path(spec[key]).name in manifest["outputs"]]
+    return {"review.json": encode(report), "review.html": review_html(report, links)}
+
+
+def review_html(report, links):
+    from html import escape
+    from urllib.parse import quote
+
+    def h(value):
+        return escape(str(value), quote=True)
+
+    links = [*links, ("index.html", "字数树"), ("chapters.json", "字数明细"),
+             ("review.json", "诊断数据"), (SUMMARY, "核验回执")]
+    nav = "".join(f'<a href="./{quote(name, safe="")}">{h(label)}</a>' for name, label in links)
+    rows = []
+    for level, title in (("error", "错误"), ("warning", "警告"), ("suggestion", "建议")):
+        issues = [item for item in report["issues"] if item["level"] == level]
+        rows.append(f'<section><h2>{title} <small>{len(issues)}</small></h2>')
+        if issues:
+            rows.append('<table><thead><tr><th>源文件与行号</th><th>检查项</th><th>提示</th></tr></thead><tbody>')
+            for item in issues:
+                rows.append(f'<tr><td><code>{h(item["file"])}:{h(item["line"])}</code></td>'
+                            f'<td>{h(item["code"])}</td><td>{h(item["message"])}</td></tr>')
+            rows.append('</tbody></table>')
+        else:
+            rows.append('<p>本次未检出。</p>')
+        rows.append('</section>')
+    mode = "已生成 Word 稿" if report["mode"] == "word" else "仅装配，尚未生成 Word 稿"
+    scope = "、".join(h(name) for name in report["performed"]) or "无"
+    limits = "、".join(h(name) for name in report["skipped"] + report["manual"])
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>分章审阅 · {h(report['commit'][:12])}</title>
+<style>
+body{{max-width:68rem;margin:auto;padding:2rem 5%;background:#fafaf7;color:#1d313d;
+font:16px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}}
+h1,h2{{line-height:1.25}}small,code{{color:#425f70}}nav{{display:flex;flex-wrap:wrap;gap:1em}}
+a{{color:#035e60;text-underline-offset:.2em}}section{{margin-top:2em}}
+table{{border-collapse:collapse;width:100%;background:white}}th,td{{padding:.6em;text-align:left;
+vertical-align:top;border-bottom:1px solid #cbd7d7}}th{{background:#e4eeed}}th:first-child{{width:34%}}
+</style></head><body><main>
+<h1>分章审阅</h1>
+<p>提交 <code>{h(report['commit'])}</code> · {h(report['edition'])} · {mode}</p>
+<nav>{nav}</nav>
+<h2>检查范围</h2>
+<p>{scope}。正文与附录共 {len(report['files'])} 份，短节提示阈值为 {h(report['min_han'])} 个汉字。</p>
+<p>仍需人工复核的内容包括{limits}。未渲染或刷新域。行号对应此提交中的源文件。</p>
+{''.join(rows)}
+</main></body></html>
+""".encode("utf-8")
+
+
+def upgrade(dest, pending, old, name, content, diagnostics):
+    """Preserve the original draft and stats. Restore verified Markdown reports on failure."""
+    prior = decode(old)["outputs"]
+    saved = {key: read(dest / key, private=True) for key in REVIEW}
+    require(all(digest(data) == prior[key] for key, data in saved.items()))
+    replaced = []
+    write(dest / name, content)
+    try:
+        for key in REVIEW:
+            require(read(dest / key, private=True) == saved[key])
+            os.replace(pending / key, dest / key)
+            replaced.append(key)
+        require(read(dest / SUMMARY, private=True) == old)
+        os.replace(pending / SUMMARY, dest / SUMMARY)
+    except Exception:
+        for key in reversed(replaced):
+            if read(dest / key, private=True) == diagnostics[key]:
+                write(pending / key, saved[key])
+                os.replace(pending / key, dest / key)
+        if read(dest / name, private=True) == content:
+            (dest / name).unlink()
+        raise
 
 
 def checkpoint(value, assemble_only=False):
@@ -269,6 +363,8 @@ def checkpoint(value, assemble_only=False):
                         draft_sha256=report["sha256" if assemble_only else "draft_sha256"],
                         scope="仅离线装配与统计，未生成 Word。" if assemble_only else
                               "离线 Word 结构、图件和字数核对，未渲染、分页或刷新域。")
+        diagnostics = review_outputs(stage, manifest, spec)
+        files.update({filename: digest(data) for filename, data in diagnostics.items()})
         if not assemble_only:
             manifest["artwork"] = print_inventory(stage, spec, report["docx_sha256"])
         require(git(root, "rev-parse", "--verify", "HEAD").strip() == commit,
@@ -281,12 +377,10 @@ def checkpoint(value, assemble_only=False):
         pending.mkdir()
         try:
             write(pending / SUMMARY, encode(manifest))
+            for filename, data in diagnostics.items():
+                write(pending / filename, data)
             if old:
-                # The only replaceable file is our verified Markdown receipt.
-                write(dest / name, content)
-                require(read(dest / SUMMARY, private=True) == old)
-                os.replace(pending / SUMMARY, dest / SUMMARY)
-                pending.rmdir()
+                upgrade(dest, pending, old, name, content, diagnostics)
             else:
                 for filename, data in {**stats, name: content}.items():
                     write(pending / filename, data)
@@ -294,7 +388,7 @@ def checkpoint(value, assemble_only=False):
                 pending.rename(dest)
         finally:
             if ordinary(pending, missing=True) is not None:
-                for leaf in (SUMMARY, *STATS, name):
+                for leaf in (SUMMARY, *STATS, *REVIEW, name):
                     if ordinary(pending / leaf, missing=True) is not None:
                         (pending / leaf).unlink()
                 pending.rmdir()

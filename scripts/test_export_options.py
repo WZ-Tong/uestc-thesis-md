@@ -8,6 +8,8 @@ import shutil
 import tempfile
 import unittest
 
+from test_edition_fixture import enable_dual_editions
+
 import chapter_stats
 import assemble_md
 from editions import select_editions
@@ -27,7 +29,7 @@ class ExportOptions(unittest.TestCase):
         self.root = Path(temp.name).resolve() / 'project'
         shutil.copytree(STARTER, self.root)
         self.manifest = self.root / 'manifest.json'
-        self.source = json.loads(self.manifest.read_text('utf8'))
+        self.source = enable_dual_editions(self.manifest)
         self.config = self.root / self.source['config']
 
     def invoke(self, *args, fail=False, entry=main):

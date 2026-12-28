@@ -173,7 +173,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     config_path = config_override.resolve() if config_override else resolve(root, manifest['config'])
     config = json.loads(read(config_path))
     edits=[]
-    choices=profiles(manifest,config)
+    choices=profiles(manifest,config,root=root)
     edition, = select_editions(choices, [edition] if edition is not None else None)
     spec=choices[edition]
     include=spec['include_appendices']

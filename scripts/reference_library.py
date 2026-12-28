@@ -1,11 +1,13 @@
-"""管理分章稿的文献库。migrate 默认只预览，check 不打开附件，除非指定 --verify-files。"""
+"""管理分章稿的文献库。migrate、rename 和 items 默认只预览，check 不打开附件，除非指定 --verify-files。"""
 import argparse
 from contextlib import ExitStack
 from hashlib import sha256
 from html import escape
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import stat
 from urllib.parse import quote, urlsplit
 from uuid import uuid4
@@ -14,7 +16,7 @@ from private_export import Refusal, decode, encode, explicit, ordinary, read, re
 from word_notes import SLUG
 
 
-DEFAULT = "library/metadata.json"
+DEFAULT = "references/metadata.json"
 
 
 def public(name):
@@ -39,6 +41,26 @@ def url(record, key):
         parts = urlsplit(value)
         if parts.scheme not in ("https", "http") or not parts.hostname or parts.username is not None:
             raise ValueError("文献链接须为不含账号的 HTTP(S) 地址 " + key)
+
+
+def attachment_path(name):
+    path = public(name)
+    if (len(path.parts) != 1 or path.name.startswith(".")
+            or path.name.casefold() in ("readme.md", "catalog.md", "metadata.json")
+            or not re.fullmatch(r"\.[A-Za-z0-9]+", path.suffix)):
+        raise ValueError("附件须直接放在 references/ 下，须有扩展名并避开库文件名")
+    return path
+
+
+def attachment_hash(path):
+    info = ordinary(path)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise ValueError("附件须为普通本地文件")
+    digest = sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024*1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def validate(data, directory, *, verify=False):
@@ -67,7 +89,7 @@ def validate(data, directory, *, verify=False):
             if not isinstance(item, dict) or not re.fullmatch("[a-f0-9]{64}", item.get("sha256", "")):
                 raise ValueError("附件须提供小写 SHA-256 " + key)
             url(item, key)
-            path = public(item["path"])
+            path = attachment_path(item["path"])
             canonical = path.as_posix().casefold()
             if canonical in files and files[canonical] != item["sha256"]:
                 raise ValueError("同一附件的指纹不一致 " + key)
@@ -77,17 +99,11 @@ def validate(data, directory, *, verify=False):
                 continue
             target = directory / path
             try:
-                info = ordinary(target)
+                digest = attachment_hash(target)
             except FileNotFoundError:
                 result["missing"].append(dict(key=key, path=path.as_posix()))
                 continue
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise ValueError("附件须为普通本地文件 " + key)
-            digest = sha256()
-            with target.open("rb") as stream:
-                for chunk in iter(lambda: stream.read(1024*1024), b""):
-                    digest.update(chunk)
-            if digest.hexdigest() != item["sha256"]:
+            if digest != item["sha256"]:
                 raise ValueError("附件 SHA-256 不匹配 " + key)
             result["verified"] += 1
     return result
@@ -360,6 +376,120 @@ def migrate(manifest, *, keys=None, metadata=None, write=False):
                 files=[p.relative_to(root).as_posix() for p in changes])
 
 
+def managed(manifest):
+    source = read_json(manifest)
+    if library_path(source).as_posix() != DEFAULT:
+        raise ValueError("批处理仅支持稿件根目录的 " + DEFAULT)
+    path = manifest.parent / DEFAULT
+    original = read(path, private=True)
+    data = decode(original)
+    validate(data, path.parent)
+    return path, original, data
+
+
+def build_directory(root, *, create):
+    """Never follow a symlink/junction when preparing ignored local outputs."""
+    for directory in (root / "build", root / "build/references"):
+        if not ordinary(directory, missing=True):
+            if not create:
+                return None
+            directory.mkdir()
+        if not stat.S_ISDIR(ordinary(directory).st_mode):
+            raise ValueError("文献输出位置须为本机目录")
+    return directory
+
+
+def items(manifest, *, write=False):
+    """Export derived records on demand, without opening or copying attachments."""
+    path, original, data = managed(manifest)
+    digest = sha256(original).hexdigest()
+    available = build_directory(manifest.parent, create=write)
+    parent = manifest.parent / "build/references/items"
+    target = parent / digest[:16]
+    payloads = {target / public(key + ".json"): encode(dict(
+                    key=key, metadata_sha256=digest, record=row))
+                for key, row in data["records"].items()}
+    if available and ordinary(parent, missing=True) and ordinary(target, missing=True):
+        for existing in target.iterdir():
+            if existing not in payloads or read(existing, private=True) != payloads[existing]:
+                raise ValueError("逐条快照已有不同内容，不覆盖")
+    if write:
+        target.mkdir(parents=True, exist_ok=True)
+        ordinary(target)
+        for file, payload in payloads.items():
+            if ordinary(file, missing=True):
+                if read(file, private=True) != payload:
+                    raise ValueError("快照已发生变化，不覆盖")
+            else:
+                with file.open("xb") as stream:
+                    stream.write(payload)
+    return dict(mode="write" if write else "preview", records=len(payloads),
+                directory=target.relative_to(manifest.parent).as_posix(), metadata_sha256=digest)
+
+
+def rename(manifest, *, write=False):
+    """Plan all canonical names first. Publish verified copies before archiving originals."""
+    path, original, data = managed(manifest)
+    base = path.parent
+    occupied = {p.name.casefold() for p in base.iterdir()}
+    inputs, outputs, changes = set(), set(), []
+    for key, row in data["records"].items():
+        for number, item in enumerate(row.get("attachments", []), 1):
+            src = attachment_path(item["path"])
+            stem = key if number == 1 else f"{key}-{number}"
+            dst = attachment_path(stem + src.suffix)
+            if src.name.casefold() in inputs or dst.name.casefold() in outputs:
+                raise ValueError("附件来源重复或目标文件名冲突 " + key)
+            inputs.add(src.name.casefold())
+            outputs.add(dst.name.casefold())
+            if src.name != dst.name:
+                if dst.name.casefold() in occupied:
+                    raise ValueError("目标已存在，不覆盖 " + dst.name)
+                changes.append(dict(key=key, source=src.as_posix(), target=dst.as_posix(),
+                                    sha256=item["sha256"]))
+                item["path"] = dst.as_posix()
+    # Only open attachments after all registered paths have passed the checks above.
+    report = validate(decode(original), base, verify=True)
+    report.update(mode="write" if write else "preview", changes=changes)
+    if not write or not changes:
+        return report
+    if report["missing"]:
+        raise ValueError("本机缺少登记附件，未执行更名")
+    backup = build_directory(manifest.parent, create=True) / ("backup-" + uuid4().hex)
+    backup.mkdir()
+    with (backup / "metadata.json").open("xb") as stream:
+        stream.write(original)
+    report.update(backup=backup.relative_to(manifest.parent).as_posix(), warnings=[])
+    with ExitStack() as rollback:
+        for change in changes:
+            src, dst = base / change["source"], base / change["target"]
+            ordinary(src)
+            with src.open("rb") as source, dst.open("xb") as target:
+                ident = dst.lstat()
+                rollback.callback(restore_copy, dst, ident, backup)
+                shutil.copyfileobj(source, target)
+            if attachment_hash(dst) != change["sha256"]:
+                raise ValueError("新文件 SHA-256 不匹配，原件不变")
+        publish({path: encode(data)}, {path: original})
+        rollback.pop_all()
+    # If an original changed after publication, keep it untouched alongside the new copy.
+    for change in changes:
+        src, dst = base / change["source"], base / change["target"]
+        try:
+            if attachment_hash(src) != change["sha256"] or attachment_hash(dst) != change["sha256"]:
+                raise ValueError("指纹已变化")
+            src.rename(backup / change["source"])
+        except (OSError, ValueError, Refusal):
+            report["warnings"].append("已更新题录，原件未归档，请检查 " + change["source"])
+    return report
+
+
+def restore_copy(path, ident, backup):
+    """Retain a failed copy for diagnosis. Never remove an unrelated file on rollback."""
+    if path.exists() and os.path.samestat(path.lstat(), ident):
+        path.rename(backup / (".incomplete-" + path.name))
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     actions = cli.add_subparsers(dest="action", required=True)
@@ -370,6 +500,10 @@ def main():
     move.add_argument("--keys", help="旧 ref-01 到新稳定键的 JSON 对象")
     move.add_argument("--metadata", help="已有候选库，逐项比对原题录")
     move.add_argument("--write", action="store_true")
+    for name in ("rename", "items"):
+        action = actions.add_parser(name, allow_abbrev=False)
+        action.add_argument("--manifest", required=True)
+        action.add_argument("--write", action="store_true")
     for action in (check, move):
         action.add_argument("--manifest", required=True)
     args = cli.parse_args()
@@ -380,6 +514,8 @@ def main():
             if args.format=="md":
                 print(report)
                 return
+        elif args.action in ("rename", "items"):
+            report = (rename if args.action == "rename" else items)(path, write=args.write)
         else:
             report = migrate(path,keys=explicit(args.keys) if args.keys else None,
                              metadata=explicit(args.metadata) if args.metadata else None,

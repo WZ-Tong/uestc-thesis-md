@@ -9,6 +9,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+from test_edition_fixture import dual_editions
+
 from assemble_md import assemble, SOURCE_NOTES_START
 from overview import load_sections, main, markdown, parse_overview, select_sections, strip_overview
 
@@ -145,7 +147,7 @@ class ProjectTest(unittest.TestCase):
 
     def test_both_editions_and_preview(self):
         cfg = json.loads((STARTER / "word_config.json").read_text("utf8"))
-        self.data = json.loads((STARTER / "manifest.json").read_text("utf8"))
+        self.data = dual_editions(json.loads((STARTER / "manifest.json").read_bytes()))
         cfg["sections"]["front_order"] = ["abstract_zh"]
         self.data["front"] = {"abstract_zh": {"file": "abstract.md", "keywords": "keywords_zh",
                                               "separator": "；", "character_limit": 2}}

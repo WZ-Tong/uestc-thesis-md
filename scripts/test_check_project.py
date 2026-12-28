@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+from test_edition_fixture import enable_dual_editions
+
 from check_project import Check
 
 
@@ -102,6 +104,7 @@ class ProjectTests(unittest.TestCase):
         self.issue('heading-number')
 
     def test_missing_appendix_scope(self):
+        enable_dual_editions(self.man)
         line = self.append('另见附录Z。')
         self.assertEqual(self.issue('appendix-leak')['line'],line)
         self.assertEqual(self.issue('target')['line'],line)
@@ -119,7 +122,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(self.issue('appendix-only')['line'],line)
 
     def test_invalid_edition(self):
-        m = json.loads(self.man.read_text('utf8'))
+        m = enable_dual_editions(self.man)
         m['editions']['no_appendix']['draft'] = 'draft.md'
         self.man.write_text(json.dumps(m),'utf8')
         self.issue('editions')
@@ -160,7 +163,7 @@ class ProjectTests(unittest.TestCase):
     def test_duplicate_citation_and_late_first_use(self):
         self.append('重复[^ref-uestc-thesis][^ref-uestc-thesis]。')
         self.issue('citation-repeat')
-        library = self.root/'library/metadata.json'
+        library = self.root/'references/metadata.json'
         data = json.loads(library.read_bytes())
         data['records']['extra'] = {'citation':'新来源。'}
         library.write_text(json.dumps(data), 'utf8')
@@ -168,6 +171,7 @@ class ProjectTests(unittest.TestCase):
         self.issue('first-citation')
 
     def test_two_edition_projection(self):
+        enable_dual_editions(self.man)
         self.append('<!-- appendix-only -->\n详见附录A。\n<!-- /appendix-only -->')
         result = self.check()
         self.assertTrue(result['ok'],result)
@@ -184,7 +188,7 @@ class ProjectTests(unittest.TestCase):
         demo = HERE.parent/'assets/demo'
         for folder in ('frontmatter', 'chapters', 'appendices', 'backmatter', 'figures'):
             shutil.copytree(demo/folder, self.root/folder, dirs_exist_ok=True)
-        shutil.copyfile(demo/'materials/figures.json',self.root/'materials/figures.json')
+        shutil.copyfile(demo/'figures/index.json',self.root/'figures/index.json')
         man = json.loads(self.man.read_bytes())
         man['body'].insert(1, dict(kind='chapter', file='chapters/ch02.md', toc=True))
         self.man.write_text(json.dumps(man), 'utf8')

@@ -129,7 +129,7 @@ def main():
     a=parser.parse_args()
     try:
         a.config,cfg=load_config(a.config)
-        paths=configured_paths(a.config,cfg,a.project_root)
+        paths=configured_paths(a.config,cfg,a.project_root,draft=a.from_draft)
     except (ValueError,KeyError,OSError) as e:
         parser.error(str(e))
     a.from_draft=a.from_draft or paths["draft"]

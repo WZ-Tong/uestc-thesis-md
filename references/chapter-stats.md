@@ -10,7 +10,7 @@ python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.js
 
 ## 统计工作稿
 
-按[运行设置](../SKILL.md#运行)把 `$manifest` 指向自己的清单。默认统计唯一的含附录版。脚本读取全部 `kind: chapter` 文件，选版包含附录时还读全部 `kind: appendix`。不读封面配置、致谢、成果、文献表和图件。先确认分类及路径正确。`--section` 在读完这些文件后才筛选，不能用来限制读取权限。
+按[运行设置](../SKILL.md#运行)把 `$manifest` 指向自己的清单。默认统计唯一的含附录版。脚本读取全部 `kind: chapter` 文件，选版包含附录时还读全部 `kind: appendix`。仅做统计不需要致谢、成果、文献表或图件。保存报告时会校验配置的输出路径，如含 `{title}` 还会读取题名首行以防止重名。先确认分类及路径正确。`--section` 在读完这些文件后才筛选，不能用来限制读取权限。
 
 ~~~powershell
 & $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest
