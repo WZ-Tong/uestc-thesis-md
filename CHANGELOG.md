@@ -1,3 +1,9 @@
+# 18.3.0 默认完整版与按需统计
+
+- **默认行为变化**　[版本选择](references/editions.md)按清单中唯一的 `include_appendices: true` 确定完整版。需要全部版本时显式传 `--all-editions`，也可重复传 `--edition`。清单须声明版本表。
+- [导出与字数统计](references/chapter-stats.md)支持仅统计、仅装配或与 Word 一起生成统计报告。除交互网页和 JSON 外，按需输出 CSV 和 Markdown。
+- [本机私有导出](references/private.md)只保留所选 Word，并在独立私有输出目录使用配置中的相对文件路径。
+
 # 18.2.0 分章字数报告与公式检查
 
 - [分章统计](references/chapter-stats.md)直接读取 Markdown，按层级比较各版的直属和累计汉字数、段数与差值。默认输出 JSON，可在新目录同时生成离线交互网页和 `chapters.json`。

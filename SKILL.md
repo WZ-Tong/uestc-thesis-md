@@ -1,11 +1,15 @@
 ---
 name: uestc-thesis-md
-description: 编辑电子科技大学中文学术硕士论文 Markdown，定位章节，检查引用、图表和公式，交接修订，生成分章字数对比报告，导出并核验单篇、完整版或无附录版 DOCX。
+description: 编辑电子科技大学中文学术硕士论文 Markdown，定位章节，检查引用、图表和公式，交接修订，按需导出分章字数与交互报告，默认生成含附录的完整版 DOCX，支持单篇和指定版本导出与核验。
 ---
 
 # 电子科技大学学术硕士论文
 
 默认只处理用户指定的公开或脱敏稿。不要查找、读取或回显个人资料、私有目录及私有成品。真实题名、封面、致谢和成果由作者按[本机私有导出](references/private.md)自行填写、检查和导出，不代跑 `private_export.py`。只有作者主动选择并授权提供脱敏提纲，才据此代拟致谢。成果只润色作者给出的事实，不推断署名、归属或发表状态。个人资料不入库，不自动外发。
+
+**默认只导出完整版。** 分章项目须显式声明 `editions`。选择唯一的 `include_appendices: true` 项，不按键名或先后推断。若无法确定唯一完整版且用户未指定范围，先说明可选版本。
+
+`assemble_md.py` 每次只装配一个版本，最多传一次 `--edition`，不支持 `--all-editions`。多版 Markdown 装配请用 `export_editions.py --assemble-only`。`export_editions.py`、`chapter_stats.py` 和作者本机私有检查与导出可重复使用 `--edition` 指定不同清单键，或用 `--all-editions` 选择全部。
 
 接手先读论文根 `README.md` 顶部「接手」，核对分章、合稿与作者另存稿的独立修改。建稿、迭代、并行协作、审阅交接、逐条回应及独立复核见[论文迭代与交接](references/iterations.md)。新建时只取 [starter](assets/starter/manifest.json) 所需的配置、清单与示例到可写工作目录，替换示例，勿将私人稿件及成品写入安装目录。
 
@@ -15,7 +19,7 @@ description: 编辑电子科技大学中文学术硕士论文 Markdown，定位�
 - 编辑公开示例题名、摘要、各级标题、表格、公式与文献时，读 [Markdown 语法与清单](references/markdown.md)。行内关系写在同一对美元符内，独立公式用单行 `$$ n=a+b \tag{1-1} $$`。装配、预览同步及新建 Word 自动检查[公式写法](references/markdown.md#表格及公式)。旧稿只读核对保留兼容行为，不能替代新稿检查。中英文摘要分别以独立关键词段落结束。保留用户要求单列的结构栏目，依据研究问题和证据决定其他章节的拆分与合并。重排后同步章、节、附录、题注、公式及正文指代。
 - 编排插图时，读 [图片链接、分图与矢量格式](references/figures.md)。可直接按 [章节示例](assets/starter/thesis/chapter.md) 写标准图片链接。待补地址留空，分图另加布局注释和一条父题。使用 [逐图素材清单](assets/starter/materials/figures.json) 时，同步图号和相邻注释。
 - 导出前核对 [配置](assets/starter/word_config.json) 的路径、封面字段和模板指纹。已有 `shared/templates/` 时，新稿核对指纹后按[迭代说明](references/iterations.md)直接读取共享模板。否则仍用工作目录下的 `templates/` 存放学术硕士封面和论文撰写规范。模板不随包分发，缺失时仍可完成 Markdown 装配及图件预检。封面、域、诊断、统计与可选页码核对见 [Word 导出与核验](references/word.md)。
-- 需要同一份正文导出多个版本时，先读 [多版本装配](references/editions.md)。给正文中的附录专用语句加成对注释。正式导出时在仅含必要输入的新工作副本中用安装目录的 `export_editions.py` 完成分版装配、重建、独立核验及统计，跳过下方单稿生成步骤。保留历史输出及作者另存文件。
+- 分章项目导出前先读 [多版本装配](references/editions.md)。给正文中的附录专用语句加成对注释。正式导出时在仅含必要输入的新工作副本中用安装目录的 `export_editions.py` 完成分版装配、重建、独立核验及统计，跳过下方单稿生成步骤。保留历史输出及作者另存文件。
 
 ## 运行
 
@@ -40,18 +44,27 @@ $docx = [IO.Path]::GetFullPath($cfg.paths.docx, $work)
 & $python -B -X utf8 scripts/chapter_stats.py --manifest $env:THESIS_MANIFEST --section 1.1
 ~~~
 
-1. 分章稿先只读检查。若派生稿缺失或已过期，先确认合稿没有独立改动，再去掉 `--check` 执行一次装配，随后复查。单篇稿直接使用配置中的 `paths.draft`，跳过装配及素材清单同步。
+## 分章项目导出
 
-新分章工程使用清单的 `source_link_base: source`，让每个源稿就地预览。需要同步分章文献定义时，用 `--sync-source-citations` 装配。直接调用安装目录内的脚本，运行目录和输入输出由项目配置决定。不要把技能目录、通用脚本或便携包复制到论文工程。
+先保全合稿和成品中的独立修改。新建项目使用 `source_link_base: source`。需要同步预览定义时在有备份的副本中使用 `assemble_md.py --sync-preview`，再用 `--check-preview` 复查。使用安装目录的脚本，不把技能树、通用脚本或便携包复制到论文工程。
+
+只统计分章时运行第一条。需要 Word 时在仅含输入的新工作副本运行第二条，统计目录换成未占用的新路径。若无需额外的分章统计文件，省去 `--stats-dir`。只要合稿和目录则改用 `--assemble-only`，去掉嵌图与封面参数。
 
 ~~~powershell
-& $python -B -X utf8 scripts/assemble_md.py --check
+& $python -B -X utf8 scripts/export_editions.py --manifest $env:THESIS_MANIFEST --stats-only
+& $python -B -X utf8 scripts/export_editions.py --manifest $env:THESIS_MANIFEST --embed-images --strict-cover --stats-dir counts/release
 ~~~
 
-2. 有配套素材清单时，装配后执行第一条。需要嵌入原图时执行第二条，可一次给出多个分章或直接传入合稿路径。`check_figures.py` 需要显式传入配置。
+分章统计可选 `--format json`、`--format csv` 或 `--format md`。写统计目录时可重复指定 CSV 和 Markdown，同时保留网页及 JSON。只读复核用 `--check`，沿用原选版、嵌图和封面选项，不加统计目录。Word 自带的正文统计见各版报告目录。
+
+## 单篇稿件
+
+1. 单篇稿直接使用配置中的 `paths.draft`，无需装配或同步分章素材。
+
+
+2. 嵌入原图前检查合稿内的图片。
 
 ~~~powershell
-& $python -B -X utf8 scripts/figure_notes.py --notes (Join-Path $work 'materials/figures.json') --check
 & $python -B -X utf8 scripts/check_figures.py --config $env:THESIS_CONFIG ([IO.Path]::GetFullPath($cfg.paths.draft, $work))
 ~~~
 
