@@ -1,0 +1,176 @@
+"""Offline overview and assembly checks with synthetic chapters and the starter configuration."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from assemble_md import assemble, SOURCE_NOTES_START
+from overview import load_sections, main, markdown, parse_overview, select_sections, strip_overview
+
+
+STARTER = Path(__file__).resolve().parents[1] / "assets/starter"
+CHAPTER = """# 第一章 研究
+<!-- overview: 全章说明 -->
+## 1.1 模型
+文字
+<!-- plan:
+核对 ABC
+与样本数。 -->
+<!-- overview: 模型介绍 -->
+<!-- overview: 适用条件 -->
+### 1.1.1 推导
+正文
+## 1.10 结论
+<!-- plan: 补图 -->
+"""
+
+
+class ParserTest(unittest.TestCase):
+    def test_ranges_and_search(self):
+        text, rows = parse_overview(CHAPTER, "chapter.md")
+        self.assertEqual([("1", 1, 13), ("1.1", 3, 11), ("1.1.1", 10, 11), ("1.10", 12, 13)],
+                         [(r["number"], r["start"], r["end"]) for r in rows])
+        self.assertEqual(rows[1]["notes"][0],
+                         dict(kind="plan", text="核对 ABC\n与样本数。", start=5, end=7))
+        self.assertEqual(len(rows[1]["notes"]), 3)
+        self.assertNotIn("<!--", text)
+        self.assertEqual(select_sections(rows, "1.1"), rows[1:3])
+        self.assertEqual(select_sections(rows, "1.1", "abc"), [rows[1]])
+        self.assertEqual(select_sections(rows, query="正文"), [])
+        self.assertIn("概述未标注", markdown(rows[2:]))
+        self.assertIn("写作提示", markdown(rows))
+        self.assertIn("适用条件", markdown(rows))
+        self.assertEqual(parse_overview("# 第十二章 例\n")[1][0]["number"], "12")
+
+    def test_code_and_unrelated_comments(self):
+        raw = ("# 第一章 示例\r\n"
+               "`<!-- plan: 字面 -->` 和 ```<!-- overview: 保留 -->```\r\n"
+               "~~~markdown\r\n# 示例\r\n<!-- plan: 保留 -->\r\n~~~~\r\n"
+               "```\r\n<!-- overview: 保留 -->\r\n```\r\n"
+               "<!-- 素材 F1-1 -->\r\n<!-- 其他\r\n## 隐藏标题\r\n-->\r\n")
+        text, rows = parse_overview(raw + "  <!-- plan: 删除 -->  ")
+        self.assertEqual(text, raw)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["notes"][0]["text"], "删除")
+        self.assertEqual(strip_overview(text), raw)
+
+    def test_plain_notes_not_embeds(self):
+        _, rows = parse_overview("# 题目\n<!-- plan: ![图](x.jpg) & <tag> -->", "part_a.md")
+        self.assertIn("part_a.md", markdown(rows))
+        self.assertNotIn("![图]", markdown(rows))
+        self.assertNotIn("<tag>", markdown(rows))
+
+    def test_invalid(self):
+        for note in ("<!-- plan: -->", "<!-- overview: 未结束", "<!-- plan 想法 -->",
+                     "<!-- overview：错 -->", "<!-- /plan -->", "<!-- plan: <!-- abc --> -->",
+                     "<!-- plan: <!-- overview: 错 --> -->", "<!-- 其他 <!-- plan: 错 --> -->",
+                     "同行 <!-- plan: 错 -->", "<!-- overview: 错 --> 同行",
+                     "<!-- plan: 甲 --><!-- plan: 乙 -->", "<!- plan: 错 -->"):
+            with self.subTest(note=note), self.assertRaisesRegex(ValueError, "a.md 第2行"):
+                parse_overview("# 题目\n" + note, "a.md")
+        with self.assertRaises(ValueError):
+            strip_overview("<!-- plan: 无标题 -->")
+
+
+class ProjectTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve() / "paper"
+        self.root.mkdir()
+        self.file = self.root / "manifest.json"
+        self.chapter = self.root / "a.md"
+        self.chapter.write_text(CHAPTER, encoding="utf8")
+        (self.root / "b.md").write_text("# 附录 A 示例\n## A.1 说明\n", encoding="utf8")
+        self.data = {"body": [{"kind": "chapter", "file": "a.md"},
+                              {"kind": "acknowledgements", "file": "absent.md"},
+                              {"kind": "appendix", "file": "b.md"}]}
+        self.save()
+
+    def save(self):
+        self.file.write_text(json.dumps(self.data), encoding="utf8")
+
+    def cli(self, *args):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            main(["--manifest", str(self.file), *args])
+        return out.getvalue()
+
+    def test_cli_reads_only_listed_chapters(self):
+        before = list(self.root.iterdir())
+        self.assertIn("## 1.1 模型", self.cli())
+        self.assertEqual(before, list(self.root.iterdir()))
+        rows = json.loads(self.cli("--section", "A", "--json"))
+        self.assertEqual([r["number"] for r in rows], ["A", "A.1"])
+        self.assertTrue(all(r["source"] == "b.md" for r in rows))
+        self.cli("--section", "1.1", "--query", "abc", "--output", "out/items.json", "--json")
+        self.assertEqual(json.loads((self.root / "out/items.json").read_text("utf8")),
+                         load_sections(self.file)[1:2])
+        for name in ("a.md", "absent.md", "manifest.json", "out/items.json", "../escape.md"):
+            with self.subTest(name=name), self.assertRaises(SystemExit):
+                self.cli("--output", name)
+        self.assertEqual(self.chapter.read_text("utf8"), CHAPTER)
+        self.assertEqual(json.loads((self.root / "out/items.json").read_text("utf8")),
+                         load_sections(self.file)[1:2])
+        self.assertFalse((self.root.parent / "escape.md").exists())
+
+    def test_block_invalid_or_duplicate_sources(self):
+        for name in ("../outside.md", "C:/outside.md", "absent.md", "b.md", "a.txt"):
+            self.data["body"][0]["file"] = name
+            self.save()
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                load_sections(self.file)
+
+    def test_both_editions_and_preview(self):
+        cfg = json.loads((STARTER / "word_config.json").read_text("utf8"))
+        self.data = json.loads((STARTER / "manifest.json").read_text("utf8"))
+        cfg["sections"]["front_order"] = ["abstract_zh"]
+        self.data["front"] = {"abstract_zh": {"file": "abstract.md", "keywords": "keywords_zh",
+                                              "separator": "；", "character_limit": 2}}
+        self.data["title"] = "title.md"
+        self.data["body"] = [{"kind": "chapter", "file": "a.md", "toc": True},
+                             {"kind": "references", "file": "refs.md"},
+                             {"kind": "appendix", "file": "b.md"}]
+        self.save()
+        for name, text in {"word_config.json": json.dumps(cfg), "title.md": "# 题名\n\n## Title\n",
+                           "refs.md": "# 参考文献\n\n[1] 测试题录。\n",
+                           "abstract.md": "# 摘要\n<!-- plan: 不计入字数 -->\n\n摘要\n\n**关键词：** 甲；乙；丙"}.items():
+            (self.root / name).write_text(text, encoding="utf8")
+        chapter = CHAPTER + ("<!-- plan: 附录Z，暂不引用[^ref-99] -->\n"
+                             "正文[^ref-01]。<!-- appendix-only -->见附录A。<!-- /appendix-only -->\n")
+        payload = chapter.replace("\n", "\r\n").encode("utf-8-sig")
+        self.chapter.write_bytes(payload)
+
+        def run(**kwargs):
+            out = StringIO()
+            with redirect_stdout(out):
+                assemble(self.file, None, False, **kwargs)
+            return json.loads(out.getvalue())
+
+        run(preview="sync")
+        synced = self.chapter.read_bytes()
+        self.assertTrue(synced.startswith(payload))
+        self.assertIn(SOURCE_NOTES_START.encode(), synced)
+        self.assertNotIn(b"[^ref-99]:", synced)
+        run(preview="check")
+        for edition, filename in (("full", "draft.md"), ("no_appendix", "draft_no_appendix.md")):
+            report = run(edition=edition)
+            draft = (self.root / "thesis" / filename).read_text("utf8")
+            self.assertNotIn("<!--", draft)
+            self.assertNotIn("暂不引用", draft)
+            self.assertEqual("见附录A" in draft, edition == "full")
+            self.assertEqual(report["endnote_definitions"], 1)
+            self.assertEqual(report["conditions"][0]["line"], len(chapter.splitlines()))
+            self.assertEqual(report["abstracts"]["abstract_zh"]["non_space_chars"], 2)
+        self.assertEqual(self.chapter.read_bytes(), synced)
+        self.chapter.write_bytes(synced.replace(b"<!-- plan:", b"<!-- plan ", 1))
+        broken = self.chapter.read_bytes()
+        with self.assertRaises(ValueError):
+            run(preview="sync")
+        self.assertEqual(self.chapter.read_bytes(), broken)
+
+
+if __name__ == "__main__":
+    unittest.main()

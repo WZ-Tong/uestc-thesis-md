@@ -1,0 +1,225 @@
+"""按清单提取正文与附录的标题、概述和写作提示。"""
+import argparse
+from bisect import bisect_right
+import html
+import json
+import os
+from pathlib import Path, PureWindowsPath
+import re
+
+
+# Tokenize in source order. Code spans and fenced blocks take precedence over
+# markup inside them. For a heading consume only its prefix to catch inline notes.
+_TOKEN = re.compile(
+    r"^ {0,3}(?P<fence>`{3,}|~{3,})[^\n]*\n(?s:.*?)(?:^ {0,3}(?P=fence)[`~]*[ \t]*\r?$|\Z)"
+    r"|(?<!`)(?P<ticks>`+)(?!`)(?s:.*?)(?<!`)(?P=ticks)(?!`)"
+    r"|^(?P<heading>#{1,6})[ \t]+"
+    r"|(?P<comment><!--|<!-?(?=[ \t]*/?(?:overview|plan)\b))",
+    re.M,
+)
+_RESERVED = re.compile(r"<!-*\s*/?(?:overview|plan)(?![a-z0-9_])", re.I)
+_OPEN = re.compile(r"<!--[ \t]*(overview|plan)[ \t]*:")
+
+
+def _number(title):
+    if m := re.match(r"第([〇零一二三四五六七八九十百0-9]+)章", title):
+        value = m[1]
+        if value.isdecimal():
+            return value
+        result = digit = 0
+        for ch in value.replace("〇", "零"):
+            if ch in "十百":
+                result += (digit or 1) * (10 if ch == "十" else 100)
+                digit = 0
+            else:
+                digit = digit * 10 + "零一二三四五六七八九".index(ch)
+        return str(result + digit)
+    m = re.match(r"(?:附录[ \t]*)?((?:[A-Z]|\d+)(?:\.\d+)*)(?:\s|$)", title)
+    return m[1] if m else ""
+
+
+def parse_overview(text, source=""):
+    """Return (unannotated text, flat sections). Ranges are inclusive source lines."""
+    offsets = [0] + [m.end() for m in re.finditer("\n", text)]
+    sections, stack, parts = [], [], []
+    pos = keep = 0
+
+    def close(level, end):
+        while stack and stack[-1]["level"] >= level:
+            stack.pop()["end"] = end
+
+    while match := _TOKEN.search(text, pos):
+        pos = match.end()
+        start = match.start()
+        line = bisect_right(offsets, start)
+        if match["heading"]:
+            stop = text.find("\n", pos)
+            title = text[pos:stop if stop >= 0 else None].strip()
+            level = len(match["heading"])
+            close(level, line - 1)
+            section = dict(source=str(source), level=level, title=title, number=_number(title),
+                           start=line, end=None, notes=[])
+            sections.append(section)
+            stack.append(section)
+        elif match["comment"]:
+            finish = text.find("-->", pos)
+            if not _RESERVED.match(text, start):
+                if finish != -1:
+                    pos = finish + 3
+                    if _RESERVED.search(text, match.end(), finish):
+                        raise ValueError(f"{source} 第{line}行 注释不能嵌套概述或计划")
+                continue
+            tag = _OPEN.match(text, start)
+            prefix = f"{source} 第{line}行 overview/plan "
+            if not tag or finish == -1:
+                raise ValueError(prefix + "格式错误或未闭合")
+            if not stack:
+                raise ValueError(prefix + "须位于标题之后")
+            if "<!--" in text[tag.end():finish]:
+                raise ValueError(prefix + "不能嵌套注释")
+            end = bisect_right(offsets, finish)
+            pos = offsets[end] if end < len(offsets) else len(text)
+            first = offsets[line - 1]
+            if text[first:start].strip() or text[finish + 3:pos].strip():
+                raise ValueError(prefix + "须独占行")
+            value = text[tag.end():finish].strip()
+            if not value:
+                raise ValueError(prefix + "内容为空")
+            stack[-1]["notes"].append(dict(kind=tag[1], text=value, start=line, end=end))
+            parts.append(text[keep:first])
+            keep = pos
+    close(1, len(offsets) - int(offsets[-1] == len(text)))
+    return "".join(parts) + text[keep:], sections
+
+
+def strip_overview(text, source=""):
+    """Remove editorial directives only. Never write this return value to a chapter."""
+    return parse_overview(text, source)[0]
+
+
+def _path(root, name):
+    if not isinstance(name, str) or not name or PureWindowsPath(name).anchor or ":" in name:
+        raise ValueError(f"清单需要相对文件名 {name!r}")
+    if ".." in PureWindowsPath(name).parts:
+        raise ValueError(f"路径越过稿件目录 {name}")
+    path = (root / name).resolve()
+    if not path.is_relative_to(root):
+        raise ValueError(f"路径越过稿件目录 {name}")
+    return path
+
+
+def _sources(manifest):
+    root = manifest.parent
+    data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    reserved = {manifest}
+    selected = []
+    for item in data["body"]:
+        path = _path(root, item["file"])
+        if path in reserved:
+            raise ValueError("清单重复使用同一路径 " + item["file"])
+        reserved.add(path)
+        if item["kind"] in ("chapter", "appendix"):
+            if path.suffix.lower() != ".md":
+                raise ValueError("分章必须是 Markdown 文件")
+            selected.append(path)
+    for entry in [data.get("title"), data.get("config"),
+                  *(item.get("file") for item in data.get("front", {}).values())]:
+        if entry:
+            path = _path(root, entry)
+            if path in selected:
+                raise ValueError("分章路径与前置材料冲突 " + entry)
+            reserved.add(path)
+    return selected, reserved
+
+
+def _collect(root, sources):
+    sections = []
+    for path in sources:
+        name = path.relative_to(root).as_posix()
+        _, rows = parse_overview(path.read_text(encoding="utf-8-sig"), name)
+        if not rows or rows[0]["level"] != 1:
+            raise ValueError(name + " 缺少一级标题")
+        sections.extend(rows)
+    return sections
+
+
+def load_sections(manifest_path):
+    """Read only chapter and appendix Markdown sources listed in the manifest."""
+    path = Path(manifest_path).expanduser().resolve()
+    return _collect(path.parent, _sources(path)[0])
+
+
+def select_sections(rows, section=None, query=None):
+    if section:
+        hits = [row for row in rows if section in (row["number"], row["title"])]
+        if len(hits) != 1:
+            raise ValueError("章节不存在或不唯一 " + section)
+        target = hits[0]
+        rows = [row for row in rows if row["source"] == target["source"]
+                and target["start"] <= row["start"] <= target["end"]]
+    if query:
+        rows = [row for row in rows if any(query.casefold() in value.casefold()
+                for value in [row["title"], *(n["text"] for n in row["notes"])])]
+    return rows
+
+
+def _plain(value):
+    # Do not turn excerpts into active links, embedded images, or raw HTML.
+    return re.sub(r"([\\`*_\[\]~|])", r"\\\1", html.escape(" ".join(value.split()), quote=False))
+
+
+def _range(item):
+    start, end = item["start"], item["end"]
+    return f"第 {start} 行" if start == end else f"第 {start}–{end} 行"
+
+
+def markdown(rows):
+    if not rows:
+        return "未找到匹配的标题或标注。\n"
+    lines = []
+    for row in rows:
+        ticks = "`" * (1 + max(map(len, re.findall(r"`+", row["source"])), default=0))
+        lines += ["#" * row["level"] + " " + _plain(row["title"]), "",
+                  f'{ticks}{row["source"]}{ticks} · {_range(row)}', ""]
+        if not any(note["kind"] == "overview" for note in row["notes"]):
+            lines.append("- 概述未标注")
+        for note in row["notes"]:
+            label = "概述" if note["kind"] == "overview" else "写作提示"
+            lines.append(f'- {label}（{_range(note)}） {_plain(note["text"])}')
+        lines.append("")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--manifest", type=Path, default=Path(os.environ.get("THESIS_MANIFEST", "manifest.json")))
+    cli.add_argument("--section", help="章节编号或完整标题，含子节")
+    cli.add_argument("--query", help="在标题、概述与写作提示中检索")
+    cli.add_argument("--output", type=Path, help="稿件目录内的新文件，默认输出至终端")
+    cli.add_argument("--json", action="store_true", help="输出带原文行号的 JSON 数组")
+    args = cli.parse_args(argv)
+    try:
+        manifest = args.manifest.expanduser().resolve()
+        root = manifest.parent
+        paths, reserved = _sources(manifest)
+        rows = select_sections(_collect(root, paths), args.section, args.query)
+        result = json.dumps(rows, ensure_ascii=False, indent=2) + "\n" if args.json else markdown(rows)
+        if args.output is None:
+            print(result, end="")
+        else:
+            candidate = root / args.output
+            if not candidate.is_relative_to(root) or ".." in PureWindowsPath(args.output).parts:
+                raise ValueError("输出路径越过稿件目录")
+            out = candidate.resolve()
+            if (not out.is_relative_to(root) or out in reserved
+                    or ":" in str(out.relative_to(root))):
+                raise ValueError("输出须为稿件目录内的新文件，不能写入源文件")
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with out.open("x", encoding="utf-8", newline="\n") as stream:
+                stream.write(result)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        cli.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

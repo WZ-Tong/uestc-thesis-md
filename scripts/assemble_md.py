@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 from figure_notes import without_notes
+from overview import parse_overview, strip_overview
 from panel_schema import group
 from markdown_paths import rebase, source_base
 from editions import project, profiles, no_appendix, check_appendix_targets, RESERVED
@@ -186,9 +187,21 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
         if path in protected:
             raise ValueError(f'重复使用源文件: {name}')
         protected.add(path)
-        value = split_source_notes(read(path))[0].strip()
+        raw = split_source_notes(read(path))[0]
+        clean, sections = parse_overview(raw, name)
+        value = clean.strip()
         if not include or RESERVED.search(value):
+            begin = len(edits)
             value = project(value,include,name,edits)
+            # Edition diagnostics refer to physical source lines, including hidden notes.
+            if len(edits) != begin:
+                hidden = {i for row in sections for note in row['notes']
+                          for i in range(note['start'], note['end'] + 1)}
+                visible = [i for i in range(1, raw.count('\n') + 2) if i not in hidden]
+                skip = clean[:len(clean) - len(clean.lstrip())].count('\n')
+                for edit in edits[begin:]:
+                    for key in ('line', 'end'):
+                        edit[key] = visible[skip + edit[key] - 1]
         heading(value)
         return rebase(value, source_base(manifest, path, draft_path), draft_path.parent, draft_path.parent)
 
@@ -280,7 +293,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
             path = resolve(root, item['file'])
             raw = read(path)
             content, _ = split_source_notes(raw)
-            labels_used = list(dict.fromkeys(citation_labels(content)))
+            labels_used = list(dict.fromkeys(citation_labels(strip_overview(content, item['file']))))
             if not labels_used and content == raw:
                 continue
             notes = '\n\n'.join(
