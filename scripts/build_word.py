@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 import zipfile
 from word_parts import (WQ as w, R, W, M, child, paragraph, text, tab, field,
-                        field_start, field_end, cover_parts, math_element, styles)
+                        field_start, field_end, cover_parts, math_element, styles, physical_path)
 from word_notes import Notes, CITATIONS
 from word_numbering import Numbering
 from formula_check import validate as validate_formulas
@@ -23,7 +23,6 @@ from word_panels import emit_group
 CT='http://schemas.openxmlformats.org/package/2006/content-types'
 PKG='http://schemas.openxmlformats.org/package/2006/relationships'
 NUM=r'(?:\d+|[A-Z])-\d+'
-FIG=re.compile(r'> \*\*图('+NUM+r')（待绘）\*\*\s*(.+?)。(.*)')
 IMAGE=re.compile(r'!\[图('+NUM+r')\s+([^\]]+)\]\(([^()]*)\)')
 HINT=re.compile(r'<!--\s*待绘[：:]\s*(.*?)\s*-->')
 TBL=re.compile(r'\*\*表('+NUM+r')\s+(.+)\*\*')
@@ -165,13 +164,12 @@ class FormulaError(ValueError):
 
 
 class Builder:
-    def __init__(self,md,config,raw,image_dir=None,*,verify_existing=False):
+    def __init__(self,md,config,raw,image_dir=None):
         from figure_notes import without_notes
-        if not verify_existing:
-            try:
-                validate_formulas(md, "合稿", labels=config["sections"])
-            except ValueError as error:
-                raise FormulaError(str(error)) from None
+        try:
+            validate_formulas(md, "合稿", labels=config["sections"])
+        except ValueError as error:
+            raise FormulaError(str(error)) from None
         md,self.figure_notes=without_notes(md)
         from editions import RESERVED
         if RESERVED.search(md):
@@ -463,10 +461,6 @@ class Builder:
             elif g:=group(lines,i-1):
                 emit_group(self,g)
                 i=g.stop
-            elif mo:=FIG.fullmatch(line):
-                number,label,instructions=mo.groups()
-                self.inline(paragraph(self.body,"FigurePlaceholder"),self.labels["figure_placeholder"]+instructions)
-                self.caption("图",number,label)
             elif mo:=IMAGE.fullmatch(line):
                 number,label,addr=[s.strip() for s in mo.groups()]
                 hint=""
@@ -613,7 +607,7 @@ def inspect_file(path,expected_parts):
 
 def load_config(path):
     if not path: raise ValueError("请通过--config或THESIS_CONFIG指定配置文件")
-    path=Path(path).expanduser().resolve()
+    path=physical_path(Path(path).expanduser())
     cfg=json.loads(read(path))
     if "figure_crops" in cfg:
         cfg["figure_crops"]=load_crops(path,cfg)
@@ -622,9 +616,10 @@ def load_config(path):
 
 def configured_paths(path,config,project=None):
     """Paths in the profile are relative to the profile, except the directory below project_root."""
-    paths={k:(path.parent/v).resolve() for k,v in config["paths"].items() if k!="template_dir"}
-    if project is not None: paths["project_root"]=Path(project).resolve()
-    paths["template_dir"]=(paths["project_root"]/config["paths"]["template_dir"]).resolve()
+    source=config["paths"]
+    paths={k:(path.parent/v).resolve() for k,v in source.items() if k not in ("template_dir","project_root")}
+    paths["project_root"]=physical_path(project if project is not None else path.parent/source["project_root"])
+    paths["template_dir"]=physical_path(paths["project_root"]/source["template_dir"])
     return paths
 
 
@@ -670,8 +665,7 @@ def main():
         with TemporaryDirectory(dir=report.parent if a.check else target.parent) as work:
             result.update(markdown_sha256=digest(a.from_draft),config_sha256=digest(a.config))
             builder=Builder(read(a.from_draft),config,raw,
-                            a.from_draft.parent if a.embed_images else None,
-                            verify_existing=a.check is not None)
+                            a.from_draft.parent if a.embed_images else None)
             result["cover_layout"]=builder.cover_info
             pending=[k for k in config["template"]["required_fields"]
                      if not config["cover"][k].strip() or any(x in config["cover"][k] for x in config["template"]["unfilled_tokens"])]

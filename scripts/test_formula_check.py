@@ -13,6 +13,11 @@ from formula_check import issues, validate
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def first_chapter(root):
+    body = json.loads((root/'manifest.json').read_bytes())['body']
+    return next(row['file'] for row in body if row['kind'] == 'chapter')
+
+
 class FormulaTests(unittest.TestCase):
     def accepts(self, *samples):
         for sample in samples:
@@ -85,14 +90,15 @@ class FormulaTests(unittest.TestCase):
         self.assertNotIn('机密标记',str(caught.exception))
 
     def test_public_samples(self):
+        chapter = first_chapter(ROOT/'assets/starter')
         for name in ('starter','demo'):
-            self.accepts((ROOT/'assets'/name/'thesis/chapter.md').read_text(encoding='utf-8-sig'))
+            self.accepts((ROOT/'assets'/name/chapter).read_text(encoding='utf-8-sig'))
 
     def test_cli_readonly(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)/'project'
             shutil.copytree(ROOT/'assets/starter',root)
-            p = root/'thesis/chapter.md'
+            p = root/first_chapter(root)
             text = p.read_text(encoding='utf-8-sig') + '\n<!-- plan: 测试 -->\n'
             p.write_text(text+'不可回显的内容 n=5。\n','utf8')
             def digest():
@@ -105,7 +111,7 @@ class FormulaTests(unittest.TestCase):
             self.assertEqual(res.returncode,1,res.stderr)
             self.assertNotIn('不可回显',res.stdout)
             hits = [i for i in json.loads(res.stdout)['issues'] if i['code']=='math-bare']
-            self.assertEqual([(i['file'],i['line']) for i in hits],[('thesis/chapter.md',text.count('\n')+1)])
+            self.assertEqual([(i['file'],i['line']) for i in hits],[(first_chapter(root),text.count('\n')+1)])
             self.assertEqual(digest(),before)
 
 

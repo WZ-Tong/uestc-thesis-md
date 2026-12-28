@@ -5,7 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
-from figure_notes import BLOCK,without_notes
+from figure_notes import without_notes
 from panel_schema import group
 from word_media import image_path,measured,load_crops
 from word_panels import prepare_group
@@ -61,11 +61,6 @@ def chapter(path,image_dir,maximum,selection=None,*,origin=None,crops=None):
                 report.update(status='ready',width_mm=round(round(x*36000)/36000,4),
                               height_mm=round(round(y*36000)/36000,4),
                               **measured_figure(data,p))
-        elif match:=BLOCK.fullmatch(line):
-            i+=1
-            key=match[1]
-            if selection and key not in selection: continue
-            report=dict(title=match[2],kind='placeholder')
         else:
             if line.startswith(('![','**图','> **图')): raise ValueError('分图或图题未成组 '+line)
             i+=1
@@ -89,7 +84,7 @@ def main():
     chosen={key.removeprefix('F') for key in args.figure}
     crops=load_crops(args.config,cfg)
     reports=[chapter(p,draft.parent,cfg['image_max_mm'],chosen,
-                     origin=source_base(manifest,p.resolve(),draft),crops=crops) for p in args.md]
+                     origin=source_base(manifest,p.resolve()),crops=crops) for p in args.md]
     keys=[k for report in reports for k in report['figures']]
     if len(keys)!=len(set(keys)): ap.error('分章中有重复图号')
     if chosen-set(keys): ap.error('指定图号未找到 '+str(sorted(chosen-set(keys))))

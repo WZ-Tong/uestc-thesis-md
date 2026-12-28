@@ -686,11 +686,6 @@ class Audit:
                 if val(panel_rows[panel_count],'pPr/pStyle')=='PanelPending': push('【待补】')
                 push(caption)
                 panel_count+=1
-            elif line.startswith('> **图'):
-                i_img+=1
-                num,cap,desc=re.fullmatch(r'> \*\*(图[^（]+)（待绘）\*\* (.+?)。(.*)',line).groups()
-                push(desc)
-                push(num+cap)
             elif line.startswith('![图'):
                 num,cap,addr = re.fullmatch(r'!\[(图[A-Z0-9]+-\d+)\s+([^\]]+)\]\(([^()]*)\)',line).groups()
                 note = re.fullmatch(r'<!--\s*待绘[：:]\s*(.*?)\s*-->',lines[idx+1].strip())

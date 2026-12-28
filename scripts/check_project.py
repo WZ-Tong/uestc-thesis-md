@@ -28,7 +28,7 @@ BAD = (OSError, UnicodeError, ValueError, Refusal)
 MARKUP = re.compile(PROTECTED, re.M)
 INLINE = re.compile(r'(?<!\\)\[\^ref-([0-9]+)\]')
 SUSPECT = re.compile(r'(?<!\\)\[(?:\^\s*(?!\d+\])|ref[-_: ]?\d|@[a-z])', re.I)
-CAPTION = re.compile(r'^(?:!\[|\*\*|> \*\*)([图表])(' + figures.NUMBER + r')(?:\s|（待绘）)')
+CAPTION = re.compile(r'^(?:!\[|\*\*)([图表])(' + figures.NUMBER + r')\s')
 EQUATION = re.compile(r'\\tag\{(' + figures.NUMBER + r')\}')
 MENTION = re.compile(r'(?:([图表])\s*|式\s*[(（])(' + figures.NUMBER + r')(?!\d)')
 OMIT = re.compile(editions.MARK.pattern + '.*?' + editions.MARK.pattern)
@@ -91,7 +91,7 @@ class Check:
         self.numbering = Numbering(cfg)
         self.man = m
         self.draft = self.root / relative(cfg['paths']['draft'])
-        source_base(m, self.manifest, self.draft)
+        source_base(m, self.manifest)
         self.variants = set()
         try:
             specs = editions.profiles(m, cfg)
@@ -263,10 +263,10 @@ class Check:
         self.sources.append((kind, path, masked.splitlines(), blocks, sections))
 
     def links(self, path, text):
-        base = source_base(self.man, path, self.draft)
+        base = source_base(self.man, path)
         lines = text.splitlines()
         for i,line in enumerate(lines, 1):
-            if BLANK.fullmatch(line.strip()) or figures.BLOCK.fullmatch(line.strip()):
+            if BLANK.fullmatch(line.strip()):
                 self.report(path, i, 'placeholder', '图件仍为占位，嵌图前请补齐', True)
             elif line.lstrip().startswith('![') and not (figures.IMAGE.fullmatch(line.strip())
                                                        or panel_schema.PANEL.fullmatch(line.strip())):

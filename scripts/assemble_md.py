@@ -114,7 +114,6 @@ def captions(text, cfg):
     fig, tab = map(re.escape, (cfg['figure'], cfg['table']))
     pending = re.escape(cfg['pending'])
     num = r'(?:\d+|[A-Z])-\d+'
-    legacy = re.compile(r'> \*\*('+fig+num+r')（'+pending+r'）\*\*\s*(.+?)。(.*)')
     native = re.compile(r'!\[('+fig+num+r')\s+([^\]]+)\]\(([^()]*)\)')
     comment = re.compile(r'<!--\s*'+pending+r'[：:]\s*(.*?)\s*-->')
     figures, native_count = [], 0
@@ -125,14 +124,9 @@ def captions(text, cfg):
         line = raw.strip()
         if g := group(lines,i):
             skip=g.stop
-            number,name='图'+g.number,g.title
+            number,name=cfg['figure']+g.number,g.title
             plan=g.layout+'。'+'。'.join(t+' '+(p or '待补') for t,p in g.panels)
             native_count+=len(g.panels)
-        elif m := legacy.fullmatch(line):
-            number, name, plan = m.groups()
-            if not plan.strip():
-                raise ValueError(f'{number}缺少绘图要求')
-            plan = plan.removeprefix(cfg['hint'])
         elif m := native.fullmatch(line):
             number, name, url = m.groups()
             url = url.strip()
@@ -180,16 +174,13 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     labels = config['sections']
     protected = {manifest_path, config_path}
 
-    # Compare historical outputs without imposing a later writing rule.
-    enforce_math = not check and preview != 'check'
-
     def source(name, location=None):
         path = resolve(root, name)
         if path in protected:
             raise ValueError(f'重复使用源文件: {name}')
         protected.add(path)
         raw = split_source_notes(read(path))[0]
-        if enforce_math and location:
+        if location:
             # Check physical lines before stripping comments, projecting editions or rebasing links.
             validate_formulas(raw, location, labels=labels)
         clean, sections = parse_overview(raw, name)
@@ -207,7 +198,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
                     for key in ('line', 'end'):
                         edit[key] = visible[skip + edit[key] - 1]
         heading(value)
-        return rebase(value, source_base(manifest, path, draft_path), draft_path.parent, draft_path.parent)
+        return rebase(value, source_base(manifest, path), draft_path.parent, draft_path.parent)
 
     title = source(manifest['title'])
     if not re.fullmatch(r'# [^\n]+\n\n## [^\n]+', title):

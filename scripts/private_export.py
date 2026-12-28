@@ -186,16 +186,6 @@ def personal(profile, cfg):
 
 def template_dir(root, setting):
     """Allow only local directories or the conventional sibling shared/templates tree."""
-    if setting == "templates" and os.name == "nt":
-        # A frozen project may have a junction. Do not traverse it. Use its known
-        # physical destination only for an exact match with the shared location.
-        p = root / setting
-        if getattr(p.lstat(), "st_reparse_tag", 0) == stat.IO_REPARSE_TAG_MOUNT_POINT:
-            require(len(root.parents) >= 2)
-            target = root.parent.parent / "shared/templates"
-            require(Path(os.readlink(p).removeprefix("\\\\?\\")) == target)
-            ordinary(target)
-            return target
     match = re.fullmatch(r"((?:\.\./)+)shared/templates(?:/([^/]+))?", setting)
     if match:
         count = match[1].count("../")
@@ -238,7 +228,7 @@ def collect(root, manifest, cfg, titles):
         if kind == "title" and titles is not None:
             data = ("# %s\n\n## %s\n" % titles).encode("utf-8")
         files[rel] = data
-        origin = source_base(manifest, source, draft)
+        origin = source_base(manifest, source)
         content = strip_overview(data.decode("utf-8-sig"), filename)
         for token in TOKENS.finditer(content):
             if not token["image"]:

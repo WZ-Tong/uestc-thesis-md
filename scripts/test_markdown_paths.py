@@ -39,8 +39,10 @@ class MarkdownPathsTest(unittest.TestCase):
                 rebase('![图](../../outside.svg)', source, root, root)
             with self.assertRaises(ValueError):
                 rebase('![图](../figures/sub/../a.svg)', source, root, root)
-            self.assertEqual(source_base({}, source/'ch.md', root/'draft.md'), root)
-            self.assertEqual(source_base({'source_link_base': 'source'}, source/'ch.md', root/'draft.md'), source)
+            for manifest in ({}, {'source_link_base': 'source'}):
+                self.assertEqual(source_base(manifest, source/'ch.md'), source)
+            with self.assertRaises(ValueError):
+                source_base({'source_link_base': 'draft'}, source/'ch.md')
 
     def test_strip_preview_notes_only(self):
         text = '# 第一章\n\n引文[^ref-01]。\n'

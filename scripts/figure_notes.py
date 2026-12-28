@@ -13,7 +13,6 @@ from panel_schema import group
 KEYS=('purpose','focus','panels','source','limit')
 TAGS=('作用','看点','分图','来源','边界')
 NUMBER=r'(?:[1-9][0-9]*|[A-Z])-[1-9][0-9]*'
-BLOCK=re.compile(r'> \*\*图('+NUMBER+r')（待绘）\*\*\s*(.+?)。.*')
 IMAGE=re.compile(r'!\[图('+NUMBER+r')\s+([^\]]+)\]\([^()]*\)')
 HINT=re.compile(r'<!--\s*待绘[：:]\s*(.*?)\s*-->')
 NOTES=re.compile(r'<!-- 素材 F('+NUMBER+r')'+''.join('｜'+tag+'：([^｜\r\n]+)' for tag in TAGS)+r' -->')
@@ -52,16 +51,15 @@ def scan(md):
             keys.add(key)
             pending[panel_group.stop]=key
             continue
-        m=IMAGE.fullmatch(line)
-        native=m is not None
-        m=m or BLOCK.fullmatch(line)
-        if m:
+        if line.startswith('> **图'):
+            raise ValueError(f'第{i+1}行请用 Markdown 图片语法，待绘图可留空地址')
+        if m:=IMAGE.fullmatch(line):
             key=m[1]
             if key in keys:
                 raise ValueError('重复图号 '+key)
             keys.add(key)
             pos=i+1
-            if native and pos<len(lines) and HINT.fullmatch(lines[pos].strip()):
+            if pos<len(lines) and HINT.fullmatch(lines[pos].strip()):
                 pos+=1
             pending[pos]=key
         elif (m:=NOTES.fullmatch(line)):

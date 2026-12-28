@@ -112,8 +112,6 @@ def sources(md):
             current=result[key]=dict(grid=grid,assets=[])
         elif m:=re.fullmatch(r'!\[图([\dA-Z]+-\d+)\s+([^\]]+)\]\((.*)\)',line):
             result[m[1]]=dict(grid=[],assets=[(m[2].strip(),m[3].strip())])
-        elif m:=re.fullmatch(r'> \*\*图([\dA-Z]+-\d+)（待绘）\*\*.*',line):
-            result[m[1]]=dict(grid=[],assets=[('','')])
         elif current and (m:=re.fullmatch(r'!\[([^\]]+)\]\((.*)\)',line)):
             current['assets'].append((m[1].strip(),m[2].strip()))
         elif line.startswith('**图'): current=None

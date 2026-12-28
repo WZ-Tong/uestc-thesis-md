@@ -29,10 +29,13 @@ class FormulaExportTest(unittest.TestCase):
         self.root = Path(tmp.name).resolve() / 'work'
         shutil.copytree(STARTER, self.root)
         self.manifest = self.root / 'manifest.json'
-        self.chapter = self.root / 'thesis/chapter.md'
-        self.cfg = self.root / 'word_config.json'
-        self.draft = self.root / 'thesis/draft.md'
-        self.docx = self.root / 'build/thesis.docx'
+        source = json.loads(self.manifest.read_bytes())
+        self.chapter = self.root / next(r['file'] for r in source['body'] if r['kind'] == 'chapter')
+        self.refs = self.root / next(r['file'] for r in source['body'] if r['kind'] == 'references')
+        self.cfg = self.root / source['config']
+        paths = json.loads(self.cfg.read_bytes())['paths']
+        self.draft = self.root / paths['draft']
+        self.docx = self.root / paths['docx']
 
     def assemble(self, **opts):
         with redirect_stdout(StringIO()):
@@ -63,7 +66,7 @@ class FormulaExportTest(unittest.TestCase):
             self.assertFalse((self.root / 'generated').exists())
 
     def test_sync_retains_raw_notes_and_ignores_reference_text(self):
-        refs = self.root / 'thesis/references.md'
+        refs = self.refs
         refs.write_text(refs.read_text('utf8').rstrip()+' x=y https://example.org/?x=y\n', 'utf8')
         source = self.chapter.read_text('utf8') + '\n<!-- plan: x=y -->\n示例 \x60x=y\x60，结果为 $x=y$。\n'
         data = source.replace('\n','\r\n').encode('utf-8-sig')
@@ -77,17 +80,16 @@ class FormulaExportTest(unittest.TestCase):
         self.assertEqual(self.chapter.read_bytes(), synced)
         self.assertIn('结果为 $x=y$', self.draft.read_text('utf8'))
 
-    def test_read_only_replay_does_not_reject_legacy_formula(self):
+    def test_assembly_and_readonly_checks_reject_bare_formula(self):
         self.chapter.write_text(self.chapter.read_text('utf8') + '\n结果为 $x=y$。\n', 'utf8')
         self.assemble(sync_source_citations=True)
         for path in (self.draft, self.chapter):
             path.write_bytes(path.read_bytes().replace(b'$x=y$', b'x=y'))
-        self.assemble(check=True)
-        self.assemble(preview='check')
-        prior = self.draft.read_bytes()
-        with self.assertRaisesRegex(ValueError, 'math-bare'):
-            self.assemble()
-        self.assertEqual(prior, self.draft.read_bytes())
+        before = {p:p.read_bytes() for p in (self.draft, self.chapter)}
+        for opts in ({'check':True}, {'preview':'check'}, {}):
+            with self.subTest(opts=opts), self.assertRaisesRegex(ValueError, 'math-bare'):
+                self.assemble(**opts)
+            self.assertEqual(before, {p:p.read_bytes() for p in before})
 
     def test_direct_build_fails_without_leaking_or_publishing(self):
         for bad in ('私密内容 x=y。', '$x=y$', '$$ x=y $$', '文本 $x=y'):
@@ -101,7 +103,7 @@ class FormulaExportTest(unittest.TestCase):
             self.assertFalse(self.docx.exists())
 
     @unittest.skipUnless(TEMPLATES, 'Explicit public test templates required')
-    def test_native_inline_display_audit_and_legacy_check(self):
+    def test_native_inline_display_audit_and_strict_check(self):
         cfg = json.loads(self.cfg.read_bytes())
         cfg['paths']['template_dir'] = str(Path(TEMPLATES).resolve())
         self.cfg.write_text(json.dumps(cfg, ensure_ascii=False), 'utf8')
@@ -119,14 +121,16 @@ class FormulaExportTest(unittest.TestCase):
         self.assertIn('费用为 $5', ''.join(root.itertext()))
         rc, msg = self.cli(audit_word)
         self.assertEqual(rc, 0, msg)
-        legacy = self.draft.read_text('utf8').replace('$a=b$', 'a=b')
-        self.draft.write_text(legacy, 'utf8')
-        old = self.root / 'legacy.docx'
-        build_word.Builder(legacy, cfg, Path(TEMPLATES), verify_existing=True).build(old, None)
-        before = old.read_bytes()
-        rc, msg = self.cli(build_word, '--check', old)
+        before = self.docx.read_bytes()
+        rc, msg = self.cli(build_word, '--check', self.docx)
         self.assertEqual(rc, 0, msg)
-        self.assertEqual(before, old.read_bytes())
+        invalid = self.draft.read_text('utf8').replace('$a=b$', 'qZX41=mZ72')
+        self.draft.write_text(invalid, 'utf8')
+        rc, msg = self.cli(build_word, '--check', self.docx)
+        self.assertNotEqual(rc, 0)
+        self.assertIn('math-bare', msg)
+        self.assertNotIn('qZX41=mZ72', msg)
+        self.assertEqual(before, self.docx.read_bytes())
 
 
 if __name__ == '__main__':

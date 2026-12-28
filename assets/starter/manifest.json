@@ -26,7 +26,6 @@
     "figure": "图",
     "table": "表",
     "pending": "待绘",
-    "hint": "拟绘内容：",
     "path": "图片路径：",
     "separator": "　",
     "inventory": "图表规划清单",
@@ -73,32 +72,32 @@
   "body": [
     {
       "kind": "chapter",
-      "file": "thesis/chapter.md",
+      "file": "thesis/chapters/ch01.md",
       "toc": true
     },
     {
       "kind": "acknowledgements",
-      "file": "thesis/acknowledgements.md",
+      "file": "thesis/backmatter/acknowledgements.md",
       "toc": true
     },
     {
       "kind": "references",
-      "file": "thesis/references.md",
+      "file": "thesis/backmatter/references.md",
       "toc": true
     },
     {
       "kind": "appendix",
-      "file": "thesis/appendix_a.md",
+      "file": "thesis/appendices/appendix_a.md",
       "toc": true
     },
     {
       "kind": "appendix",
-      "file": "thesis/appendix_b.md",
+      "file": "thesis/appendices/appendix_b.md",
       "toc": true
     },
     {
       "kind": "achievements",
-      "file": "thesis/achievements.md",
+      "file": "thesis/backmatter/achievements.md",
       "toc": true
     }
   ]

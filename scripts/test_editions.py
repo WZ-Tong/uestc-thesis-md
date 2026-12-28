@@ -81,11 +81,13 @@ class EditionsTest(unittest.TestCase):
             self.compile('no_appendix',preview='sync')
 
     def test_backmatter_and_citations(self):
-        thanks=self.root/'thesis/acknowledgements.md'
+        def source(kind):
+            return self.root/next(row['file'] for row in self.man['body'] if row['kind']==kind)
+        thanks=source('acknowledgements')
         thanks.write_text(thanks.read_text('utf8')+f'\n共同句。{START}详见附录B。{END}\n','utf8')
-        refs=self.root/'thesis/references.md'
+        refs=source('references')
         refs.write_text(refs.read_text('utf8')+'\n[2] 第二项。\n','utf8')
-        path=self.root/'thesis/chapter.md'
+        path=source('chapter')
         path.write_text(path.read_text('utf8').replace('术语说明','术语说明[^ref-02]'),'utf8')
         for name,spec in self.spec.items():
             summary=self.compile(name)
@@ -102,6 +104,22 @@ class EditionsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             preflight(self.file,self.spec,self.spec,False,False)
         self.assertEqual((self.root/self.spec['full']['draft']).read_text('utf8'),'独立修改')
+
+    def test_figure_syntax_and_source_relative_paths(self):
+        item=next(row for row in self.man['body'] if row['kind']=='chapter')
+        chapter=self.root/item['file']
+        source=chapter.read_text('utf8')
+        image='../figures/samples/label.png'
+        chapter.write_text(source.replace('位置]()','位置]('+image+')'),'utf8')
+        self.compile('full')
+        draft=self.root/self.spec['full']['draft']
+        published=draft.read_bytes()
+        self.assertIn('位置](figures/samples/label.png)',published.decode('utf8'))
+        self.assertIn(image,chapter.read_text('utf8'))
+        chapter.write_text(source.replace('![图1-1　样品编号位置]()','> **图1-1（待绘）** 样品编号位置。'),'utf8')
+        with self.assertRaises(ValueError):
+            self.compile('full')
+        self.assertEqual(draft.read_bytes(),published)
 
     def test_no_overwrite(self):
         target=self.root/self.spec['no_appendix']['docx']

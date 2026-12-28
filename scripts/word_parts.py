@@ -1,6 +1,8 @@
 """学校模板绑定及有限LaTeX到Office Math的转换，沿用并扩充项目早期转换器。"""
 from __future__ import annotations
+from io import BytesIO
 from pathlib import Path
+import stat
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -240,18 +242,49 @@ def strip_alternate(root: ET.Element) -> None:
             parents[el].remove(el)
 
 
+def physical_path(path):
+    """Check existing components before collapsing '..'. Keep missing-path errors at first use."""
+    path = Path(path)
+    if path.drive.startswith("\\\\") or (path.drive and not path.is_absolute()):
+        raise ValueError("请使用本地配置和模板路径")
+    path = Path.cwd() / path
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        if part == "..":
+            current = current.parent
+            continue
+        current /= part
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        if (stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError("配置与模板路径不得经过符号链接或目录联接")
+    return current
+
+
 def cover_parts(raw, config, zh, en):
     from hashlib import sha256
     from word_cover import fill_cover
     tpl=config["template"]
-    files=[Path(raw)/tpl[k] for k in ("cover_file","declaration_file")]
-    for f in files:
-        if sha256(f.read_bytes()).hexdigest()!=tpl["sha256"][f.name]:
+    files, payloads = [], []
+    for key in ("cover_file", "declaration_file"):
+        name = tpl[key]
+        if Path(name).name != name or Path(name).suffix.lower() != ".docx" or any(c in name for c in "\\:"):
+            raise ValueError("模板文件名应为目录内的 DOCX 文件名")
+        f = physical_path(Path(raw) / name)
+        if not f.is_file():
+            raise ValueError("缺少模板文件")
+        data = f.read_bytes()
+        if sha256(data).hexdigest() != tpl["sha256"][name].lower():
             raise ValueError(f"模板版本变化，请核对字段位置和页面范围后再更新指纹 {f.name}")
-    with zipfile.ZipFile(files[0]) as archive:
+        files.append(f)
+        payloads.append(BytesIO(data))
+    with zipfile.ZipFile(payloads[0]) as archive:
         cover=list(ET.fromstring(archive.read('word/document.xml')).find(WQ+'body'))[slice(*tpl['cover_slice'])]
         logo=archive.read(tpl['logo_part'])
-    with zipfile.ZipFile(files[1]) as archive:
+    with zipfile.ZipFile(payloads[1]) as archive:
         declaration=list(ET.fromstring(archive.read('word/document.xml')).find(WQ+'body'))[slice(*tpl['declaration_slice'])]
     tables=[e for e in cover if e.tag==WQ+"tbl"]
     for i,table in enumerate(tables,1):

@@ -26,7 +26,11 @@ class ProjectTests(unittest.TestCase):
         self.root = Path(tmp.name) / 'demo'
         shutil.copytree(HERE.parent/'assets'/'starter', self.root)
         self.man = self.root/'manifest.json'
-        self.chapter = self.root/'thesis/chapter.md'
+        body = json.loads(self.man.read_bytes())['body']
+        self.chapter_name = next(row['file'] for row in body if row['kind'] == 'chapter')
+        self.chapter = self.root/self.chapter_name
+        self.references = self.root/next(row['file'] for row in body if row['kind'] == 'references')
+        self.last_appendix = self.root/next(row['file'] for row in reversed(body) if row['kind'] == 'appendix')
 
     def check(self):
         before = snapshot(self.root)
@@ -79,11 +83,11 @@ class ProjectTests(unittest.TestCase):
     def test_line_and_redaction(self):
         line = self.append('<!-- plan: 仅供准备 -->\n私密文字不应输出[^ref-99]。')
         issue = self.issue('missing-ref')
-        self.assertEqual((issue['line'],issue['file']), (line+1,'thesis/chapter.md'))
+        self.assertEqual((issue['line'],issue['file']), (line+1,self.chapter_name))
         self.assertNotIn('私密文字',json.dumps(self.check(),ensure_ascii=False))
 
     def test_bibliography(self):
-        self.append('[01] 重复键',self.root/'thesis/references.md')
+        self.append('[01] 重复键',self.references)
         self.issue('duplicate-ref')
         self.append('误写[^ref_ab]。')
         self.issue('citation-syntax')
@@ -107,7 +111,7 @@ class ProjectTests(unittest.TestCase):
                            '`（待作者撰写）`\n~~~markdown\n（待作者核定）\n~~~\n'
                            '正文提及（待作者撰写）不算占位。')
         hits = [i['line'] for i in self.check()['issues']
-                if i['file']=='thesis/chapter.md' and i['code']=='pending' and i['line']>=line]
+                if i['file']==self.chapter_name and i['code']=='pending' and i['line']>=line]
         self.assertEqual(hits,[line,line+1])
 
     def test_unpaired(self):
@@ -122,7 +126,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_output_input_collision(self):
         m = json.loads(self.man.read_text('utf8'))
-        m['outputs']['toc'] = 'thesis/chapter.md'
+        m['outputs']['toc'] = self.chapter_name
         self.man.write_text(json.dumps(m),'utf8')
         self.issue('collision')
 
@@ -133,18 +137,19 @@ class ProjectTests(unittest.TestCase):
         self.issue('link-missing')
 
     def test_local_directory_links(self):
-        self.append('[本目录](./) [目录](../thesis/) [根目录](../)')
+        root = '../' * len(Path(self.chapter_name).parent.parts)
+        self.append(f'[本目录](./) [目录](../) [根目录]({root})')
         result = self.check()
         self.assertTrue(result['ok'], result)
-        line = self.append('[越界](../../)\n[文件](./chapter.md/)\n[根](/)\n[主机](//example.org/)')
+        line = self.append(f'[越界]({root}../)\n[文件](./{self.chapter.name}/)\n[根](/)\n[主机](//example.org/)')
         hits = [item['line'] for item in self.check()['issues'] if item['code']=='link-path']
         self.assertEqual(hits, list(range(line, line+4)))
         self.patch('位置]()', '位置](group.svg/)')
         self.issue('image-path')
 
     def test_escape(self):
-        self.patch('位置]()','位置](../escape.svg)')
-        self.append('[越界](../../escape.txt)')
+        self.patch('位置]()','位置](../../escape.svg)')
+        self.append('[越界](../../../escape.txt)')
         self.issue('image-path')
         self.issue('link-path')
         m = json.loads(self.man.read_text('utf8'))
@@ -155,8 +160,8 @@ class ProjectTests(unittest.TestCase):
     def test_duplicate_citation_and_late_first_use(self):
         self.append('重复[^ref-01][^ref-01]。')
         self.issue('citation-repeat')
-        self.append('[2] 新来源。',self.root/'thesis/references.md')
-        self.append('附录首引[^ref-02]。',self.root/'thesis/appendix_b.md')
+        self.append('[2] 新来源。',self.references)
+        self.append('附录首引[^ref-02]。',self.last_appendix)
         self.issue('first-citation')
 
     def test_two_edition_projection(self):

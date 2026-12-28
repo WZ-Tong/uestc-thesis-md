@@ -74,6 +74,8 @@ class PrivateTest(unittest.TestCase):
         for name in files:
             (self.root / name).parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(STARTER / name, self.root / name)
+        self.body = {row["kind"]: self.root / row["file"] for row in source["body"]
+                     if row["kind"] in ("chapter", "acknowledgements", "achievements")}
         self.title = self.root / source["title"]
         self.title.write_text("# 公开样稿题名\n\n## Public Example\n", encoding="utf-8")
         self.config = json.loads(self.cfg.read_bytes())
@@ -230,7 +232,7 @@ class PrivateTest(unittest.TestCase):
         self.assertFalse(self.exports.exists())
 
     @unittest.skipUnless(os.name == "nt", "Windows junction")
-    def test_frozen_template_junction(self):
+    def test_template_junction_rejected_even_for_shared_templates(self):
         import _winapi
         shared = self.base / "shared/templates"
         shared.mkdir(parents=True)
@@ -238,11 +240,9 @@ class PrivateTest(unittest.TestCase):
             book = self.base / "turn" / target.name
             book.mkdir(parents=True)
             _winapi.CreateJunction(str(target), str(book / "templates"))
-            if target == shared:
-                self.assertEqual(private_export.template_dir(book, "templates"), shared)
-            else:
-                with self.assertRaises(private_export.Refusal):
-                    private_export.template_dir(book, "templates")
+            with self.assertRaises(private_export.Refusal):
+                private_export.template_dir(book, "templates")
+            self.assertEqual(private_export.template_dir(book, "../../shared/templates"), shared)
 
     def test_tampered_template_hash(self):
         self.fill()
@@ -370,7 +370,7 @@ class PrivateTest(unittest.TestCase):
         write_json(self.manifest, man)
         self.invoke("export")
         shutil.copyfile(STARTER / "manifest.json", self.manifest)
-        (self.root / "thesis/chapter.md").write_text(SECRET, encoding="utf-8")
+        self.body["chapter"].write_text(SECRET, encoding="utf-8")
         self.invoke("export")
         self.assertFalse(any(self.exports.glob("export-*")))
 
@@ -412,10 +412,10 @@ class PrivateTest(unittest.TestCase):
         self.fill("user")
         self.fill()
         for key, sentence in (("acknowledgements", "虚构感谢。"), ("achievements", "虚构成果。")):
-            file = self.root / "thesis" / (key + ".md")
+            file = self.body[key]
             file.write_text("# " + self.config["sections"][key] + "\n\n" + sentence, encoding="utf-8")
             (self.user.parent / file.name).write_text("NotAllowedInPrivateWord", encoding="utf-8")
-        chapter = self.root / "thesis/chapter.md"
+        chapter = self.body["chapter"]
         chapter.write_text(chapter.read_text(encoding="utf-8").replace(
             "\n", "\n<!-- plan: ![Example](nonexistent.png) PrivatePlanMarker -->\n", 1),
             encoding="utf-8")

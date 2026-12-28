@@ -22,11 +22,11 @@ TOKENS = re.compile(
 )
 
 
-def source_base(manifest, source, draft):
-    mode = manifest.get("source_link_base", "draft")
-    if mode not in ("source", "draft"):
-        raise ValueError("source_link_base 须为 source 或 draft")
-    return source.parent if mode == "source" else draft.parent
+def source_base(manifest, source):
+    """All relative destinations start at the Markdown file that declares them."""
+    if manifest.get("source_link_base", "source") != "source":
+        raise ValueError("分章内的相对链接须以当前文件为基准，source_link_base 只允许 source")
+    return source.parent
 
 
 def rebase(text, origin, destination, image_root):
