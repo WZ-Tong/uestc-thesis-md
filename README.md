@@ -1,6 +1,6 @@
-# uestc-thesis-md · 电子科技大学硕士论文写作 Skill
+# 电子科技大学硕士论文写作与排版
 
-**这项 Skill 帮助 Codex 等 AI Agent 构思论文框架、撰写正文，并按电子科技大学学术硕士学位论文的格式要求生成 Word 稿件。**
+**这项 Skill 帮助 Codex 等 AI Agent 构思、撰写和审校论文，并将 Markdown 稿件排版为符合电子科技大学学术硕士学位论文要求的 Word 文档。**
 
 **[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
 
