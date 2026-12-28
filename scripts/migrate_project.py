@@ -248,6 +248,34 @@ class Import:
             require(not any(p in self.files for p in path.parents))
 
 
+def local_pages(dst, importer, readme):
+    """Create only the new working view and a zero-commit index. Never touch the origin."""
+    from build_index import publish
+    from working_notes import refresh
+    pages = {}
+    links = []
+    try:
+        result = refresh(dst)
+        require(result["state"] == "current" and result["refreshed"])
+    except BAD:
+        importer.notice("未生成可编辑概览。请核对新稿标题、清单中的 outline 及标注格式，保留原稿和现有文件。")
+    else:
+        pages["overview"] = "source/overview.md"
+        links.append("[可编辑概览](source/overview.md)")
+    try:
+        result = publish(dst)
+        require(result["commits"] == 0)
+    except BAD:
+        importer.notice("版本索引未能初始化。请核对新稿 build 目录，保留已有文件后再检查。")
+    else:
+        pages.update(index=result["index"], data=result["data"])
+        links.append("[版本索引](build/index.html)")
+    importer.info["local_pages"] = pages
+    if links:
+        readme += ("\n" + " · ".join(links) + "\n").encode()
+    write(dst / "README.md", readme)
+
+
 def migrate(source, destination, apply=False):
     src = explicit(str(source))
     dst = explicit(str(destination))
@@ -279,6 +307,7 @@ def migrate(source, destination, apply=False):
         repository(dst, empty=True)
         (dst / "source/templates").mkdir(parents=True)
         (dst / "figures").mkdir()
+        readme = importer.files.pop(Path("README.md"))
         for name, data in importer.files.items():
             target = dst / name
             require(target.is_relative_to(dst))
@@ -289,6 +318,7 @@ def migrate(source, destination, apply=False):
         info["preflight"] = {key: result[key] for key in ("errors", "warnings")}
         info["preflight"]["issues"] = [{k: item[k] for k in ("file", "line", "code", "level")}
                                       for item in result["issues"]]
+        local_pages(dst, importer, readme)
         write(dst / "MIGRATION.json", encode(info))
     return dict(info, ok=True, written=apply)
 
@@ -317,6 +347,8 @@ def main(argv=None):
             print("源提交", result["git"]["commit"] or "暂无")
         for note in result["notices"]:
             print(note)
+        if result.get("local_pages"):
+            print("已生成", "、".join(result["local_pages"].values()))
         if result["preflight"]:
             print("目标预检错误 {errors}，警告 {warnings}。详见 MIGRATION.json。".format(**result["preflight"]))
     return 0 if result["ok"] else 1

@@ -1,14 +1,23 @@
 # 电子科技大学硕士论文写作与排版
 
-**这项 Skill 帮助 Codex 等 AI Agent 构思、撰写和审校论文，并将 Markdown 稿件排版为符合电子科技大学学术硕士学位论文要求的 Word 文档。**
+**从构思提纲、分章写作到生成和校验 Word，这款 Skill 帮助 AI Agent 按电子科技大学学术硕士论文规范与你协作。**
 
-在论文目录里直接对 AI 说。下面都是对话示例，任选一句，也可以换成自己的话。
+你可以用 Markdown 写作，由 Skill 自动处理图表编号和交叉引用。它提供[结构与行文检查](references/review.md)，不预设特定学科的写作风格。需要统一文风时，可把导师要求或范文一并交给 Agent。
+
+在论文目录里，任选一句发给 Codex 等 AI Agent。
 
 ```text
 $uestc-thesis-md
 $uestc-thesis-md status
-$uestc-thesis-md 现在啥情况？先给我最值得做的两件事
 $uestc-thesis-md build
+$uestc-thesis-md 我改了概览，按批注更新正文，再同步概述和计划
+```
+
+<details>
+<summary>更多对话示例</summary>
+
+```text
+$uestc-thesis-md 现在啥情况？先给我最值得做的两件事
 $uestc-thesis-md 检查本机是否适合提交后自动编译，条件满足就开启
 $uestc-thesis-md 立即更新当前文件
 $uestc-thesis-md 看看上游的新要求，先别改
@@ -21,6 +30,8 @@ $uestc-thesis-md 列出各版 Word、正文统计和待核项
 $uestc-thesis-md 哪些图在黑白打印时最可能看不清？
 $uestc-thesis-md 新建论文 "D:/论文工作区"
 ```
+
+</details>
 
 在其他目录对话时，附上论文根目录的绝对路径。只发技能名会得到下一步建议。说“生成 Word”时，Agent 会区分已提交版本与磁盘草稿，给出可打开的文件位置。详见[对话入口与更新](references/intents.md)。
 

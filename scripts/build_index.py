@@ -9,15 +9,16 @@ import stat
 from urllib.parse import quote
 from uuid import uuid4
 
-from private_export import Refusal, decode, explicit, ordinary, read, relative, require, write
-from project import git, MARKER, repository
+from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require, write
+from project import git, MARKER, notes_notice, notes_state, repository
 
 
 SIGNATURE = b"<!-- thesis-build-index/1 "
 MISSING = "无本格式交付"
 LABELS = {"turn": "收轮", "baseline": "基线", "version": "轮内版"}
 AUXILIARY = {"outline.md": "提纲", "figure-notes.json": "图件说明",
-             "index.html": "统计", "chapters.json": "字数数据",
+             "notes.md": "分章笔记", "notes.json": "笔记数据",
+             "chapters.html": "字数树", "index.html": "字数树", "chapters.json": "字数数据",
              "review.html": "诊断", "review.json": "诊断数据"}
 BAD = (Refusal, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError)
 
@@ -60,7 +61,7 @@ def receipt(folder, oid):
         if present(folder / path):
             links[name] = label
     diagnostic = all(k in links for k in ("review.html", "review.json"))
-    stats = all(k in links for k in ("index.html", "chapters.json"))
+    stats = "chapters.json" in links and bool({"chapters.html", "index.html"} & links.keys())
     valid = mode in links.values()
     return dict(directory=folder.name, links=links, han=han, warnings=warnings,
                 state=mode if valid else "缺少成品",
@@ -68,6 +69,9 @@ def receipt(folder, oid):
 
 
 def collect(root):
+    if not git(root, "rev-parse", "--verify", "--quiet", "HEAD", allowed=(0, 1)).strip():
+        git(root, "symbolic-ref", "--quiet", "HEAD")
+        return []
     commits = git(root, "rev-list", "--first-parent", "HEAD", "--").splitlines()
     require(commits)
     tags = git(root, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)",
@@ -103,7 +107,7 @@ def text(value):
     return "" if value is None else escape(str(value), quote=True)
 
 
-def page(entries):
+def page(entries, notes):
     rows = []
     built = 0
     for ix, entry in enumerate(entries):
@@ -139,7 +143,18 @@ th,td{text-align:left;vertical-align:top;padding:1em .65em;border-bottom:1px sol
 thead{background:#e6f1ef;white-space:nowrap}td:nth-child(n+3):nth-child(-n+5){white-space:nowrap}
 code{font-size:.94rem}small{display:block;font-weight:400}a{display:inline-block;color:#075d72;margin-right:.6em}
 a:focus,a:hover{color:#9e3215}strong{color:#087255}tr:hover{background:#f6f9f9}
+.overview{border-left:5px solid #087255;background:#e5f3ed;padding:.8rem 1rem;margin:1em 0}
+.overview.alert{background:#fff1de;border-color:#a44612;color:#773111}
+.overview a{font-weight:650;text-underline-offset:.2em}
 </style></head><body><h1>论文版本索引</h1>"""
+    alert = " alert" if notes["state"] != "current" or notes["feedback"] else ""
+    html += (f'<section class="overview{alert}"><a href="../source/overview.md">打开可编辑概览</a>'
+             '<a href="index.json">版本数据</a>')
+    if notes["feedback"]:
+        html += '<a href="../source/feedback.md">查看反馈</a>'
+    html += f'<br>索引生成时　{text(notes_notice(notes))}</section>'
+    if not entries:
+        html += "<p>尚无提交，暂无可查阅的版本。可先在上方概览中批注，首次提交后再构建。</p>"
     html += f"<p>按当前分支的第一父链从新到旧排列，共 {len(entries)} 个提交，找到 {built} 份本地交付记录。</p>"
     html += """<div><table><thead><tr><th>提交及标签</th><th>交付</th><th>正文汉字</th><th>预检警告</th>
 <th>诊断错误 / 警告 / 建议</th><th>打开文件</th></tr></thead><tbody>"""
@@ -150,13 +165,60 @@ a:focus,a:hover{color:#9e3215}strong{color:#087255}tr:hover{background:#f6f9f9}
     return SIGNATURE + sha256(data).hexdigest().encode("ascii") + b" -->\n" + data
 
 
+def machine(payload):
+    """Keep the public data directly readable. Detect edits to the entire serialized file."""
+    data = encode(payload)
+    return encode(dict(payload, sha256=sha256(data).hexdigest()))
+
+
 def previous(path):
     if ordinary(path, missing=True) is None:
         return None
     data = metadata(path)
-    marker, _, body = data.partition(b"\n")
-    require(marker == SIGNATURE + sha256(body).hexdigest().encode("ascii") + b" -->")
+    if path.suffix == ".json":
+        payload = decode(data)
+        require(isinstance(payload, dict) and payload.get("schema") == "thesis-build-index/1")
+        payload.pop("sha256", None)
+        require(machine(payload) == data)
+    else:
+        marker, _, body = data.partition(b"\n")
+        require(marker == SIGNATURE + sha256(body).hexdigest().encode("ascii") + b" -->")
     return data
+
+
+def publish_pair(files):
+    """Validate both files before publication. Never replace a manually changed index."""
+    old = {path: previous(path) for path in files}
+    pending = {}
+    written = []
+    try:
+        for path, data in files.items():
+            if old[path] == data:
+                continue
+            tmp = path.with_name(".index-" + uuid4().hex + ".tmp")
+            write(tmp, data)
+            pending[path] = tmp
+        for path, tmp in pending.items():
+            require(previous(path) == old[path])
+            if old[path] is None:
+                os.link(tmp, path)
+            else:
+                os.replace(tmp, path)
+            written.append(path)
+    except Exception:
+        for path in reversed(written):
+            if read(path, private=True) != files[path]:
+                continue
+            if old[path] is None:
+                path.unlink()
+            else:
+                write(pending[path], old[path])
+                os.replace(pending[path], path)
+        raise
+    finally:
+        for tmp in pending.values():
+            tmp.unlink(missing_ok=True)
+    return bool(written)
 
 
 def publish(value):
@@ -168,22 +230,12 @@ def publish(value):
     build = root / "build"
     build.mkdir(exist_ok=True)
     ordinary(build)
-    path = build / "index.html"
-    old = previous(path)
-    data = page(entries)
-    if old != data:
-        tmp = build / (".index-" + uuid4().hex + ".tmp")
-        write(tmp, data)
-        try:
-            require(previous(path) == old)
-            if old is None:
-                # Exclusive publication even if an independent index appears concurrently.
-                os.link(tmp, path)
-            else:
-                os.replace(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
-    return dict(ok=True, index="build/index.html", changed=old != data, commits=len(entries),
+    notes = notes_state(root)
+    payload = dict(schema="thesis-build-index/1", working_notes=notes, entries=entries)
+    changed = publish_pair({build / "index.json": machine(payload),
+                            build / "index.html": page(entries, notes)})
+    return dict(ok=True, index="build/index.html", data="build/index.json", working_notes=notes,
+                changed=changed, commits=len(entries),
                 deliveries=sum(bool(v.get("links")) for e in entries for v in e["versions"]))
 
 
@@ -191,15 +243,24 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", required=True)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--refresh-overview", action="store_true",
+                        help="同时读取当前分章，刷新未批注的本机概览")
     args = parser.parse_args(argv)
     try:
+        if args.refresh_overview:
+            from working_notes import refresh
+            root = explicit(args.root)
+            ordinary(root)
+            repository(root, empty=False)
+            refresh(root)
         result = publish(args.root)
     except BAD:
         result = dict(ok=False, error="检查仓库、构建路径和既有索引。不会替换手工创建或修改的索引。")
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     elif result["ok"]:
-        print("build/index.html  共 {commits} 个提交，{deliveries} 份交付记录。".format(**result))
+        print(notes_notice(result["working_notes"]))
+        print("build/index.html  build/index.json  共 {commits} 个提交，{deliveries} 份交付记录。".format(**result))
     else:
         print(result["error"])
     return 0 if result["ok"] else 1

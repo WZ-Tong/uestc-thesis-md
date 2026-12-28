@@ -132,7 +132,7 @@ class StatsTest(unittest.TestCase):
         folder = self.root / "counts/next"
         with redirect_stdout(StringIO()):
             main(["--manifest", str(self.manifest), "--out-dir", "counts/next"])
-        self.assertEqual({p.name for p in folder.iterdir()}, {"index.html", "chapters.json"})
+        self.assertEqual({p.name for p in folder.iterdir()}, {"chapters.html", "chapters.json"})
         self.assertEqual(json.loads((folder / "chapters.json").read_text("utf8")), json.loads(out.getvalue()))
         for path in ("counts/next", "../other", self.root.parent / "outside", "ch.md"):
             with self.subTest(path=path), self.assertRaises((Refusal, ValueError)):
@@ -184,7 +184,7 @@ class StatsTest(unittest.TestCase):
         with redirect_stdout(StringIO()):
             main([*base, "--all-editions", "--out-dir", str(target), "--format", "csv", "--format", "md"])
         self.assertEqual({p.name for p in target.iterdir()},
-                         {"index.html", "chapters.json", "chapters.csv", "chapters.md"})
+                         {"chapters.html", "chapters.json", "chapters.csv", "chapters.md"})
         data = json.loads((target / "chapters.json").read_text("utf8"))
         self.assertTrue((target / "chapters.csv").read_bytes().startswith(b"\xef\xbb\xbf"))
         for fmt in ("md", "csv"):

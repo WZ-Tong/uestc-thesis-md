@@ -81,6 +81,16 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(result["git"]["commit"], self.git(self.src, "rev-parse", "HEAD"))
         self.assertTrue(result["git"]["uncommitted"])
         self.assertEqual(result["preflight"]["errors"], 0)
+        pages = {"overview": "source/overview.md", "index": "build/index.html", "data": "build/index.json"}
+        self.assertEqual(result["local_pages"], pages)
+        self.assertEqual(decode((self.dst / "MIGRATION.json").read_bytes())["local_pages"], pages)
+        self.assertIn("对照样品记录", (self.dst / pages["overview"]).read_text("utf8"))
+        self.assertEqual((self.dst / pages["overview"]).read_bytes(), (self.dst / "build/notes-base.md").read_bytes())
+        self.assertIn("尚无提交", (self.dst / pages["index"]).read_text("utf8"))
+        self.assertEqual(decode((self.dst / pages["data"]).read_bytes())["entries"], [])
+        self.assertEqual(self.git(self.dst, "for-each-ref"), "")
+        self.assertFalse((self.dst / ".git/hooks/post-commit").exists())
+        self.assertIn("source/overview.md", (self.dst / "README.md").read_text("utf8"))
         self.assertNotIn("profile.json", result["inputs"])
         self.assertNotIn(str(self.base), json.dumps(result, ensure_ascii=False))
         self.assertFalse((self.dst / "profile.json").exists())
@@ -103,6 +113,25 @@ class MigrationTests(unittest.TestCase):
         report = migrate(self.src, self.dst, True)
         self.assertEqual((self.dst / "figures/index.json").read_bytes(), path.read_bytes())
         self.assertTrue(any("figures/index.json" in note for note in report["notices"]))
+
+    def test_unrecognized_outline_preserves_sources_and_records_notice(self):
+        shutil.copytree(STARTER, self.src, dirs_exist_ok=True)
+        manifest = self.src / "manifest.json"
+        source = decode(manifest.read_bytes())
+        source["outline"] = {"front": [{"heading": "无级别标题", "summary": "待核"}]}
+        manifest.write_bytes(encode(source))
+        before = snapshot(self.src)
+        report = migrate(self.src, self.dst, True)
+        self.assertEqual(before, snapshot(self.src))
+        self.assertTrue(report["written"])
+        self.assertNotIn("overview", report["local_pages"])
+        self.assertTrue(any("未生成可编辑概览" in note for note in report["notices"]))
+        self.assertFalse((self.dst / "source/overview.md").exists())
+        self.assertNotIn("source/overview.md", (self.dst / "README.md").read_text("utf8"))
+        self.assertTrue((self.dst / "build/index.json").is_file())
+        self.assertEqual((self.dst / "source/chapters/ch01.md").read_bytes(),
+                         (self.src / "chapters/ch01.md").read_bytes())
+        self.assertEqual(self.git(self.dst, "for-each-ref"), "")
 
     def test_ambiguous_and_unsafe(self):
         for text in ("无标题", "# 摘要\n\n# 第一章 研究", "# 第一章 研究\n\n# 非章节"):

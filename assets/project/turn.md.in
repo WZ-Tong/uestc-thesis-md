@@ -4,7 +4,9 @@
 
 ## 下一步
 
-先明确研究问题和可用证据，更新[题名](source/frontmatter/title.md)，再到[第一章]({chapter})替换示例小节。读回正文，核对每项主张的来源和适用范围，标明待核事项。
+先看 [可编辑概览](source/overview.md) 和 [版本首页](build/index.html)，确认有无待处理的批注或 `source/feedback.md`。概览供本机批注，提交前请把已采纳的意见落实到分章。
+
+明确研究问题和可用证据，更新[题名](source/frontmatter/title.md)，再到[第一章]({chapter})替换示例小节。读回正文，核对每项主张的来源和适用范围，标明待核事项。
 
 ## 本轮目标与收轮条件
 

@@ -72,6 +72,31 @@ class CheckpointTests(unittest.TestCase):
         self.assertIn("【待核文献】临时资料",draft)
         self.assertNotIn("未引用资料",draft)
 
+    def test_notes_name_reserved_and_local_feedback_not_an_input(self):
+        meta = self.root / "manifest.json"
+        current = cp.decode(meta.read_bytes())
+        current["editions"]["full"]["draft"] = "notes.md"
+        meta.write_bytes(cp.encode(current))
+        self.git("add", "manifest.json")
+        self.commit()
+        self.cli("--assemble-only", ok=False)
+        self.assertFalse(self.dest.exists())
+
+        del current["editions"]["full"]["draft"]
+        meta.write_bytes(cp.encode(current))
+        (self.root / "source").mkdir()
+        for name in ("overview.md", "feedback.md"):
+            (self.root / "source" / name).write_text(CANARY)
+        self.git("add", "manifest.json", "source")
+        self.commit()
+        self.cli("--assemble-only")
+        receipt = cp.decode((self.dest / cp.SUMMARY).read_bytes())
+        for name in ("overview.md", "feedback.md"):
+            self.assertNotIn("source/" + name, receipt["inputs"])
+            self.assertEqual((self.root / "source" / name).read_text(), CANARY)
+        for name in cp.DERIVED:
+            self.assertNotIn(CANARY.encode(), (self.dest / name).read_bytes())
+
     def test_committed_only_and_immutable(self):
         (self.root / "profile.json").write_text(CANARY)
         (self.root / "chapters/ch01.md").write_text(CANARY)
@@ -86,6 +111,18 @@ class CheckpointTests(unittest.TestCase):
         self.assertIn("介绍样品编号",outline)
         self.assertNotIn("对照样品记录",outline)
         self.assertNotIn(CANARY,outline)
+        for name in ("notes.md", "notes.json"):
+            content = (self.dest / name).read_bytes()
+            text = (json.dumps(cp.decode(content), ensure_ascii=False)
+                    if name.endswith(".json") else content.decode())
+            self.assertIn("介绍样品编号", text)
+            self.assertIn("对照样品记录", text)
+            self.assertIn("chapters/ch01.md", text)
+            self.assertNotIn(CANARY, text)
+            self.assertNotIn("本文采用顺序编码制", text)
+            self.assertEqual(saved["outputs"][name], cp.digest(content))
+        self.assertNotIn("对照样品记录", (self.dest / "draft.md").read_text("utf8"))
+        self.assertFalse((self.dest / "index.html").exists())
         notes = cp.decode((self.dest / "figure-notes.json").read_bytes())
         self.assertIn("图{样品编号位置}", notes)
         self.assertEqual(saved["tool"], cp.tool_version())
@@ -96,7 +133,8 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(saved["review"], {key: review[key] for key in ("errors", "warnings", "suggestions")})
         page = (self.dest / "review.html").read_text(encoding="utf8")
         for token in (self.head, "尚未生成 Word", "chapters/ch01.md:", "人工复核",
-                      "./draft.md", "./outline.md", "./figure-notes.json", "./checkpoint.json", "./index.html", "./review.json"):
+                      "./draft.md", "./outline.md", "./notes.md", "./notes.json", "./figure-notes.json",
+                      "./checkpoint.json", "./chapters.html", "./chapters.json", "./review.json"):
             self.assertIn(token, page)
         self.assertNotIn(".docx", page)
         for file in self.dest.iterdir():
@@ -107,9 +145,43 @@ class CheckpointTests(unittest.TestCase):
         self.cli("--assemble-only", ok=False)
         self.assertEqual(draft.read_text(), "manual")
 
+    def test_notes_read_only_committed_public_sections(self):
+        # A chapter and an appendix are sufficient. No title or private source file exists here.
+        stage = self.base / "notes-stage"
+        stage.mkdir()
+        source = cp.decode((self.root / "manifest.json").read_bytes())
+        source["outline"] = {
+            "change": "本版更新",
+            "front": [{"heading": "# 摘要", "summary": "前置编排"}],
+            "back": [{"heading": "# 参考文献", "summary": "后置编排"}],
+            "end": [{"heading": "# 成果", "summary": "末尾编排"}],
+        }
+        for item in source["body"]:
+            if item["kind"] not in ("chapter", "appendix"):
+                continue
+            old = self.root / item["file"]
+            item["file"] = "source/" + item["file"]
+            target = stage / item["file"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(old, target)
+        (stage / "manifest.json").write_bytes(cp.encode(source))
+        local_overview = stage / "source/overview.md"
+        local_overview.write_text(CANARY)
+        documents = cp.editorial_outputs(stage)
+        self.assertEqual(set(documents), set(cp.DERIVED))
+        self.assertEqual(local_overview.read_text(), CANARY)
+        for name in ("notes.md", "notes.json"):
+            text = (json.dumps(cp.decode(documents[name]), ensure_ascii=False)
+                    if name.endswith(".json") else documents[name].decode())
+            for token in ("前置编排", "后置编排", "末尾编排", "对照样品记录", "术语说明"):
+                self.assertIn(token, text)
+            self.assertNotIn(CANARY, text)
+            self.assertNotIn(str(stage), text)
+        self.assertNotIn("对照样品记录", documents["outline.md"].decode())
+
     def test_review_tampering_blocks_reuse(self):
         self.cli("--assemble-only")
-        for name in cp.REVIEW + cp.DERIVED:
+        for name in cp.REVIEW + cp.DERIVED + cp.STATS:
             path = self.dest / name
             original = path.read_bytes()
             path.write_bytes(b"manual")

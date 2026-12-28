@@ -28,6 +28,6 @@ python -B -X utf8 scripts/migrate_project.py --source D:\work\old --dest D:\work
 
 ## 写入后核对
 
-`--write` 初始化独立 Git 仓库，不继承历史、自动提交、启用 Hook、联网或导出。若源根有 Git，`MIGRATION.json` 记录来源提交号和工作区变动提示，迁入的是当前磁盘内容。状态不含忽略项和子模块内部变化。报告使用相对输入路径和 SHA-256，不记录来源绝对路径、远端地址或提交者。
+`--write` 初始化独立 Git 仓库，不继承历史、自动提交、启用 Hook、联网或导出。若源根有 Git，`MIGRATION.json` 记录来源提交号和工作区变动提示，迁入的是当前磁盘内容。状态不含忽略项和子模块内部变化。报告使用相对输入路径和 SHA-256，不记录来源绝对路径、远端地址或提交者。预检完成后会准备 `source/overview.md` 和本机比对基线，以及 `build/index.html` 和 `build/index.json`。从 `local_pages` 核对可用入口。若概述格式无法识别，先检查提示及保留的原稿，再手动核对。
 
 `ok` 仅表示迁移操作完成。逐项检查 `MIGRATION.json` 的 `notices`、`preflight.errors`、`preflight.warnings` 和 `preflight.issues`，在新工程补齐题名、摘要、图表、题录与授权模板。核对脱敏范围后再决定是否提交。若写入中断，保留原稿与已写文件供核对，再选新的空路径重试。

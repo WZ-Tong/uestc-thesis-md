@@ -17,7 +17,7 @@ python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.js
 & $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1
 ~~~
 
-第一条向终端输出 JSON。第二条在清单目录下新建 `counts/review-1/`。打开 `index.html` 即可离线展开章节，搜索编号、标题或文件名，切换直属与累计，勾选「显示出处」查看源行范围。`chapters.json` 与网页共用同一份数据。
+第一条向终端输出 JSON。第二条在清单目录下新建 `counts/review-1/`。打开 `chapters.html` 即可离线展开章节，搜索编号、标题或文件名，切换直属与累计，勾选「显示出处」查看源行范围。`chapters.json` 与网页共用同一份数据。
 
 - 限定统计范围时，`--section` 后跟唯一编号、完整标题或节点 `id`，合计按该节和所有下级重算。网页内搜索只改变显示范围。
 - `--out-dir` 要用清单目录树内未使用的新路径，不能越界、经过链接或覆盖已有目录。脚本只避开清单中显式声明的输入和输出，请另行避开从 Word 配置继承的路径。

@@ -1,3 +1,8 @@
+# 21.4.0 可编辑概览与版本查阅
+
+- 初次建稿提供 `build/index.html` 与 `index.json`。各提交的 `chapters.html` 和 `chapters.json` 共享分章字数数据，`notes.md` 和 `notes.json` 包含概述与计划。
+- 用[本机概览](references/overview.md)收集用户批注。保留手工修改，按需提取可提交的意见差量。接手时先检查手改状态，改完正文后同步更新概述与计划。
+
 # 21.3.0 由源稿生成提纲和图件说明
 
 - 按提交保留[逐节提纲](references/overview.md#按提交保存提纲)和[图件说明](references/figures.md)供查阅。图件说明可由相邻素材注释还原时，新建和迁移无需再存一份索引。

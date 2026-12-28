@@ -193,9 +193,27 @@ def undo(path, created):
         pass
 
 
+def notes_state(root):
+    """Expose only the fixed, read-only working-note status. Never include note text."""
+    from working_notes import state
+    try:
+        data = state(root)
+        return {key: data.get(key) for key in ("state", "edited", "feedback", "overview",
+                                                "source_changed", "message")}
+    except (Refusal, OSError, ValueError, TypeError, KeyError, AttributeError):
+        return dict(state="invalid", edited=None, feedback=None, overview="source/overview.md",
+                    source_changed=None, message="无法核实批注状态，请先检查工作源。")
+
+
+def notes_notice(notes):
+    feedback = {True: "已存在", False: "未发现", None: "状态未核实"}[notes["feedback"]]
+    alert = "请先核对批注　" if notes["state"] != "current" or notes["feedback"] else ""
+    return f"{alert}source/overview.md　{notes['message']}　source/feedback.md　{feedback}"
+
+
 def initialize(root, *, auto_build=False):
     files = starter()
-    dirs = {Path("source/templates"), Path("figures")}
+    dirs = {Path("source/templates"), Path("figures"), Path("build")}
     for path in files:
         dirs.update(path.parents)
     dirs.discard(Path("."))
@@ -225,6 +243,14 @@ def initialize(root, *, auto_build=False):
             with target.open("xb") as handle:
                 cleanup.callback(undo, target, os.fstat(handle.fileno()))
                 handle.write(data)
+        from working_notes import refresh
+        from build_index import publish
+        require(refresh(root)["refreshed"], "未能在新工程生成可编辑概览，请检查现有批注。")
+        for generated in ("source/overview.md", "build/notes-base.md", "build/notes-base.json"):
+            cleanup.callback(undo, root / generated, ordinary(root / generated))
+        publish(root)
+        for generated in ("build/index.html", "build/index.json"):
+            cleanup.callback(undo, root / generated, ordinary(root / generated))
         if auto_build:
             from auto_build import enable
             enable(root)
@@ -255,6 +281,7 @@ def main(argv=None):
         require(not root.is_relative_to(SKILL), "请在技能安装目录之外使用论文根。")
         from auto_build import state as hook_state
         report.update(initialize(root, auto_build=args.auto_build) if creating else detect(root))
+        report["working_notes"] = notes_state(root)
         report["auto_build"] = hook_state(root)
         report["ok"] = True
     except Refusal as exc:
@@ -266,6 +293,10 @@ def main(argv=None):
     else:
         label = {"git": "Git 工作树", "unknown": "无法确认"}
         print(f'{label[report["mode"]]}（{report["mode"]}）', report["reason"])
+        if "working_notes" in report:
+            print(notes_notice(report["working_notes"]))
+            if creating:
+                print("版本首页 build/index.html　数据 build/index.json")
         if "auto_build" in report:
             print("自动构建", report["auto_build"]["reason"])
         if report["entry"]:

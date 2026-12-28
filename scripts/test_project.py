@@ -90,7 +90,7 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(config["paths"]["docx"], "build/{title}.docx")
         self.assertTrue((self.root / "source/chapters/ch01.md").is_file())
         self.assertEqual({p.name for p in self.root.iterdir() if p.is_dir()},
-                         {".git", "source", "figures", "references"})
+                         {".git", "source", "figures", "references", "build"})
         self.assertEqual(meta["title"], "source/frontmatter/title.md")
         self.assertEqual(meta["references_library"], "references/metadata.json")
         for folder in ("frontmatter", "chapters", "appendices", "backmatter"):
@@ -121,6 +121,13 @@ class ProjectCLI(unittest.TestCase):
             self.assertIn(rule, ignore)
         starter = SCRIPTS.parent / "assets/starter"
         self.assertFalse((self.root / "figures/index.json").exists())
+        self.assertTrue((self.root / "source/overview.md").is_file())
+        data = json.loads((self.root / "build/index.json").read_bytes())
+        self.assertEqual(data["entries"], [])
+        self.assertEqual(data["working_notes"]["state"], "current")
+        page = (self.root / "build/index.html").read_text("utf8")
+        self.assertIn("尚无提交", page)
+        self.assertIn("../source/overview.md", page)
         names = ["manifest.json", meta["config"], meta["title"], meta["references_library"],
                  *(v["file"] for v in meta["front"].values() if "file" in v),
                  *(v["file"] for v in meta["body"])]
@@ -183,6 +190,19 @@ class ProjectCLI(unittest.TestCase):
         self.check_inputs()
 
     @unittest.skipUnless(GIT, "requires Git")
+    def test_inspect_displays_feedback_without_opening_contents(self):
+        info = self.cli("init")
+        self.assertEqual(info["working_notes"]["state"], "current")
+        notes = self.root / "source/overview.md"
+        notes.write_bytes(notes.read_bytes() + CANARY.encode())
+        row = self.cli("inspect")["working_notes"]
+        self.assertEqual(row["state"], "edited")
+        self.assertTrue(row["edited"])
+        self.assertFalse(row["feedback"])
+        (self.root / "source/feedback.md").write_bytes(CANARY.encode())
+        self.assertTrue(self.cli("inspect")["working_notes"]["feedback"])
+
+    @unittest.skipUnless(GIT, "requires Git")
     def test_existing_empty_directory(self):
         self.root.mkdir()
         self.cli("inspect", ok=False)
@@ -219,10 +239,10 @@ class ProjectCLI(unittest.TestCase):
     @unittest.skipUnless(GIT, "requires Git")
     def test_ignore_rules_keep_manuscript_inputs(self):
         self.cli("init")
-        ignored = ["profile.json", "references/article.pdf", "references/catalog.md",
+        ignored = ["profile.json", "source/overview.md", "references/article.pdf", "references/catalog.md",
                    "source/templates/template.docx", "build/preview-abc/chapters.json",
                    "validation/word.json", "generated/toc.md", "draft.md"]
-        tracked = ["README.md", "HANDOFF.md", "manifest.json", "word_config.json",
+        tracked = ["README.md", "HANDOFF.md", "manifest.json", "word_config.json", "source/feedback.md",
                    "source/chapters/ch01.md", "source/chapters/draft.md", "references/metadata.json",
                    "references/validation/results.json", "references/build/report.pdf", "notes.tmp",
                    "figures/index.json", "figures/group.svg", "figures/source.pdf", "figures/drawing.drawio",

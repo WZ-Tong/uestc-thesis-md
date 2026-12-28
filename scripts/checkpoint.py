@@ -20,8 +20,8 @@ from project import SKILL, git, repository
 from word_media import image_path
 
 SUMMARY = "checkpoint.json"
-STATS = ("chapters.json", "index.html")
-DERIVED = ("outline.md", "figure-notes.json")
+STATS = ("chapters.json", "chapters.html")
+DERIVED = ("outline.md", "notes.md", "notes.json", "figure-notes.json")
 REVIEW = ("review.json", "review.html")
 STATS_DIR = ".checkpoint-stats"
 
@@ -213,6 +213,18 @@ def print_inventory(stage, spec, docx_sha256):
     return {"chapters": audit["title_counts"]["chapters"], "embedded": len(images), "images": images}
 
 
+def editorial_outputs(stage):
+    """Use only the isolated sources. Never refresh a working copy or capture local feedback."""
+    from overview import outline
+    from figure_audit import from_chapters
+    from working_notes import documents
+    notes = documents(stage)
+    require(set(notes) == {"notes.md", "notes.json"} and
+            all(isinstance(raw, bytes) and raw for raw in notes.values()), "全文概览输出不完整。")
+    return {"outline.md": outline(stage / "manifest.json").encode("utf-8"),
+            **notes, "figure-notes.json": encode(from_chapters(stage))}
+
+
 def review_outputs(stage, manifest, spec):
     """Inspect only the captured commit. No profile discovery, source excerpts or absolute links."""
     from review import Review
@@ -234,8 +246,9 @@ def review_html(report, links):
     def h(value):
         return escape(str(value), quote=True)
 
-    links = [*links, ("outline.md", "提纲"), ("figure-notes.json", "图件说明"),
-             ("index.html", "字数树"), ("chapters.json", "字数明细"),
+    links = [*links, ("outline.md", "提纲"), ("notes.md", "概述与计划"),
+             ("notes.json", "概览明细"), ("figure-notes.json", "图件说明"),
+             ("chapters.html", "字数树"), ("chapters.json", "字数明细"),
              ("review.json", "诊断数据"), (SUMMARY, "核验回执")]
     nav = "".join(f'<a href="./{quote(name, safe="")}">{h(label)}</a>' for name, label in links)
     rows = []
@@ -340,10 +353,7 @@ def checkpoint(value, assemble_only=False):
         preflight = Check(stage / "manifest.json").result(False)
         require(preflight["ok"], "提交稿预检未通过，请检查该提交的清单、引用和图件。")
         manifest["warnings"] = preflight["warnings"]
-        from overview import outline
-        from figure_audit import from_chapters
-        documents = {"outline.md": outline(stage / "manifest.json").encode("utf-8"),
-                     "figure-notes.json": encode(from_chapters(stage))}
+        documents = editorial_outputs(stage)
         report = export(stage, edition, assemble_only)
         if report.get("reference_warnings"):
             manifest["reference_warnings"] = result["reference_warnings"] = report["reference_warnings"]
@@ -355,7 +365,7 @@ def checkpoint(value, assemble_only=False):
         if old:
             require(files[Path(spec["draft"]).name] == report["draft_sha256"]
                     and all(files[f] == digest(data) for f, data in stats.items()),
-                    "新旧统计、提纲、图件说明或合稿不一致，未追加。")
+                    "新旧统计、提纲、概览、图件说明或合稿不一致，未追加。")
         files.update({f: digest(data) for f, data in stats.items()})
         files[name] = digest(content)
         manifest.update(mode=mode, templates=templates, outputs=files, abstracts=report["abstracts"],

@@ -29,7 +29,7 @@ $root = Read-Host '新论文根的绝对路径'
 python -B -X utf8 scripts/project.py init --root $root --json
 ~~~
 
-脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
+脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿生成本机 `build/index.html` 与 `build/index.json`。尚未提交时版本列表为空。用 `source/overview.md` 通读与批注，操作见[概述和计划](overview.md)。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
 
 完成一次可复核的工作后按[提交与编译](iterations.md#每次提交的成品)留存。初始示例不算论文冻结稿。首次建稿无需联网、提交或打标签。
 
@@ -108,7 +108,7 @@ $uestc-thesis-md 请按 manifest.json 读取脱敏正文和附录，统计各章
 $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已有本地图件，导出完整版 Word，报告成品路径、正文汉字数和待填项，保留已有输出。
 ~~~
 
-输出路径相对清单目录。示例统计网页在 `counts/review/index.html`，完整版 Word 在 `build/thesis.docx`。已有工程以清单和配置为准。
+输出路径相对清单目录。示例统计网页在 `counts/review/chapters.html`，完整版 Word 在 `build/thesis.docx`。已有工程以清单和配置为准。
 
 ## 工作目录
 
@@ -126,6 +126,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 ├─ manifest.json               分章顺序、版别与输出
 ├─ word_config.json            模板、样式与默认路径
 ├─ source/                     论文文字
+│  ├─ overview.md              本机可批注概览，不随 Git 提交
 │  ├─ frontmatter/             题名和摘要等
 │  ├─ chapters/ch01.md         正文，每章一份
 │  ├─ appendices/              附录分章
@@ -138,6 +139,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 │  └─ <引用键>.pdf             本机文献原件
 └─ build/                      本机成品
    ├─ index.html               跨版本查阅入口
+   ├─ index.json               同一索引的机器可读数据
    └─ <提交号前12位>/           每次提交独立保留
 ~~~
 
@@ -232,7 +234,7 @@ python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.js
 python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1 --format csv --format md
 ~~~
 
-用浏览器打开 `index.html`，搜索标题、展开章节或切换「仅直属」与「含下级」。附录单列。脚本或 AI 可直接读同目录的 `chapters.json`，按节点查字数、段数与源行范围。报告不含原段落和写作计划，分享前仍需检查标题与文件名。详见[分章统计与数据字段](chapter-stats.md)。
+用浏览器打开 `chapters.html`，搜索标题、展开章节或切换「仅直属」与「含下级」。附录单列。脚本或 AI 可直接读同目录的 `chapters.json`，按节点查字数、段数与源行范围。报告不含原段落和写作计划，分享前仍需检查标题与文件名。详见[分章统计与数据字段](chapter-stats.md)。
 
 普通 Word 导出始终生成基于成品的 `body_stats.json` 和 `BODY_STATS.md`。`--stats-dir` 生成的报告按分章 Markdown 计算，也可与 `--assemble-only`、`--stats-only` 搭配。详见[导出组合](editions.md#选择产物)。
 

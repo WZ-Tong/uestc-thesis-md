@@ -10,7 +10,7 @@ if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from private_export import Refusal, decode, explicit, ordinary, read, relative, require
-from project import git, last_markers, repository
+from project import git, last_markers, notes_notice, notes_state, repository
 
 
 RELATIONS = {"unborn": "尚无提交", "detached": "分离 HEAD", "no_upstream": "未配置上游",
@@ -36,7 +36,10 @@ def receipt(root, head):
         mode = data["mode"]
         require(mode in ("markdown", "word"))
         outputs = data["outputs"]
-        auxiliary = {"index.html", "chapters.json", "review.html", "review.json"}
+        stats = "chapters.html" if "chapters.html" in outputs else "index.html"
+        auxiliary = {stats, "chapters.json", "review.html", "review.json"}
+        if {"notes.md", "notes.json"} & outputs.keys():
+            auxiliary.update(("notes.md", "notes.json"))
         derived = {"outline.md", "figure-notes.json"}
         if derived & outputs.keys():
             auxiliary.update(derived)
@@ -121,6 +124,7 @@ def status(value):
     incoming, more_incoming = requests(root, upstream_head, head)
     from auto_build import state as hook_state
     auto_build = hook_state(root)
+    working_notes = notes_state(root)
     checkpoint = receipt(root, head)
     advice = []
     if counts["conflicts"]:
@@ -136,7 +140,7 @@ def status(value):
     if head and checkpoint["state"] != "present":
         advice.append("本提交缺少可核实的交付记录。")
     require(head == resolve(root, "HEAD"), "检查期间 HEAD 有变化，请重新查询。")
-    return dict(ok=True, branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
+    return dict(ok=True, working_notes=working_notes, branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
                 relation=relation, ahead=ahead, behind=behind, changes=counts, **markers,
                 checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
                 more_local=more_local, more_incoming=more_incoming), advice=advice)
@@ -149,6 +153,7 @@ def describe(row):
              f"上游 {row['upstream'] or '无'}  {RELATIONS[row['relation']]}"]
     if row["ahead"] is not None:
         lines[-1] += f"（领先 {row['ahead']}，落后 {row['behind']}）"
+    lines.insert(0, notes_notice(row["working_notes"]))
     lines.append("暂存 {staged}，未暂存 {unstaged}，未跟踪 {untracked}，冲突 {conflicts}".format(**row["changes"]))
     lines.append("最近收轮 " + (row["last_turn"] or {}).get("tag", "未核实"))
     for key, label in (("last_baseline", "最近迁入基线"), ("last_version", "最近轮内版本")):
@@ -173,7 +178,7 @@ def describe(row):
             lines.append(label + "的提示提交 " + "、".join(c[:12] for c in commits)
                          + (" 等" if row["requests"]["more_" + key] else ""))
     lines.extend(row["advice"])
-    lines.append("只读本机记录，未联网、未执行提交提示、未检查正文。")
+    lines.append("只读本机状态和批注标记，未联网、未执行提交提示、未审阅正文。")
     return "\n".join(lines)
 
 

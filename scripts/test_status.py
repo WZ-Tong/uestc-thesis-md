@@ -64,6 +64,17 @@ class StatusTests(unittest.TestCase):
                                           "--root", self.root, "--json"], env=self.env)
         self.assertEqual(json.loads(output), row)
 
+    def test_notes_are_not_public_content(self):
+        source = self.root / "source"
+        source.mkdir()
+        for name in ("overview.md", "feedback.md"):
+            (source / name).write_text(CANARY)
+        row = self.inspect()
+        self.assertTrue(row["working_notes"]["feedback"])
+        self.assertIn("source/feedback.md", status.describe(row))
+        self.assertEqual((source / "overview.md").read_text(), CANARY)
+        self.assertFalse((self.root / "build").exists())
+
     def test_local_refs_and_requests(self):
         self.commit("base", "thesis-request: earlier")
         self.git("tag", "thesis-turn-3")
@@ -142,7 +153,7 @@ class StatusTests(unittest.TestCase):
         oid = self.commit("a")
         dest = self.root / "build" / oid[:12]
         dest.mkdir(parents=True)
-        outputs = {name: "0" * 64 for name in ("index.html", "chapters.json", "file.docx")}
+        outputs = {name: "0" * 64 for name in ("chapters.html", "chapters.json", "file.docx")}
         for name in outputs:
             (dest / name).write_bytes(CANARY.encode())
         receipt = dict(schema="thesis-checkpoint/1", mode="word", commit=oid, outputs=outputs,
@@ -160,7 +171,7 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(info["checkpoint"]["review"], dict(errors=0, warnings=5, suggestions=9))
         self.assertIn("预检警告 2", status.describe(info))
         self.assertIn("警告 5，建议 9", status.describe(info))
-        for name in ("outline.md", "figure-notes.json"):
+        for name in ("outline.md", "figure-notes.json", "notes.md", "notes.json"):
             outputs[name] = "0" * 64
             (dest / name).write_bytes(CANARY.encode())
         path.write_text(json.dumps(receipt))

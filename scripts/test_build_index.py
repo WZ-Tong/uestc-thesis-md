@@ -36,9 +36,9 @@ class BuildIndexTests(unittest.TestCase):
     def deliver(self, oid, review=True):
         folder = self.build / oid[:12]
         folder.mkdir(parents=True)
-        names = ["论文 #1.docx", "chapters.json", "index.html"]
+        names = ["论文 #1.docx", "chapters.json", "chapters.html" if review else "index.html"]
         if review:
-            names += ["review.html", "review.json", "outline.md", "figure-notes.json"]
+            names += ["review.html", "review.json", "outline.md", "figure-notes.json", "notes.md", "notes.json"]
         for name in names:
             (folder / name).write_bytes(b"Secret")
         data = dict(schema="thesis-checkpoint/1", commit=oid, mode="word",
@@ -65,6 +65,13 @@ class BuildIndexTests(unittest.TestCase):
                      "thesis-turn-1", "3141", "0 / 8 / 2", "review.html", "outline.md", "figure-notes.json", "提纲", "图件说明", "%20%231.docx"]:
             self.assertIn(term, html)
         self.assertNotIn("Secret", html)
+        for file in ("notes.md", "notes.json", "chapters.html", "index.json"):
+            self.assertIn(file, html)
+        raw = (self.build / "index.json").read_bytes()
+        self.assertNotIn(b"Secret", raw)
+        data = json.loads(raw)
+        self.assertEqual([v["commit"] for v in data["entries"]], [latest, second, self.first])
+        self.assertEqual(data["working_notes"]["state"], "missing")
         self.assertFalse(bi.publish(self.root)["changed"])
 
     def test_protect_author_file_and_changed_generated_page(self):
@@ -74,6 +81,29 @@ class BuildIndexTests(unittest.TestCase):
             with self.assertRaises(bi.Refusal):
                 bi.publish(self.root)
             self.assertEqual(self.page.read_bytes(), raw)
+
+    def test_existing_html_only_receives_matching_json(self):
+        bi.publish(self.root)
+        path = self.build / "index.json"
+        expected = path.read_bytes()
+        path.unlink()
+        self.assertTrue(bi.publish(self.root)["changed"])
+        self.assertEqual(path.read_bytes(), expected)
+
+    def test_json_protects_both_views(self):
+        bi.publish(self.root)
+        html = self.page.read_bytes()
+        path = self.build / "index.json"
+        original = path.read_bytes()
+        self.commit()
+        changed = json.loads(original)
+        changed["entries"] = []
+        for raw in (original + b" ", b"author", json.dumps(changed).encode()):
+            path.write_bytes(raw)
+            with self.assertRaises((bi.Refusal, ValueError)):
+                bi.publish(self.root)
+            self.assertEqual(self.page.read_bytes(), html)
+            self.assertEqual(path.read_bytes(), raw)
 
     def test_untrusted_or_incorrect_receipt(self):
         path = self.deliver(self.first)

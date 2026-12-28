@@ -346,7 +346,7 @@ def preflight(root, directory, source=None, cfg=None):
 
 def publish(root, directory, data, format=None):
     dest = preflight(root, directory)
-    outputs = {"chapters.json": serialize(data), "index.html": html_report(data)}
+    outputs = {"chapters.json": serialize(data), "chapters.html": html_report(data)}
     extra = [format] if isinstance(format, str) else format or []
     for extension in dict.fromkeys(extra):
         if extension != "json":

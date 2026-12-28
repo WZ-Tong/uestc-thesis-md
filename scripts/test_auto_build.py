@@ -51,7 +51,10 @@ class HookTests(unittest.TestCase):
         self.assertIn("提交已完成", p.stderr)
         self.assertIn("checkpoint.py", p.stderr)
         self.assertEqual(self.git("rev-list", "--count", "HEAD").stdout.strip(), "1")
-        self.assertFalse((self.root / "build").exists())
+        oid = self.git("rev-parse", "HEAD").stdout.strip()
+        self.assertFalse((self.root / "build" / oid[:12]).exists())
+        entries = json.loads((self.root / "build/index.json").read_bytes())["entries"]
+        self.assertEqual(entries[0]["commit"], oid)
 
     def test_trigger_from_installed_skill_only(self):
         self.assertEqual(self.init()["state"], "disabled")
@@ -65,13 +68,24 @@ class HookTests(unittest.TestCase):
             (self.root / filename).write_text("raise RuntimeError('untrusted code')")
         self.env["PYTHONPATH"] = str(self.root)
         self.env["THESIS_CONFIG"] = str(self.root / "missing")
+        notes = self.root / "source/overview.md"
+        edited = notes.read_bytes() + b"PrivateNote"
+        notes.write_bytes(edited)
         self.git("add", ".")
         p = self.git("commit", "-qm", "sample")
         oid = self.git("rev-parse", "HEAD").stdout.strip()
         receipt = self.root / "build" / oid[:12] / "checkpoint.json"
         self.assertTrue(receipt.is_file(), p.stderr)
         self.assertEqual(json.loads(receipt.read_bytes())["commit"], oid)
-        self.assertTrue((self.root / "build/index.html").is_file())
+        self.assertEqual(notes.read_bytes(), edited)
+        self.assertIn("请先核对批注", p.stderr)
+        self.assertNotIn("PrivateNote", p.stderr)
+        html = (self.root / "build/index.html").read_text(encoding="utf8")
+        self.assertIn("请先核对批注", html)
+        self.assertNotIn("PrivateNote", html)
+        raw = (self.root / "build/index.json").read_bytes()
+        self.assertTrue(json.loads(raw)["working_notes"]["edited"])
+        self.assertNotIn(b"PrivateNote", raw)
         self.assertEqual(self.cli("disable")["state"], "disabled")
         self.assertFalse(self.hook.exists())
         self.cli("disable")
