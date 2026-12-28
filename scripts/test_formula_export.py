@@ -93,7 +93,8 @@ class FormulaExportTest(unittest.TestCase):
 
     def test_direct_build_fails_without_leaking_or_publishing(self):
         for bad in ('私密内容 x=y。', '$x=y$', '$$ x=y $$', '文本 $x=y'):
-            raw = self.chapter.read_text('utf8') + '\n' + bad + '\n'
+            self.assemble()
+            raw = self.draft.read_text('utf8') + '\n' + bad + '\n'
             self.draft.write_text(raw, 'utf8')
             rc, msg = self.cli(build_word)
             self.assertNotEqual(rc, 0)

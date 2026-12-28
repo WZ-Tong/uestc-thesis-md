@@ -4,7 +4,7 @@
 
 ## 单篇稿件
 
-**准备工作副本**　按[起步配置](../assets/starter/word_config.json)，工作目录中需要 `word_config.json`、完整的 `thesis/draft.md` 和[两份已核对指纹的模板](#模板文件名与指纹)。若配置指定裁边表或要嵌入图片，还须准备对应文件。无需分章清单。
+**准备工作副本**　按[起步配置](../assets/starter/word_config.json)，工作目录中需要 `word_config.json`、完整的 `draft.md` 和[两份已核对指纹的模板](#模板文件名与指纹)。若配置指定裁边表或要嵌入图片，还须准备对应文件。无需分章清单。
 
 单篇导出读取整份合稿，题名、封面、致谢和成果都会进入成品。请只用获准处理的脱敏副本。此命令不会查找个人档案，作者本机填写见[个人资料说明](private.md)。
 
@@ -65,7 +65,7 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 | 中国学生研究生学位论文撰写规范，提取独创性声明与论文使用授权页 | `template.declaration_file` | `uestc-thesis-guidelines-zh.docx` |
 
 1. 新下载的文件可按表命名。若保留下载原名，在新稿配置中填写实际文件名，同步修改 `template.sha256` 中的键，单纯改名不改变指纹值。
-2. `paths.template_dir` 相对 `paths.project_root`。若已有[共享模板](iterations.md)，直接指向原目录，只读使用。文件和目录各级路径均不得经过联接或符号链接。单篇构建可用绝对模板目录。为兼顾工程预检和作者本机导出，建议 `project_root` 为 `.`，模板使用稿内目录、`../shared/templates` 或 `../../shared/templates`，共享目录可再接一层子目录。
+2. `paths.template_dir` 相对 `paths.project_root`。文件和目录各级路径均不得经过联接或符号链接。单篇构建可用绝对模板目录。为兼顾工程预检和作者本机导出，建议 `project_root` 为 `.`，模板使用稿内 `templates/`。
 3. 用 `Get-FileHash -Algorithm SHA256 -LiteralPath $file` 逐份核对，`$file` 为模板实际路径。若不匹配，先核实来源、模板版本、提取范围、说明行和 `slots` 字段位置，再决定是否更新新稿配置。封面按页、行、单元格、段落定位，序号从 1 开始。
 
 ## 配置
@@ -75,13 +75,13 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 - **封面**　`title_break_before.zh` 和 `.en` 默认 `auto`，按栏宽、字号和估算字宽分行。可指定第二行开头的唯一文本固定断点，空字符串保留单行。英文专业第二行为空时自动拆分长名称。不用制表符、手工换行或空格定位。预估折行时会适当缩减模板空行。
 - **必填与容量**　`--strict-cover` 在 `cover_layout.overflow` 非空时拒绝生成或复核，题名长度建议等一般警告不触发拒绝。改用 `--require-cover` 会同时核查 `template.required_fields` 是否为空或含 `unfilled_tokens` 列出的标记。字段齐全仍需作者核对内容。
 - **目录与分节**　Word 的 `toc_depth` 可选 1 至 4，起步值为 3。各章使用“下一页”Word 分节符，章首另起页，不强制奇数页。章内二至四级标题不因此另起页。中文摘要起用大写罗马数字编页，第一章改用阿拉伯数字从 1 重新起算。正文偶页页眉取 `even_header`。单面印刷、空白背面及实际起纸位置需另行核对。
-- **图表**　`column_widths` 可按表号指定列宽比例，如 `{"表2-1":[2,3,4]}`。权重为正，数量须与列数相同。起步配置的 `image_max_mm` 为 `[150, 170]`，上限由 `layout.placeholder_image_limit_mm` 指定。改变图幅或 [PNG 裁边](figures.md#png-的可见范围与限宽)后重新预检和导出。
+- **图表**　`column_widths` 可按表标识指定列宽比例，如 `{"表{样品分组与检测结果}":[2,3,4]}`。使用数字合稿单篇导出时，按展开的表号设置列宽或[传入装配报告](editions.md#输出路径)。权重为正，数量须与列数相同。起步配置的 `image_max_mm` 为 `[150, 170]`，上限由 `layout.placeholder_image_limit_mm` 指定。改变图幅或 [PNG 裁边](figures.md#png-的可见范围与限宽)后重新预检和导出。
 
 如需单独核查必须保留的二级栏目，在 `structural_sections` 数组中按章填写章序 `chapter`、按顺序排列的无编号标题数组 `titles` 和可选布尔值 `last`。后者为真时，末项须为该章最后一个二级标题。独立审查只核对，不改稿。
 
 ## 编号与交叉引用
 
-Markdown 保留可读编号。章标题可写“第一章 绪论”或“第1章 绪论”，Word 按起步配置显示中文章序。二至四级标题用 1.1、1.1.1、1.1.1.1，附录用 A 至 Z 及 A.1 等。移动章节后同步修改源标题、节号、题注、公式标签和正文指代。各级从 1 开始连续编号，不越级。
+装配后的 Markdown 保留可读编号。章标题可写“第一章 绪论”或“第1章 绪论”，Word 按起步配置显示中文章序。二至四级标题用 1.1、1.1.1、1.1.1.1，附录用 A 至 Z 及 A.1 等。移动章节后同步修改源标题、节号和章节指代。分章稿中的[图表与公式标识](markdown.md#自动编号)保持不变，装配会自动重排显示编号。各级从 1 开始连续编号，不越级。
 
 `numbering` 定义章、附录、各层节序及图表式的独立 SEQ 序列名。按起步配置，章标题使用 `SEQ ThesisChapter \* CHINESENUM3`，小节和图表式以 `SEQ ThesisChapter \c \* ARABIC` 读取当前章号。附录采用字母序列。小节在上级标题后重新起算，图、表、式各自在一级标题后重新起算。章与附录的奇页页眉用 `STYLEREF` 引用一级标题。
 

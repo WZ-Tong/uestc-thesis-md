@@ -13,6 +13,7 @@ import re
 import sys
 import unicodedata
 
+import labels as refs
 from assemble_md import split_source_notes
 from body_stats import HAN, LATIN
 from build_word import INLINE
@@ -95,6 +96,7 @@ def count_prose(lines, table_note=None, captions=None):
 
 def _edition_rows(clean, headings, include, table_note, captions):
     projected = project(clean, include, "分章")
+    refs.require_resolved(projected, "分章")
     _, visible = parse_overview(projected)
     if [(r["level"], r["title"]) for r in visible] != [(r["level"], r["title"]) for r in headings]:
         raise ValueError("版本条件改变了标题结构")
@@ -123,10 +125,8 @@ def _inputs(data, with_appendix):
     return selected
 
 
-def _chapter(root, kind, path, ordinal, editions, table_note, captions):
+def _chapter(payload, raw, kind, path, ordinal, editions, table_note, captions):
     name = path.as_posix()
-    payload = read(root / path, private=True)
-    raw = split_source_notes(payload.decode("utf-8-sig"))[0]
     clean, heads = parse_overview(raw, name)
     if (not heads or heads[0]["level"] != 1 or not clean.lstrip().startswith("# ")
             or any(h["level"] == 1 for h in heads[1:])):
@@ -182,9 +182,15 @@ def report(manifest, editions=None, section=None, table_note=None, all_editions=
     versions = {key: config[key]["include_appendices"] for key in selected}
     captions = data.get("captions")
     counts, nodes, hashes = Counter(), [], {}
-    for kind, path in _inputs(data, any(versions.values())):
+    include = any(versions.values())
+    inputs = _inputs(data, include)
+    files = {path: read(manifest.parent / path, private=True) for _, path in inputs}
+    sources = [(kind, path, split_source_notes(files[path].decode("utf-8-sig"))[0]) for kind,path in inputs]
+    index = refs.Index(refs.sections(sources))
+    for kind, path, text in sources:
+        raw = index.render(text, path, partial=not include)
         counts[kind] += 1
-        items, digest = _chapter(manifest.parent, kind, path, counts[kind], versions, table_note, captions)
+        items, digest = _chapter(files[path], raw, kind, path, counts[kind], versions, table_note, captions)
         nodes.extend(items)
         hashes[path.as_posix()] = digest
     nodes = _select(nodes, section)

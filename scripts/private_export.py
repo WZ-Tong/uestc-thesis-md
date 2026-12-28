@@ -94,13 +94,12 @@ def roots(manifest_arg, root_arg):
             and manifest.name.casefold() != PROFILE)
     manifest = manifest.resolve(strict=True)
     folder = manifest.parent
-    project = folder.parent.parent if re.fullmatch(r"turn\d+", folder.parent.name, re.I) else folder
-    root = explicit(root_arg) if root_arg is not None else project
+    root = explicit(root_arg) if root_arg is not None else folder
     ordinary(root)
     root = root.resolve(strict=True)
     require(folder.is_relative_to(root) and not root.is_relative_to(SCRIPTS.parent),
-            "迭代根须为稿件目录或其上级，且不能位于技能目录内。")
-    return manifest, root, (project, root, SCRIPTS.parent)
+            "项目根须为清单目录或其上级，且不能位于技能目录内。")
+    return manifest, root, (root, SCRIPTS.parent)
 
 
 def in_repository(path):
@@ -185,16 +184,8 @@ def personal(profile, cfg):
 
 
 def template_dir(root, setting):
-    """Allow only local directories or the conventional sibling shared/templates tree."""
-    match = re.fullmatch(r"((?:\.\./)+)shared/templates(?:/([^/]+))?", setting)
-    if match:
-        count = match[1].count("../")
-        require(count <= 2 and count < len(root.parents))
-        target = root.parents[count - 1] / "shared/templates"
-        if match[2]:
-            target /= relative(match[2])
-    else:
-        target = root / relative(setting)
+    """Use only a physical template directory inside the manuscript root."""
+    target = root / relative(setting)
     ordinary(target)
     return target
 
@@ -358,7 +349,7 @@ def main(argv=None):
         parser = QuietParser(description=__doc__, allow_abbrev=False)
         parser.add_argument("operation", choices=("init", "check", "export"))
         parser.add_argument("--manifest", required=True)
-        parser.add_argument("--root", help="迭代根目录，默认由清单路径确定")
+        parser.add_argument("--root", help="项目根目录，默认为清单所在目录")
         parser.add_argument("--scope", choices=SCOPES, help="仅初始化时必选资料层级")
         parser.add_argument("--out-dir", help="仅导出时可选的外部保存目录")
         versions = parser.add_mutually_exclusive_group()

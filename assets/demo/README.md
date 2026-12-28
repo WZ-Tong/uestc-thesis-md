@@ -1,23 +1,23 @@
 # 样品分组与合格率分析（排版示例）
 
-用一篇虚构短稿对照 Markdown 源文件、合稿、成品和统计。只想了解效果时，直接打开[第一章](thesis/chapters/ch01.md)、[第二章](thesis/chapters/ch02.md)和[首页截图](../../README.md#word-排版效果)，无需准备模板或个人档案。复现时只用本仓库的公开材料，生成 Word 才需要校方模板。
+用一篇虚构短稿对照 Markdown 源文件、合稿、成品和统计。只想了解效果时，直接打开[第一章](chapters/ch01.md)、[第二章](chapters/ch02.md)和[首页截图](../../README.md#word-排版效果)，无需准备模板或个人档案。复现时只用本仓库的公开材料，生成 Word 才需要校方模板。
 
 ## 从哪里看起
 
-1. [第一章表 1-1](thesis/chapters/ch01.md#12-合格率计算)给出虚构记录。甲组 12 件中 11 件合格，乙组 8 件中 7 件合格。由此可复算总体合格率为 90.0%。
-2. [第二章 2.2 节](thesis/chapters/ch02.md#22-汇总方法)解释为何两组等权平均得到 89.6%，并用编号公式说明加权方法。
+1. [第一章表 1-1](chapters/ch01.md#12-合格率计算)给出虚构记录。甲组 12 件中 11 件合格，乙组 8 件中 7 件合格。由此可复算总体合格率为 90.0%。
+2. [第二章 2.2 节](chapters/ch02.md#22-汇总方法)解释为何两组等权平均得到 89.6%，并用编号公式说明加权方法。
 3. 比较 1.2 节和 2.2 节中的附录指引。完整版保留指引和两份附录，无附录版省去指引和附录。复现后，两版普通正文应分别为 528 和 512 个汉字，附录另计 229 个汉字。
 
 | 位置 | 示例内容 |
 | --- | --- |
-| [题名](thesis/frontmatter/title.md)与[封面设置](format.json) | 中英文题名、示例作者与导师、校方模板上的信息栏 |
-| [中文摘要](thesis/frontmatter/abstract_zh.md)与[英文摘要](thesis/frontmatter/abstract_en.md) | 四组对应关键词、[主要符号](thesis/frontmatter/symbols.md)、[缩略词](thesis/frontmatter/abbreviations.md) |
-| [第一章](thesis/chapters/ch01.md) | [并排分图与总题](../screenshots/word-panels.png)、[三线表与编号公式](../screenshots/word-table-equation.png)、交叉引用和上标文献尾注 |
-| [第二章](thesis/chapters/ch02.md) | 三级标题、[合格率单图](thesis/figures/samples/pass-rates.svg)、行内公式、加权平均公式与解释性脚注 |
-| [致谢](thesis/backmatter/acknowledgements.md)与[成果页](thesis/backmatter/achievements.md) | 直接使用清单指定的正文 Markdown，参考文献沿用[起步稿题录](../starter/thesis/backmatter/references.md) |
-| [附录 A](thesis/appendices/appendix_a.md)与[附录 B](thesis/appendices/appendix_b.md) | 术语说明、带表注的清点记录、文献复引 |
+| [题名](frontmatter/title.md)与[封面设置](format.json) | 中英文题名、示例作者与导师、校方模板上的信息栏 |
+| [中文摘要](frontmatter/abstract_zh.md)与[英文摘要](frontmatter/abstract_en.md) | 四组对应关键词、[主要符号](frontmatter/symbols.md)、[缩略词](frontmatter/abbreviations.md) |
+| [第一章](chapters/ch01.md) | [并排分图与总题](../screenshots/word-panels.png)、[三线表与编号公式](../screenshots/word-table-equation.png)、交叉引用和上标文献尾注 |
+| [第二章](chapters/ch02.md) | 三级标题、[合格率单图](figures/samples/pass-rates.svg)、行内公式、加权平均公式与解释性脚注 |
+| [致谢](backmatter/acknowledgements.md)与[成果页](backmatter/achievements.md) | 直接使用清单指定的正文 Markdown，参考文献沿用[起步稿题录](../starter/backmatter/references.md) |
+| [附录 A](appendices/appendix_a.md)与[附录 B](appendices/appendix_b.md) | 术语说明、带表注的清点记录、文献复引 |
 
-Word 同时生成章节目次、图目录、表目录、页眉和页脚。源稿中的图件地址相对分章文件，合稿使用相对 `thesis/` 的地址。[素材清单](materials/figures.json)与源稿注释按图号对应。
+Word 同时生成章节目次、图目录、表目录、页眉和页脚。源稿中的图件地址相对分章文件，合稿使用相对演示工作区根目录的地址。[素材清单](materials/figures.json)与源稿注释按图号对应。
 
 ## 复现双版 Word 与统计
 
@@ -35,7 +35,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --all-editions
 $work
 ~~~
 
-打开 `thesis/draft.md` 和 `thesis/draft_no_appendix.md` 比较两版。再到 `counts/report/index.html` 展开 2.1 节，核对下级标题、直属与累计字数。相同数据可在同目录的 `chapters.json`、`chapters.csv`、`chapters.md` 中查阅。不需要 Word 时到这里即可。
+打开 `draft.md` 和 `draft_no_appendix.md` 比较两版。再到 `counts/report/index.html` 展开 2.1 节，核对下级标题、直属与累计字数。相同数据可在同目录的 `chapters.json`、`chapters.csv`、`chapters.md` 中查阅。不需要 Word 时到这里即可。
 
 ### 同时生成 Word
 
@@ -63,7 +63,7 @@ $work
 python -B -X utf8 scripts/overview.py --manifest $manifest --section 2 --output overview.md
 ~~~
 
-[第二章源稿](thesis/chapters/ch02.md)在标题下用 `overview` 记录概述，2.2 节另有 `plan` 提醒。概览保留分章位置，合稿和 Word 省略这些编辑注释。
+[第二章源稿](chapters/ch02.md)在标题下用 `overview` 记录概述，2.2 节另有 `plan` 提醒。概览保留分章位置，合稿和 Word 省略这些编辑注释。
 
 | 演示工作区的输出 | 对应预览 |
 | --- | --- |

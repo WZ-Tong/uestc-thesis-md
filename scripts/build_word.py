@@ -627,6 +627,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--project-root",type=Path,default=os.getenv("THESIS_PROJECT_ROOT"))
     ap.add_argument("--from-draft",type=Path,default=os.getenv("THESIS_DRAFT"))
+    ap.add_argument("--assembly",type=Path,help="本版装配报告（按稳定标识绑定表格列宽）")
     ap.add_argument("--config",type=Path,default=os.getenv("THESIS_CONFIG"))
     ap.add_argument("--embed-images",action="store_true",help="仅加载已有的本地静态SVG、PNG或JPEG")
     ap.add_argument("--strict-cover",action="store_true",help="预计封面或扉页超出空间时不写入成品")
@@ -645,10 +646,17 @@ def main():
     except (ValueError,KeyError,OSError) as e:
         ap.error(str(e))
     a.from_draft=a.from_draft or paths["draft"]
+    from labels import bind_widths
+    try:
+        bind_widths(config, a.from_draft, a.assembly)
+    except (OSError, ValueError, KeyError) as e:
+        ap.error(str(e))
     report=a.json or paths["check_report" if a.check else "build_report"]
     target=(a.check or a.out or paths["docx"]).resolve()
     raw=paths["template_dir"]
     page_cache=(a.page_cache or paths["page_cache"]).resolve() if a.page_cache or a.pages_from or a.require_pages else None
+    if a.assembly and a.assembly.resolve() in {report.resolve(),page_cache,target}:
+        ap.error("装配报告不可与输出重叠")
     if page_cache and (page_cache.suffix.lower()!=".json" or page_cache in {a.config.resolve(),report.resolve(),a.from_draft.resolve()}):
         ap.error("请为目录缓存指定独立的JSON文件")
     if a.pages_from and (a.check or a.pages_from.resolve() in {target,report.resolve(),page_cache} or a.pages_from.suffix.lower()!=".docx"):

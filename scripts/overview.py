@@ -111,7 +111,7 @@ def _sources(manifest):
     root = manifest.parent
     data = json.loads(manifest.read_text(encoding="utf-8-sig"))
     reserved = {manifest}
-    selected = []
+    selected = {}
     for item in data["body"]:
         path = _path(root, item["file"])
         if path in reserved:
@@ -120,7 +120,7 @@ def _sources(manifest):
         if item["kind"] in ("chapter", "appendix"):
             if path.suffix.lower() != ".md":
                 raise ValueError("分章必须是 Markdown 文件")
-            selected.append(path)
+            selected[path] = item["kind"]
     for entry in [data.get("title"), data.get("config"),
                   *(item.get("file") for item in data.get("front", {}).values())]:
         if entry:
@@ -133,9 +133,12 @@ def _sources(manifest):
 
 def _collect(root, sources):
     sections = []
-    for path in sources:
-        name = path.relative_to(root).as_posix()
-        _, rows = parse_overview(path.read_text(encoding="utf-8-sig"), name)
+    import labels
+    texts = [(kind, path.relative_to(root).as_posix(), path.read_text(encoding="utf-8-sig"))
+             for path, kind in sources.items()]
+    index = labels.Index(labels.sections(texts))
+    for _, name, text in texts:
+        _, rows = parse_overview(index.render(text, name), name)
         if not rows or rows[0]["level"] != 1:
             raise ValueError(name + " 缺少一级标题")
         sections.extend(rows)

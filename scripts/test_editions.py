@@ -116,7 +116,7 @@ class EditionsTest(unittest.TestCase):
         published=draft.read_bytes()
         self.assertIn('位置](figures/samples/label.png)',published.decode('utf8'))
         self.assertIn(image,chapter.read_text('utf8'))
-        chapter.write_text(source.replace('![图1-1　样品编号位置]()','> **图1-1（待绘）** 样品编号位置。'),'utf8')
+        chapter.write_text(source.replace('![图{样品编号位置}　样品编号位置]()','> **图1-1（待绘）** 样品编号位置。'),'utf8')
         with self.assertRaises(ValueError):
             self.compile('full')
         self.assertEqual(draft.read_bytes(),published)

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import labels as refs
 from figure_notes import without_notes
 from formula_check import validate as validate_formulas
 from overview import parse_overview, strip_overview
@@ -173,13 +174,20 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     draft_path = resolve(root, config['paths']['draft'])
     labels = config['sections']
     protected = {manifest_path, config_path}
+    chapters = {item["file"]: split_source_notes(read(resolve(root, item["file"])))[0]
+                for item in manifest["body"] if item["kind"] == "chapter" or (include and item["kind"] == "appendix")}
+    registry = refs.Index(refs.sections((item["kind"], item["file"], chapters[item["file"]])
+                                    for item in manifest["body"] if item["file"] in chapters))
+    refs.widths(config.get("column_widths", {}), registry.numbers, include)
 
     def source(name, location=None):
         path = resolve(root, name)
         if path in protected:
             raise ValueError(f'重复使用源文件: {name}')
         protected.add(path)
-        raw = split_source_notes(read(path))[0]
+        raw = chapters[name] if name in chapters else split_source_notes(read(path))[0]
+        if name in chapters:
+            raw = registry.render(raw, name, partial=not include)
         if location:
             # Check physical lines before stripping comments, projecting editions or rebasing links.
             validate_formulas(raw, location, labels=labels)
@@ -197,6 +205,8 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
                 for edit in edits[begin:]:
                     for key in ('line', 'end'):
                         edit[key] = visible[skip + edit[key] - 1]
+        if not include and name in chapters:
+            refs.require_resolved(value, name)
         heading(value)
         return rebase(value, source_base(manifest, path), draft_path.parent, draft_path.parent)
 
@@ -262,7 +272,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     _,editorial=without_notes(draft)
     if not include:
         no_appendix(draft,'合稿')
-    details=dict(edition=edition,include_appendices=include,conditions=edits,
+    details=dict(edition=edition,include_appendices=include,conditions=edits,label_numbers=registry.numbers,
                  appendix_targets=check_appendix_targets(draft,labels))
     if 'draft' in manifest['outputs']:
         raise ValueError('合稿路径只由配置文件的paths.draft定义')
@@ -289,7 +299,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
             path = resolve(root, item['file'])
             raw = read(path)
             content, _ = split_source_notes(raw)
-            labels_used = list(dict.fromkeys(citation_labels(strip_overview(content, item['file']))))
+            labels_used = list(dict.fromkeys(citation_labels(strip_overview(registry.render(content, item['file']), item['file']))))
             if not labels_used and content == raw:
                 continue
             notes = '\n\n'.join(

@@ -6,7 +6,7 @@
 python -B -X utf8 scripts/review.py --manifest assets/starter/manifest.json --chapter 1
 ~~~
 
-这次得到 0 个错误、4 个警告和 1 条建议。例如 `ch01.md:4 [short]` 指向[第一章](../assets/starter/thesis/chapters/ch01.md)的 1.1 节。普通段落有 53 个汉字，另有图表和公式。回读时看读者能否理解分组方法，必要时补充分组依据，不为达到阈值凑字。改后重查同一章即可。
+这次得到 0 个错误、4 个警告和 1 条建议。例如 `ch01.md:4 [short]` 指向[第一章](../assets/starter/chapters/ch01.md)的 1.1 节。普通段落有 53 个汉字，另有图表和公式。回读时看读者能否理解分组方法，必要时补充分组依据，不为达到阈值凑字。改后重查同一章即可。
 
 ## 选范围
 
@@ -23,7 +23,7 @@ python -B -X utf8 scripts/review.py --manifest assets/starter/manifest.json --ch
 
 ~~~powershell
 python -B -X utf8 scripts/review.py --manifest assets/starter/manifest.json --chapter 1 --chapter A
-python -B -X utf8 scripts/review.py --source assets/demo/thesis/chapters/ch02.md
+python -B -X utf8 scripts/review.py --source assets/demo/chapters/ch02.md
 ~~~
 
 `--manifest` 与 `--source` 二选一，选章和整稿参数仅配合 `--manifest` 使用。命令行路径不得含 `..`。清单和行文检查的 Markdown 须为独立文件，分章路径相对清单，不经联接、软链接或多重硬链接。脚本不查找个人档案，不改稿，不生成报告文件。
@@ -43,6 +43,12 @@ python -B -X utf8 scripts/review.py --source assets/demo/thesis/chapters/ch02.md
 `evidence` 也会命中有意保留的限制说明。同一证据可能在多章出现，按问题归并核对。提示条数不能用来推算缺失的实验数。
 
 调整章节后，在授权范围内顺读标题、段落和小结，核对比较条件、分母、单位及原始依据能否支持结论。改动涉及摘要或结论时也要检查相应表述。修改后重查涉及的章节，按[交接约定](iterations.md#一轮怎么做)说明未核范围。
+
+### 比较性结论怎样写
+
+把摘要里每个“提高”“减少”“优于”逐句对回正文。先确定基线、统计对象、分母和限制条件。若理想条件与实际约束下的排序不同，拆成两句，分别陈述。不要把相对于甲的局部优势写成对甲、乙均成立的总体优势。中英文摘要和结论应作同等限定。
+
+小节标题点明对象与科学问题，开头解释为什么要比较，结尾回答这次比较能说明什么。正文保留关键判断和改变结论的失败条件，多组过程数放表里。把核查步骤、脚本名与待办留在编务注释或交接页。改完正文后，逐项核对 `overview` 是否仍概括本节，`plan` 是否仍待处理。
 
 ## 批量核对
 

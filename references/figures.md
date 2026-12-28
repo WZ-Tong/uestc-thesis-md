@@ -2,20 +2,20 @@
 
 ## 单图与待绘图位
 
-在正文中写全图号，再把图片单独放一行。下例采用[演示第二章](../assets/demo/thesis/chapters/ch02.md)的单图。`图2-1` 表示第二章的第一幅图，图号和题名之间用一个全角空格。
+在分章正文中写[稳定标识](markdown.md#自动编号)，再把图片单独放一行。下例采用[演示第二章](../assets/demo/chapters/ch02.md)的单图。作为第二章第一幅图时，装配为图 2-1。标识和题名之间用一个全角空格。
 
 ~~~markdown
-图2-1比较两组样品中合格与不合格件数所占的比例。
+图{两组样品的合格与不合格占比}比较两组样品中合格与不合格件数所占的比例。
 
-![图2-1　两组样品的合格与不合格占比](../figures/samples/pass-rates.svg)
+![图{两组样品的合格与不合格占比}　两组样品的合格与不合格占比](../figures/samples/pass-rates.svg)
 ~~~
 
-图片地址从写它的 Markdown 文件起算。`thesis/chapters/ch02.md` 中的 `../figures/samples/pass-rates.svg` 指向 `thesis/figures/samples/pass-rates.svg`，装配到 `thesis/draft.md` 后自动变成 `figures/samples/pass-rates.svg`。清单可省略 `source_link_base`，若声明则只能为 `"source"`。
+图片地址从写它的 Markdown 文件起算。`chapters/ch02.md` 中的 `../figures/samples/pass-rates.svg` 指向 `figures/samples/pass-rates.svg`，装配到 `draft.md` 后自动变成 `figures/samples/pass-rates.svg`。清单可省略 `source_link_base`，若声明则只能为 `"source"`。
 
 若图还没画好，把同一行的地址留空，紧跟一行待绘说明。交图后填入路径。图片嵌入成功后说明不进 Word，需公开的限制条件要写在正文里。
 
 ~~~markdown
-![图2-1　两组样品的合格与不合格占比]()
+![图{两组样品的合格与不合格占比}　两组样品的合格与不合格占比]()
 <!-- 待绘：用等长条形表示每组样品，保留分子与分母。 -->
 ~~~
 
@@ -24,7 +24,7 @@
 在安装目录沿用[运行设置](../SKILL.md#运行)。下例在[演示工作副本](../assets/demo/README.md)中只测图 2-1。换稿时改文件名和图号。无需已有合稿或 Word 模板。
 
 ~~~powershell
-& $python -B -X utf8 scripts/check_figures.py --config $config --manifest $manifest (Join-Path $work 'thesis/chapters/ch02.md') --figure 2-1
+& $python -B -X utf8 scripts/check_figures.py --config $config --manifest $manifest (Join-Path $work 'chapters/ch02.md') --figure 2-1
 ~~~
 
 1. 在终端 JSON 中找到 `chapters[0].figures["2-1"]`。`status` 为 `ready` 时，核对 `source`、`width_mm` 和 `height_mm`。空地址会显示 `missing`，即便退出码为 0 也只会保留占位。非空地址找不到文件时，先改路径再继续。
@@ -35,19 +35,19 @@
 
 ## 分图
 
-[演示第一章](../assets/demo/thesis/chapters/ch01.md)把两组检测记录并排放置。整组前后空一行，组内逐行连续。布局注释中的 `rows=1,1` 表示一行两栏等宽。
+[演示第一章](../assets/demo/chapters/ch01.md)把两组检测记录并排放置。整组前后空一行，组内逐行连续。布局注释中的 `rows=1,1` 表示一行两栏等宽。
 
 ~~~markdown
-图1-1（a）和图1-1（b）分别记录甲、乙两组的检测结果。
+图{两组样品的检测结果}（a）和图{两组样品的检测结果}（b）分别记录甲、乙两组的检测结果。
 
-<!-- 分图 F1-1 rows=1,1 -->
+<!-- 分图 F{两组样品的检测结果} rows=1,1 -->
 ![（a）甲组](../figures/samples/group-a.svg)
 ![（b）乙组](../figures/samples/group-b.svg)
-**图1-1　两组样品的检测结果**
+**图{两组样品的检测结果}　两组样品的检测结果**
 ~~~
 
-- `F1-1` 与父题 `图1-1` 匹配。每组 2 至 26 幅，用连续小写字母从 `（a）` 起标注。分题不能为空，不另编图号。已有文件的地址不得重复，未完成的分图可留空地址 `()`。
-- 父题独立一行，仅父题进入图目录并消耗一个章内序号。正文 `图1-1（b）` 中数字部分用 REF 跳至父题，分图字母是普通文本。调整顺序后人工核对字母和指代。引用多幅图时分别写全图号。
+- `F{两组样品的检测结果}` 与父题 `图{两组样品的检测结果}` 匹配。每组 2 至 26 幅，用连续小写字母从 `（a）` 起标注。分题不能为空，不另编图号。已有文件的地址不得重复，未完成的分图可留空地址 `()`。
+- 父题独立一行，仅父题进入图目录并消耗一个章内序号。正文 `图{两组样品的检测结果}（b）` 装配后的编号用 REF 跳至父题，分图字母是普通文本。调整顺序后人工核对字母和指代。引用多幅图时分别写全图号。
 - 分图在无框表格中分别嵌入，每幅图下有独立的居中分题。若使用 [素材清单](markdown.md#图件说明与素材任务)，一组只写一条素材注释，紧随父题。组内不插入单幅的待绘说明或空行。
 
 ### 改变排列与宽高

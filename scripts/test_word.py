@@ -122,6 +122,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project-root',type=Path,default=os.getenv("THESIS_PROJECT_ROOT"))
     parser.add_argument('--from-draft',type=Path,default=os.getenv("THESIS_DRAFT"))
+    parser.add_argument('--assembly',type=Path)
     parser.add_argument('--config',type=Path,default=os.getenv("THESIS_CONFIG"))
     parser.add_argument('--json',type=Path)
     parser.add_argument('--with-pages',action='store_true',help='另行测试显式导入的目录缓存')
@@ -135,6 +136,8 @@ def main():
     a.json=a.json or paths["test_report"]
     if a.json.suffix.lower()!='.json' or a.json.resolve() in {a.config.resolve(),a.from_draft.resolve()}:
         parser.error('测试记录需要单独的JSON路径')
+    from labels import bind_widths
+    bind_widths(cfg, a.from_draft, a.assembly)
     md=read(a.from_draft)
     results={}
     cases=cfg['tests']

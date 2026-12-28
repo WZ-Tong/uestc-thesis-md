@@ -115,7 +115,8 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
     reports.mkdir(exist_ok=True,parents=True)
     save(reports/'assembly.json',checked)
     base=['--config',cfg_file]
-    opt=[*base,'--from-draft',draft]
+    mapping = ['--assembly', reports/'assembly.json'] if checked.get('label_numbers') else []
+    opt=[*base,'--from-draft',draft,*mapping]
     if args.embed_images:
         opt.append('--embed-images')
     if args.strict_cover:
@@ -163,7 +164,7 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
             require(set(crops)<={r['file'] for r in images},
                     '裁边表列有未使用的原图 '+str(sorted(set(crops)-{r['file'] for r in images})))
     if args.tests:
-        run(root,'test_word',*base,'--from-draft',draft,'--json',reports/'build_tests.json')
+        run(root,'test_word',*base,'--from-draft',draft,*mapping,'--json',reports/'build_tests.json')
         results=load(reports/'build_tests.json')
         require(results['ok'] and all(results['tests'].values()) and results['markdown_sha256']==digest(draft),
                 '导出回归未通过')

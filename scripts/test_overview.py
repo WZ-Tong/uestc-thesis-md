@@ -177,7 +177,7 @@ class ProjectTest(unittest.TestCase):
         run(preview="check")
         for edition, filename in (("full", "draft.md"), ("no_appendix", "draft_no_appendix.md")):
             report = run(edition=edition)
-            draft = (self.root / "thesis" / filename).read_text("utf8")
+            draft = (self.root / filename).read_text("utf8")
             self.assertNotIn("<!--", draft)
             self.assertNotIn("暂不引用", draft)
             self.assertEqual("见附录A" in draft, edition == "full")

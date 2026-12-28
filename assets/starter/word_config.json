@@ -34,7 +34,7 @@
   "paths": {
     "project_root": ".",
     "template_dir": "templates",
-    "draft": "thesis/draft.md",
+    "draft": "draft.md",
     "docx": "build/thesis.docx",
     "build_report": "validation/word.json",
     "check_report": "validation/word_check.json",

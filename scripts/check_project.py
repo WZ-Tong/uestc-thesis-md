@@ -12,6 +12,7 @@ if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
 import editions
+import labels
 import panel_schema
 import formula_check
 import figure_notes as figures
@@ -128,6 +129,7 @@ class Check:
         entries += [(k, row) for k,row in m['front'].items()
                     if k not in ('toc', 'figure_list', 'table_list')]
         entries += [(row['kind'], row) for row in body]
+        loaded = []
         for kind, item in entries:
             name = item['file']
             try:
@@ -146,6 +148,15 @@ class Check:
             except BAD:
                 self.report(path, 1, 'source', '无法读取本地 UTF-8 源文件，请检查是否缺失或经过链接')
                 continue
+            loaded.append((kind, path, item, text))
+        self.index = labels.Index(labels.sections((k,p,t) for k,p,_,t in loaded))
+        try:
+            labels.widths(cfg.get("column_widths", {}), self.index.numbers, True)
+        except ValueError:
+            self.report(self.config, line_at(cfgtext, 'column_widths'), 'width-label', '核对表格列宽的标识和对应题注')
+        for kind, path, item, text in loaded:
+            if kind in labels.KINDS:
+                text = self.index.render(text, path)
             self.source(path, kind, item, text)
         if len(self.counts) > 1:
             self.report(self.manifest, line_at(self.raw, 'keywords'), 'keywords', '双语关键词数量不一致')
@@ -337,6 +348,11 @@ class Check:
         records, text = self.load(index)
         if records is None:
             return
+        try:
+            records = self.index.records(records)
+        except (ValueError, TypeError, AttributeError):
+            self.report(index, 1, 'materials', '核对素材清单的标识及引用')
+            return
         for key,(p,line,data) in self.art.items():
             if not data or records.get(key) != data:
                 self.report(p,line,'materials',f'图{key} 的相邻素材注释与清单缺失或不符')
@@ -415,6 +431,8 @@ class Check:
     def result(self, strict):
         try:
             self.run()
+        except labels.LabelError as exc:
+            self.report(exc.source, exc.line, 'target', '核对图、表、式标识是否重复、未定义、格式错误或混用数字编号')
         except BAD + (KeyError, TypeError, AttributeError, IndexError, re.error):
             self.report(self.manifest,1,'config','检查清单及配置的必填项、路径和字段类型')
         issues = list({tuple(d.values()): d for d in self.issues}.values())

@@ -16,7 +16,7 @@
 | 同一论文的多次迭代 | `--scope project` | 迭代根目录下的 `profile.json` |
 | 本机用户的各个工程 | `--scope user` | `~/.uestc/profile.json`，PowerShell 中为 `$HOME/.uestc/profile.json` |
 
-按[首次建稿](getting-started.md#首次建稿)的目录模式，`论文根/turn01/work/manifest.json` 对应的项目档案是 `论文根/profile.json`，同一论文的后续轮次可直接复用。Git 模式中清单与项目档案都在仓库根。脚本按路径定位，清单上两级名为 `turn` 加数字时，选该轮目录的父目录，否则选清单所在目录。若 Git 仓库直接放在 `turnNN/` 下，作者应显式用 `--root` 指向仓库根，避免误选上级档案。自选迭代根时，须使用清单所在目录或其上级，不能位于技能目录内。
+项目档案默认与清单同目录，不根据上级目录名猜测位置。若要复用另一个位置的档案，由作者用 `--root` 显式指定。
 
 **先确认保存位置是否安全。** 若工程会同步或共享，优先选用户级。若选项目级且项目在 Git 仓库内，先确认项目档案已被忽略且未受跟踪。新工程已有忽略规则，旧工程缺少时可在迭代根的 `.gitignore` 增加 `/profile.json`。忽略规则不会撤回已提交的文件，也不防同步或整目录打包。
 
@@ -67,15 +67,15 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 ## 3. 在论文分章中写致谢和成果
 
-按 `manifest.json` 的 `body` 找到 `kind` 为 `acknowledgements` 和 `achievements` 的两项，直接编辑其 `file` 指向的 Markdown，保留一级标题，替换待写、待核定的正文。起步工程见[致谢示例](../assets/starter/thesis/backmatter/acknowledgements.md)和[科研成果示例](../assets/starter/thesis/backmatter/achievements.md)。不需要给 JSON 增加这两项，也不在档案目录另存一份。
+按 `manifest.json` 的 `body` 找到 `kind` 为 `acknowledgements` 和 `achievements` 的两项，直接编辑其 `file` 指向的 Markdown，保留一级标题，替换待写、待核定的正文。起步工程见[致谢示例](../assets/starter/backmatter/acknowledgements.md)和[科研成果示例](../assets/starter/backmatter/achievements.md)。不需要给 JSON 增加这两项，也不在档案目录另存一份。
 
-**普通合稿与 Word 也会带入致谢和成果，即使没有个人档案。** 共享、提交到仓库或交给 Agent 检查前，先制作脱敏稿，核对分章、合稿、成品与附件。Git 模式下可在仓库外的独立工作副本填写实名段落，避免写入已跟踪的分章与提交历史。写作协助只提供本人授权的脱敏提纲，成果只润色已核实的事实，不推断署名、归属或发表状态。
+**普通合稿与 Word 也会带入致谢和成果，即使没有个人档案。** 共享、提交到仓库或交给 Agent 检查前，先制作脱敏稿，核对分章、合稿、成品与附件。可在仓库外的独立工作副本填写实名段落，避免写入已跟踪的分章与提交历史。写作协助只提供本人授权的脱敏提纲，成果只润色已核实的事实，不推断署名、归属或发表状态。
 
 ## 4. 检查和导出
 
 ### 先检查输入
 
-清单和配置同放在技能目录外的工作稿根目录，`paths.project_root` 为 `.`。模板填在配置的 `paths.template_dir` 中，使用稿内相对目录（如 `templates`），或共享目录 `../shared/templates`、`../../shared/templates`。共享目录下可再指定一级版本。作者命令不接受绝对模板路径、联接或符号链接。
+清单和配置同放在技能目录外的工作稿根目录，`paths.project_root` 为 `.`。模板填在配置的 `paths.template_dir` 中，使用稿内相对目录（如 `templates`）。作者命令不接受绝对模板路径、联接或符号链接。
 
 检查与导出都会读取所选版本的前置、正文、后置和引用图件。默认选择清单中唯一的含附录版，需其他版本时先看[选版方法](#选择其他版本或输出目录)。
 

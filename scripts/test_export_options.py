@@ -77,13 +77,13 @@ class ExportOptions(unittest.TestCase):
 
     def test_standalone_defaults(self):
         choices = self.source['editions']
-        choices['complete'] = dict(choices.pop('full'), draft='thesis/custom.md',
+        choices['complete'] = dict(choices.pop('full'), draft='custom.md',
                                    outputs=dict(toc='g/t.md', captions='g/c.md'))
         self.manifest.write_text(json.dumps(self.source), 'utf8')
         self.invoke(entry=assemble_md.main)
-        for file in ('thesis/custom.md', 'g/t.md', 'g/c.md'):
+        for file in ('custom.md', 'g/t.md', 'g/c.md'):
             self.assertTrue((self.root/file).is_file())
-        self.assertFalse((self.root/'thesis/draft.md').exists())
+        self.assertFalse((self.root/'draft.md').exists())
 
     def test_explicit_manifest_and_single_assembly(self):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):

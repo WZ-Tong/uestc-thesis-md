@@ -17,7 +17,7 @@
 
 | 文件 | 打开后核对 |
 | --- | --- |
-| `thesis/draft.md` | 合稿中的章序、附录、图表引用及文献定义 |
+| `draft.md` | 合稿中的章序、附录、图表引用及文献定义 |
 | `generated/toc.md` | 标题层级及收录范围 |
 | `generated/captions.md` | 图表编号、题名和待绘内容 |
 
@@ -33,6 +33,8 @@
 第一条导出并核验。确认退出码为 0 后再使用成品。按起步配置，成品在 `build/thesis.docx`，核对 `validation/edition.json` 中的 `ok`、`docx_sha256`、`prose_han`、`images` 和 `cover_pending_fields`。第二条供日后复核同一原始成品，诊断只写临时目录。导出失败可能留下部分文件，不能只凭 DOCX 存在判定成功。排查后用新工作副本重试。
 
 `--embed-images` 启用本地图片嵌入，复核时保留同一开关。`--strict-cover` 在预估封面或扉页溢出时拒绝生成或复核，不检查字段是否填齐。改用 `--require-cover` 可同时要求必填字段完整。原始导出不带历史页码，也不自动启动 Word 刷新目录。
+
+使用[稳定标识](markdown.md#自动编号)时，分版导出会将本版题注映射传给 Word 构建和检查脚本。列宽配置键与表题使用相同标识。手工调用 `build_word.py` 或 `test_word.py` 处理这类列宽时，另传 `--assembly` 指向该版的 `assembly.json`。合稿指纹须与映射一致。
 
 ## 选择版本
 

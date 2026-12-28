@@ -5,7 +5,7 @@
     "full": {"include_appendices": true},
     "no_appendix": {
       "include_appendices": false,
-      "draft": "thesis/draft_no_appendix.md",
+      "draft": "draft_no_appendix.md",
       "docx": "build/thesis_no_appendix.docx",
       "audit_dir": "validation/no_appendix",
       "outputs": {
@@ -39,16 +39,16 @@
       "题名"
     ]
   },
-  "title": "thesis/frontmatter/title.md",
+  "title": "frontmatter/title.md",
   "front": {
     "abstract_zh": {
-      "file": "thesis/frontmatter/abstract_zh.md",
+      "file": "frontmatter/abstract_zh.md",
       "keywords": "keywords_zh",
       "separator": "；",
       "character_limit": 800
     },
     "abstract_en": {
-      "file": "thesis/frontmatter/abstract_en.md",
+      "file": "frontmatter/abstract_en.md",
       "keywords": "keywords_en",
       "separator": ";",
       "count_words": true
@@ -61,43 +61,43 @@
       "compact": true
     },
     "symbols": {
-      "file": "thesis/frontmatter/symbols.md",
+      "file": "frontmatter/symbols.md",
       "compact": true
     },
     "abbreviations": {
-      "file": "thesis/frontmatter/abbreviations.md",
+      "file": "frontmatter/abbreviations.md",
       "compact": true
     }
   },
   "body": [
     {
       "kind": "chapter",
-      "file": "thesis/chapters/ch01.md",
+      "file": "chapters/ch01.md",
       "toc": true
     },
     {
       "kind": "acknowledgements",
-      "file": "thesis/backmatter/acknowledgements.md",
+      "file": "backmatter/acknowledgements.md",
       "toc": true
     },
     {
       "kind": "references",
-      "file": "thesis/backmatter/references.md",
+      "file": "backmatter/references.md",
       "toc": true
     },
     {
       "kind": "appendix",
-      "file": "thesis/appendices/appendix_a.md",
+      "file": "appendices/appendix_a.md",
       "toc": true
     },
     {
       "kind": "appendix",
-      "file": "thesis/appendices/appendix_b.md",
+      "file": "appendices/appendix_b.md",
       "toc": true
     },
     {
       "kind": "achievements",
-      "file": "thesis/backmatter/achievements.md",
+      "file": "backmatter/achievements.md",
       "toc": true
     }
   ]

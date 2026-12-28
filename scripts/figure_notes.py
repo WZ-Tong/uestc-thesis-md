@@ -82,15 +82,20 @@ def without_notes(md):
     return ''.join(raw for i,raw in enumerate(lines) if i not in removed),notes
 
 
-def annotated(md, records):
-    lines,pending,notes=scan(md)
+def annotated(md, records, *, rendered=None, labels=None):
+    _,pending,notes=scan(rendered if rendered is not None else md)
+    lines=md.splitlines(keepends=True)
     newline='\r\n' if '\r\n' in md else '\n'
     for pos,key in reversed(list(pending.items())):
         if key not in records:
             raise ValueError('未提供图件说明 '+key)
         if not lines[pos-1].endswith('\n'):
             lines[pos-1]+=newline
-        lines[pos:pos+int(key in notes)]=[comment(key,records[key])+newline]
+        note=comment(key,records[key])
+        if labels and key in labels:
+            marker,raw=labels[key]
+            note=comment(key,raw).replace("素材 F"+key+"｜", "素材 F"+marker+"｜", 1)
+        lines[pos:pos+int(key in notes)]=[note+newline]
     return ''.join(lines),set(pending.values())
 
 
@@ -124,10 +129,17 @@ def main():
         path=resolve(root,entry['file'])
         if path.suffix.lower()!='.md' or path in protected or path in contents:
             cli.error('分章稿路径不独立 '+entry['file'])
-        payload=contents[path]=path.read_bytes()
+        contents[path]=path.read_bytes()
+    from labels import Index, sections
+    index=Index(sections((item["kind"], item["file"], data.decode("utf-8-sig"))
+                         for item,data in zip(manifest["body"], contents.values())))
+    stable={index.numbers[k]:(k[1:],row) for k,row in records.items() if k in index.numbers}
+    records=index.records(records)
+    for item,(path,payload) in zip(manifest["body"],contents.items()):
         bom=b'\xef\xbb\xbf' if payload.startswith(b'\xef\xbb\xbf') else b''
         original=payload.decode('utf-8-sig')
-        text,keys=annotated(original,records)
+        rendered=index.render(original,path) if item["kind"] in ("chapter","appendix") else original
+        text,keys=annotated(original,records,rendered=rendered,labels=stable)
         if seen&keys:
             cli.error('多个文件有相同图号 '+str(seen&keys))
         seen|=keys

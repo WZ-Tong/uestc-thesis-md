@@ -133,7 +133,10 @@ class Review:
         raw = read(path, private=True).decode('utf-8-sig').replace('\r\n', '\n')
         try:
             raw = split_source_notes(raw)[0]
+            from labels import local
             _, headings = parse_overview(raw)
+            if sum(row["level"] == 1 for row in headings) == 1:
+                raw = local(raw, self.file, expected)
         except ValueError as exc:
             self.add(check_project.error_line(exc), 'annotation', '检查概述、计划和文献预览区', 'error')
             return

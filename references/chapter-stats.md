@@ -6,7 +6,7 @@
 python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.json --section 1.1 --format md
 ~~~
 
-看到「1.1 研究背景」和来源 `thesis/chapters/ch01.md` 即可核对。本例未改动时有 53 个正文汉字、2 段。该节没有子节，所以直属和累计相同。父节的累计值包含所有下级，**求总数时只加直属值**，或直接读 JSON 的 `summary`。
+看到「1.1 研究背景」和来源 `chapters/ch01.md` 即可核对。本例未改动时有 53 个正文汉字、2 段。该节没有子节，所以直属和累计相同。父节的累计值包含所有下级，**求总数时只加直属值**，或直接读 JSON 的 `summary`。
 
 ## 统计工作稿
 

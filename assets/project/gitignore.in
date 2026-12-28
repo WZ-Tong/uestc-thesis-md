@@ -11,4 +11,5 @@ build/
 generated/
 validation/
 counts/
-**/thesis/draft*.md
+/draft.md
+/draft_no_appendix.md

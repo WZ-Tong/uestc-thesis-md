@@ -2,6 +2,7 @@
 import re
 from xml.etree import ElementTree as ET
 
+from labels import NAME, NUMBER
 from markdown_paths import TOKENS
 from word_parts import M, W, OmmlParser
 
@@ -17,9 +18,9 @@ PATH = re.compile(
 REL = re.compile(r'[=＝≈≠≤≥≦≧≃≅]')
 COMMAND = re.compile(r'(?<!\\)\\(?:[A-Za-z]+|[()[\]])')
 TAG = re.compile(r'\\tag\s*(?![a-zA-Z])')
-DISPLAY = re.compile(r'\\tag\{(?:[1-9][0-9]*|[A-Z])-[1-9][0-9]*\}\s*$')
+DISPLAY = re.compile(r'\\tag\{(?:'+NUMBER+r'|(?![0-9]+-[0-9]+\})'+NAME+r')\}\s*$')
 DEFINITION = re.compile(r'^\[(?:\d+|\^[^\]]+)\]:?\s')
-BLOCK_HELP = r'独立公式须单独一行，格式为 $$ a=b \tag{1-1} $$，编号按章或附录填写'
+BLOCK_HELP = r'独立公式须单独一行，分章写作 $$ a=b \tag{结果} $$，合稿使用数字编号'
 INLINE_HELP = '行内公式请把两端和关系符一起放入 $...$，如 $a=b$'
 
 

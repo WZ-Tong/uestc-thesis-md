@@ -10,7 +10,7 @@
 python -B -X utf8 scripts/overview.py --manifest assets/starter/manifest.json --section 1.1
 ~~~
 
-结果显示「1.1 研究背景」在[第一章](../assets/starter/thesis/chapters/ch01.md)第 4–31 行，第 5 行是概述，第 6 行提示复核两组数量。按行号回到源文件，先核样品记录，再决定是否改写。若显示「概述未标注」，工具仍会列出标题和范围。
+结果显示「1.1 研究背景」在[第一章](../assets/starter/chapters/ch01.md)第 4–31 行，第 5 行是概述，第 6 行提示复核两组数量。按行号回到源文件，先核样品记录，再决定是否改写。若显示「概述未标注」，工具仍会列出标题和范围。
 
 ## 查标题和待办
 

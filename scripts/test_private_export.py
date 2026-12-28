@@ -61,8 +61,7 @@ class PrivateTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.assertEqual(Path.home(), self.home)
-        self.project = self.base / "project"
-        self.root = self.project / "turn01" / "work"
+        self.root = self.base / "project"
         self.root.mkdir(parents=True)
         self.manifest = self.root / "manifest.json"
         self.cfg = self.root / "word_config.json"
@@ -79,7 +78,7 @@ class PrivateTest(unittest.TestCase):
         self.title = self.root / source["title"]
         self.title.write_text("# 公开样稿题名\n\n## Public Example\n", encoding="utf-8")
         self.config = json.loads(self.cfg.read_bytes())
-        self.profile = self.project / "profile.json"
+        self.profile = self.root / "profile.json"
         self.user = self.home / ".uestc/profile.json"
         self.exports = self.user.parent / "exports"
 
@@ -117,14 +116,12 @@ class PrivateTest(unittest.TestCase):
         write_json(path, data)
 
     def pin(self):
-        folder = self.project / "shared/templates"
+        folder = self.root / "templates"
         folder.mkdir(parents=True)
         for name, expected in self.config["template"]["sha256"].items():
             data = (Path(TEMPLATES) / name).read_bytes()
             self.assertEqual(sha256(data).hexdigest(), expected)
             (folder / name).write_bytes(data)
-        self.config["paths"]["template_dir"] = "../../shared/templates"
-        write_json(self.cfg, self.config)
 
     def test_init_is_exclusive_and_ignores_public_values(self):
         self.config["cover"]["author"] = SECRET
@@ -137,16 +134,21 @@ class PrivateTest(unittest.TestCase):
             self.invoke("init", extra=("--scope", scope))
             self.assertEqual(after, snapshot(self.base))
 
-    def test_explicit_root_and_flat_project(self):
+    def test_explicit_root_and_default_manifest_directory(self):
         parent = self.root.parent
         self.invoke("init", True, ("--scope", "project", "--root", str(parent)))
         self.assertTrue((parent / "profile.json").is_file())
         self.assertFalse(self.profile.exists())
-        self.root = self.root.rename(self.project / "work")
-        self.manifest = self.root / self.manifest.name
         self.invoke("init", True, ("--scope", "project"))
-        self.assertTrue((self.root / "profile.json").is_file())
-        self.assertFalse(self.profile.exists())
+        self.assertTrue(self.profile.is_file())
+
+    def test_ancestor_name_does_not_change_profile_scope(self):
+        nested = self.base / "turn12" / self.root.name
+        nested.mkdir(parents=True)
+        manifest = nested / self.manifest.name
+        manifest.write_bytes(b"{}")
+        _, root, _ = private_export.roots(str(manifest), None)
+        self.assertEqual(root, nested)
 
     def test_invalid_options_do_not_write(self):
         before = snapshot(self.base)
@@ -159,7 +161,7 @@ class PrivateTest(unittest.TestCase):
         self.assertEqual(before, snapshot(self.base))
 
     def test_git_guard(self):
-        (self.project / ".git").mkdir()
+        (self.root / ".git").mkdir()
         self.assertIn("版本库", self.invoke("init", True, ("--scope", "project")))
         (self.home / ".git").write_text("gitdir: not-followed", encoding="ascii")
         self.invoke("init", extra=("--scope", "user"))
@@ -196,7 +198,7 @@ class PrivateTest(unittest.TestCase):
             row["file"] = (path.parent / ("custom-" + path.name)).as_posix()
             original = self.root / path
             original.rename(self.root / row["file"])
-            for folder in (self.user.parent, self.project):
+            for folder in (self.user.parent, self.root):
                 (folder / path.name).write_bytes(b"\xff")
         titles = private_export.personal(self.user, self.config)
         files = private_export.collect(self.root, data, self.config, titles)
@@ -232,17 +234,23 @@ class PrivateTest(unittest.TestCase):
         self.assertFalse(self.exports.exists())
 
     @unittest.skipUnless(os.name == "nt", "Windows junction")
-    def test_template_junction_rejected_even_for_shared_templates(self):
+    def test_template_junction_rejected(self):
         import _winapi
-        shared = self.base / "shared/templates"
-        shared.mkdir(parents=True)
-        for target in (shared, self.root):
-            book = self.base / "turn" / target.name
+        outside = self.base / "outside"
+        outside.mkdir()
+        for target in (outside, self.root):
+            book = self.base / "books" / target.name
             book.mkdir(parents=True)
             _winapi.CreateJunction(str(target), str(book / "templates"))
             with self.assertRaises(private_export.Refusal):
                 private_export.template_dir(book, "templates")
-            self.assertEqual(private_export.template_dir(book, "../../shared/templates"), shared)
+
+    def test_template_directory_must_stay_in_project(self):
+        outside = self.base / "shared/templates"
+        outside.mkdir(parents=True)
+        for setting in ("../shared/templates", str(outside)):
+            with self.subTest(setting=setting), self.assertRaises(private_export.Refusal):
+                private_export.template_dir(self.root, setting)
 
     def test_tampered_template_hash(self):
         self.fill()
@@ -361,7 +369,7 @@ class PrivateTest(unittest.TestCase):
         repo = self.base / "checkout"
         repo.mkdir()
         (repo / ".git").mkdir()
-        for path in (repo / "out", self.root / "out", self.project / "out",
+        for path in (repo / "out", self.root / "out",
                      self.home / ".." / SECRET):
             self.invoke("export", extra=("--out-dir", str(path)))
             self.assertFalse(path.exists())

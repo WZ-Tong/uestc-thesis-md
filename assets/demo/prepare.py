@@ -25,10 +25,10 @@ def prepare(destination, templates=None):
     cfg.update(fmt)
     if templates:
         cfg["paths"]["template_dir"] = str(templates.absolute())
-    manifest["body"].insert(1, {"kind": "chapter", "file": "thesis/chapters/ch02.md", "toc": True})
+    manifest["body"].insert(1, {"kind": "chapter", "file": "chapters/ch02.md", "toc": True})
     sources = [manifest["title"], *(r["file"] for r in manifest["front"].values() if "file" in r),
                *(r["file"] for r in manifest["body"]), "materials/figures.json"]
-    sources.extend(p.relative_to(demo) for p in (demo / "thesis/figures").rglob("*.svg"))
+    sources.extend(p.relative_to(demo) for p in (demo / "figures").rglob("*.svg"))
     destination.mkdir(parents=True, exist_ok=False)
     for name in sources:
         src = demo / name

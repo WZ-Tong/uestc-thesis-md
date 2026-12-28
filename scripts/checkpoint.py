@@ -1,0 +1,292 @@
+"""Build the committed, anonymized full edition in isolation. Never run Office."""
+import argparse
+from hashlib import sha256
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+from uuid import uuid4
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from markdown_paths import TOKENS, source_base
+from overview import strip_overview
+from private_export import (Refusal, TEMPLATE_KEYS, decode, encode, explicit, ordinary,
+                            read, relative, require, selected_profiles, write)
+from project import SKILL, git, repository
+from word_media import image_path
+
+SUMMARY = "checkpoint.json"
+STATS = ("chapters.json", "index.html")
+STATS_DIR = ".checkpoint-stats"
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def public_path(name):
+    path = relative(name)
+    require(not {s.casefold() for s in path.parts} & {".git", "profile.json", ".uestc"})
+    return path
+
+
+def tree(root, commit):
+    entries = {}
+    for entry in git(root, "ls-tree", "-rz", commit).split("\0"):
+        if not entry:
+            continue
+        meta, name = entry.split("\t", 1)
+        mode, kind, oid = meta.split()
+        if mode in ("100644", "100755") and kind == "blob":
+            entries[name] = oid
+    return entries
+
+
+def checkout(root, stage, entries, files, hashes):
+    """Use raw objects without checkout filters, worktree attributes or submodule access."""
+    names = sorted(set(files) - hashes.keys())
+    if not names:
+        return
+    for name in names:
+        public_path(name)
+        require(name in entries, "HEAD 缺少清单所需普通文件，或引用了链接。")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="",
+               GIT_OPTIONAL_LOCKS="0", GIT_NO_REPLACE_OBJECTS="1")
+    payload = "".join(entries[n] + "\n" for n in names).encode("ascii")
+    cp = subprocess.run([shutil.which("git"), "--no-pager", "cat-file", "--batch"],
+                        cwd=root, env=env, input=payload, capture_output=True, timeout=120)
+    require(not cp.returncode and not cp.stderr, "无法读取 HEAD 文件。")
+    stream = io.BytesIO(cp.stdout)
+    for name in names:
+        oid, kind, size = stream.readline().decode("ascii").split()
+        require(oid == entries[name] and kind == "blob" and size.isdecimal())
+        data = stream.read(int(size))
+        require(len(data) == int(size) and stream.read(1) == b"\n")
+        path = stage / public_path(name)
+        path.parent.mkdir(exist_ok=True, parents=True)
+        write(path, data)
+        hashes[name] = digest(data)
+    require(not stream.read(1))
+
+
+def snapshot(root, stage, commit):
+    entries = tree(root, commit)
+    hashes = {}
+
+    def fetch(files):
+        checkout(root, stage, entries, files, hashes)
+
+    fetch(["manifest.json"])
+    source = decode(read(stage / "manifest.json"))
+    cfg_path = public_path(source["config"])
+    require(cfg_path.suffix == ".json" and len(cfg_path.parts) == 1)
+    fetch([source["config"]])
+    cfg = decode(read(stage / cfg_path))
+    require(not any(cfg["cover"].values()), "请先提交封面字段留空的脱敏稿。")
+    for key, value in cfg["paths"].items():
+        if key == "project_root":
+            require(value == ".")
+        else:
+            public_path(value)
+    specs = selected_profiles(source, cfg, None, False)
+    (edition, spec), = specs.items()
+    for name in (spec["draft"], spec["docx"], spec["audit_dir"], *spec["outputs"].values()):
+        public_path(name)
+    texts = [source["title"], *(v["file"] for v in source["front"].values() if "file" in v),
+             *(row["file"] for row in source["body"])]
+    require(all(public_path(name).suffix.lower() == ".md" for name in texts))
+    fetch(texts)
+    assets = set()
+    folder = (stage / spec["draft"]).parent
+    for name in texts:
+        file = stage / name
+        origin = source_base(source, file)
+        text = strip_overview(read(file).decode("utf-8-sig"), name)
+        for token in TOKENS.finditer(text):
+            if token["image"]:
+                target = token["target"].removeprefix("<").removesuffix(">")
+                require(not target.startswith("/") and ":" not in target and "\\" not in target)
+                asset = Path(os.path.abspath(origin / target))
+                require(asset.is_relative_to(folder))
+                image_path(None, asset.relative_to(folder).as_posix())
+                assets.add(asset.relative_to(stage).as_posix())
+    crops = cfg.get("figure_crops")
+    if isinstance(crops, str):
+        require(public_path(crops).suffix == ".json" and crops not in hashes)
+        assets.add(crops)
+    fetch(assets)
+    return cfg, edition, spec, hashes
+
+
+def stage_templates(root, stage, cfg):
+    folder = public_path(cfg["paths"]["template_dir"])
+    tpl = cfg["template"]
+    names = [tpl[k] for k in TEMPLATE_KEYS]
+    require(len({n.casefold() for n in names}) == 2 and set(names) == set(tpl["sha256"]))
+    inputs = {}
+    for name in names:
+        path = public_path(name)
+        require(path.name == name and path.suffix.lower() == ".docx")
+        try:
+            data = read(root / folder / path, private=True)
+        except OSError:
+            raise Refusal("缺少本地模板。只需合稿时请显式使用 --assemble-only。") from None
+        inputs[name] = digest(data)
+        require(inputs[name] == tpl["sha256"][name].lower(), "本地模板与提交的指纹不符。")
+        (stage / folder).mkdir(parents=True, exist_ok=True)
+        write(stage / folder / path, data)
+    return inputs
+
+
+def export(stage, edition, assemble_only):
+    options = ["--assemble-only"] if assemble_only else ["--embed-images", "--strict-cover"]
+    cmd = [sys.executable, "-B", "-X", "utf8", str(SKILL / "scripts/export_editions.py"),
+           "--manifest", str(stage / "manifest.json"), "--stats-dir", STATS_DIR, *options]
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(("THESIS_", "PYTHON", "GIT_"))}
+    cp = subprocess.run(cmd, cwd=stage, env=env, stdin=subprocess.DEVNULL, capture_output=True)
+    require(not cp.returncode, "隔离导出失败。请核对提交中的清单、源稿、图件与导出设置。")
+    return decode(cp.stdout)[edition]
+
+
+def tool_version(root, commit):
+    """A pinned tool must run at the recorded revision with unchanged runtime sources."""
+    scripts = [p for p in sorted((SKILL / "scripts").glob("*.py")) if not p.name.startswith("test_")]
+    code = {p.name: digest(read(p)) for p in scripts}
+    version = {"version": read(SKILL / "VERSION").decode().strip(), "scripts_sha256": digest(encode(code))}
+    line = git(root, "ls-tree", commit, "--", "tools/uestc-thesis-md")
+    pinned = line.split()[2] if line.startswith("160000 commit ") else None
+    if (SKILL / ".git").exists():
+        repository(SKILL, empty=False)
+        version["commit"] = git(SKILL, "rev-parse", "--verify", "HEAD^{commit}").strip()
+    if pinned:
+        require(pinned == version.get("commit"), "请使用本次论文提交指定的技能子模块版本。")
+        sources = ["VERSION", *(p.relative_to(SKILL).as_posix() for p in scripts)]
+        tracked = tree(SKILL, pinned)
+        require(all(s in tracked for s in sources)
+                and not git(SKILL, "diff", "--no-ext-diff", "--no-textconv", "--name-only",
+                            pinned, "--", "VERSION", "scripts"),
+                "技能源码有改动，请使用干净的指定版本。")
+        version["gitlink"] = pinned
+    return version
+
+
+def existing(dest, commit, spec):
+    """The saved file list is descriptive, never used to construct paths."""
+    if ordinary(dest, missing=True) is None:
+        return None
+    require(dest.is_dir(), "交付位置已占用。")
+    raw = read(dest / SUMMARY, private=True)
+    old = decode(raw)
+    require(old["schema"] == "thesis-checkpoint/1" and old["commit"] == commit,
+            "已有目录属于其他交付。")
+    names = {Path(spec["draft"]).name, Path(spec["docx"]).name}
+    found = set(old["outputs"])
+    require(found.issubset(names.union(STATS)) and set(STATS) <= found and found & names)
+    require({p.name for p in dest.iterdir()} == found | {SUMMARY}, "已有交付目录包含其他文件。")
+    for name in found:
+        require(digest(read(dest / name, private=True)) == old["outputs"][name],
+                "已有成品发生变化，未覆盖。")
+    return raw
+
+
+def checkpoint(value, assemble_only=False):
+    root = explicit(str(value))
+    ordinary(root)
+    root = root.resolve(strict=True)
+    repository(root, empty=False)
+    commit = git(root, "rev-parse", "--verify", "HEAD^{commit}").strip()
+    require(re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", commit), "HEAD 尚无提交。")
+    build = root / "build"
+    dest = build / commit[:12]
+    if ordinary(build, missing=True) is not None:
+        require(build.is_dir())
+    result = {"ok": True, "commit": commit, "directory": "build/" + commit[:12]}
+    with TemporaryDirectory(prefix="thesis-") as tmp:
+        stage = Path(tmp).resolve()
+        cfg, edition, spec, hashes = snapshot(root, stage, commit)
+        manifest = {"schema": "thesis-checkpoint/1", "commit": commit, "edition": edition,
+                    "inputs": hashes, "tool": tool_version(root, commit)}
+        key = "draft" if assemble_only else "docx"
+        name = Path(spec[key]).name
+        old = existing(dest, commit, spec) if build.exists() else None
+        files = {}
+        if old is not None:
+            previous = decode(old)
+            require(all(previous[k] == v for k, v in manifest.items()),
+                    "本次输入或技能版本与已有交付不一致，未覆盖。")
+            files = previous["outputs"]
+            if name in files or assemble_only:
+                return dict(result, status="reused", mode=previous["mode"])
+            require(Path(spec["draft"]).name in files)
+        templates = {} if assemble_only else stage_templates(root, stage, cfg)
+        report = export(stage, edition, assemble_only)
+        stats = {f: read(stage / STATS_DIR / f, private=True) for f in STATS}
+        content = read(stage / spec[key], private=True)
+        require(digest(content) == report["sha256" if assemble_only else "docx_sha256"])
+        mode = "markdown" if assemble_only else "word"
+        if old:
+            require(files[Path(spec["draft"]).name] == report["draft_sha256"]
+                    and all(files[f] == digest(data) for f, data in stats.items()),
+                    "新旧统计或合稿不一致，未追加。")
+        files.update({f: digest(data) for f, data in stats.items()})
+        files[name] = digest(content)
+        manifest.update(mode=mode, templates=templates, outputs=files, abstracts=report["abstracts"],
+                        counts=decode(stats["chapters.json"])["summary"][edition],
+                        draft_sha256=report["sha256" if assemble_only else "draft_sha256"],
+                        scope="仅离线装配与统计，未生成 Word。" if assemble_only else
+                              "离线 Word 结构、图件和字数核对，未渲染、分页或刷新域。")
+        require(git(root, "rev-parse", "--verify", "HEAD").strip() == commit,
+                "生成期间 HEAD 有变化，未发布。")
+        build.mkdir(exist_ok=True)
+        ordinary(build)
+        require(existing(dest, commit, spec) == old, "交付目录有变化，未发布。")
+        # Inherit the build ACL. Windows temp directories can be owner-only.
+        pending = build / (".checkpoint-" + uuid4().hex)
+        pending.mkdir()
+        try:
+            write(pending / SUMMARY, encode(manifest))
+            if old:
+                # The only replaceable file is our verified Markdown receipt.
+                write(dest / name, content)
+                require(read(dest / SUMMARY, private=True) == old)
+                os.replace(pending / SUMMARY, dest / SUMMARY)
+                pending.rmdir()
+            else:
+                for filename, data in {**stats, name: content}.items():
+                    write(pending / filename, data)
+                require(ordinary(dest, missing=True) is None)
+                pending.rename(dest)
+        finally:
+            if ordinary(pending, missing=True) is not None:
+                for leaf in (SUMMARY, *STATS, name):
+                    if ordinary(pending / leaf, missing=True) is not None:
+                        (pending / leaf).unlink()
+                pending.rmdir()
+        require(existing(dest, commit, spec) == encode(manifest))
+        return dict(result, status="upgraded" if old else "created", mode=mode)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--assemble-only", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        result = checkpoint(args.root, args.assemble_only)
+    except Refusal as err:
+        result = {"ok": False, "error": str(err)}
+    except (OSError, ValueError, TypeError, AttributeError, KeyError, subprocess.SubprocessError):
+        result = {"ok": False, "error": "无法核对提交、模板或已有成品。请检查版本和文件状态。"}
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

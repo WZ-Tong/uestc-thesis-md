@@ -73,7 +73,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_code_and_notes_are_not_prose(self):
         self.append('<!-- plan: [^ref-99] 附录Z -->\n'
-                    '<!-- overview: 见图1-99 -->\n'
+                    '<!-- overview: 见图{样品编号位置} -->\n'
                     '`[^ref-88]` 和 $x^2$\n~~~markdown\n'
                     '# 假标题\n![图9-1　错图](../escape.png)\n'
                     '[^ref-77] <!-- appendix-only -->\n~~~')
@@ -120,7 +120,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_invalid_edition(self):
         m = json.loads(self.man.read_text('utf8'))
-        m['editions']['no_appendix']['draft'] = 'thesis/draft.md'
+        m['editions']['no_appendix']['draft'] = 'draft.md'
         self.man.write_text(json.dumps(m),'utf8')
         self.issue('editions')
 
@@ -179,8 +179,12 @@ class ProjectTests(unittest.TestCase):
 
     def test_public_demo_with_real_links(self):
         demo = HERE.parent/'assets/demo'
-        shutil.copytree(demo/'thesis',self.root/'thesis',dirs_exist_ok=True)
+        for folder in ('frontmatter', 'chapters', 'appendices', 'backmatter', 'figures'):
+            shutil.copytree(demo/folder, self.root/folder, dirs_exist_ok=True)
         shutil.copyfile(demo/'materials/figures.json',self.root/'materials/figures.json')
+        man = json.loads(self.man.read_bytes())
+        man['body'].insert(1, dict(kind='chapter', file='chapters/ch02.md', toc=True))
+        self.man.write_text(json.dumps(man), 'utf8')
         result = self.check()
         self.assertTrue(result['ok'],result)
         self.assertNotIn('placeholder',[i['code'] for i in result['issues']])

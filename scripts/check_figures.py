@@ -24,7 +24,8 @@ def measured_figure(data,path):
 def chapter(path,image_dir,maximum,selection=None,*,origin=None,crops=None):
     crops=crops or {}
     raw=path.read_bytes()
-    md,notes=without_notes(raw.decode('utf-8-sig'))
+    from labels import local
+    md,notes=without_notes(local(raw.decode('utf-8-sig'), path))
     if origin is not None:
         md=rebase(md,origin,image_dir,image_dir)
     lines=md.splitlines()

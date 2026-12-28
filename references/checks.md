@@ -12,7 +12,7 @@ python -B -X utf8 scripts/check_project.py --manifest assets/starter/manifest.js
 
 ## 从诊断回到源文件
 
-起步稿即使显示「通过」，仍会列出警告。例如 `thesis/chapters/ch01.md:10 [placeholder]` 指向[图 1-1](../assets/starter/thesis/chapters/ch01.md)的空地址。写稿时可保留。要嵌图时，在工作副本中按[图件说明](figures.md)补齐相对分章的图片路径，保留相邻素材注释，再跑同一命令。若改报 `image-missing`，核对文件名和实际位置。
+起步稿即使显示「通过」，仍会列出警告。例如 `chapters/ch01.md:10 [placeholder]` 指向[图 1-1](../assets/starter/chapters/ch01.md)的空地址。写稿时可保留。要嵌图时，在工作副本中按[图件说明](figures.md)补齐相对分章的图片路径，保留相邻素材注释，再跑同一命令。若改报 `image-missing`，核对文件名和实际位置。
 
 检查自己的稿件时，把 `--manifest` 后的值换成目标清单。问题路径相对清单目录，行号从 1 开始，含概述和计划行。跨文件问题可能定位到配置、清单或文件首行。
 
@@ -24,7 +24,7 @@ python -B -X utf8 scripts/check_project.py --manifest assets/starter/manifest.js
 | 素材和路径 | 检查清单分章、稿内普通链接目标、源图地址、分图父题和相邻素材注释。如有 `materials/figures.json`，与源注释核对。空图留作警告，填入了地址却找不到文件则报错。分章相对地址见[图件说明](figures.md)。 |
 | 配置和模板 | 检查版本输出重名、输出与输入冲突及两份指定的本地 DOCX 模板指纹。缺模板可继续写稿，已有文件与登记指纹不同须先查明版本。见[模板配置](word.md)。 |
 
-`--manifest` 使用不含 `..` 的本机绝对路径或相对当前目录的路径。分章和配置文件相对清单目录填写，使用正斜线，`paths.project_root` 使用 `.`。本预检的 `paths.template_dir` 支持稿内相对目录，或 `../shared/templates`、`../../shared/templates` 及其下一级版本目录。直接指向实际目录，不经联接、符号链接或网络路径。
+`--manifest` 使用不含 `..` 的本机绝对路径或相对当前目录的路径。分章和配置文件相对清单目录填写，使用正斜线，`paths.project_root` 使用 `.`。本预检的 `paths.template_dir` 支持稿内相对目录，建议使用 `templates`。直接指向实际目录，不经联接、符号链接或网络路径。
 
 ## 公式诊断
 

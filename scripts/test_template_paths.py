@@ -16,7 +16,7 @@ class TemplatePathsTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
-        self.book = self.base / 'turn01/work'
+        self.book = self.base / 'books/sample'
         self.book.mkdir(parents=True)
         self.shared = self.base / 'shared/templates'
         self.shared.mkdir(parents=True)

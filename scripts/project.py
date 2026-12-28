@@ -1,4 +1,4 @@
-"""Inspect the manuscript root, or populate a new one using public starter inputs."""
+"""Inspect a Git manuscript or initialize a repository with public starter files."""
 import argparse
 import json
 import os
@@ -9,7 +9,7 @@ import stat
 import subprocess
 from contextlib import ExitStack
 
-from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require
+from private_export import Refusal, decode, explicit, ordinary, read, relative, require
 
 
 SKILL = Path(__file__).resolve().parents[1]
@@ -17,11 +17,10 @@ STARTER = SKILL / "assets/starter"
 RESOURCES = SKILL / "assets/project"
 ENTRY = "README.md"
 MANIFEST = "manifest.json"
-TURN = Path("turn01")
 
 
 def git(root, *args, allowed=(0,)):
-    """Invoke only built-in read operations, with no parent discovery or lazy fetch."""
+    """Run Git locally, without parent discovery, hooks, ambient overrides or lazy fetch."""
     executable = shutil.which("git")
     require(executable, "未找到 Git，无法确认仓库。")
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
@@ -43,6 +42,9 @@ def git(root, *args, allowed=(0,)):
 
 def repository(root, *, empty):
     """A .git marker alone proves neither ownership of the worktree nor emptiness."""
+    marker = ordinary(root / ".git")
+    require(stat.S_ISDIR(marker.st_mode) or (not empty and stat.S_ISREG(marker.st_mode)),
+            "请使用独立的 Git 工作树根目录。")
     lines = git(root, "rev-parse", "--is-inside-work-tree", "--is-bare-repository",
                 "--show-toplevel").splitlines()
     require(len(lines) == 3 and lines[:2] == ["true", "false"]
@@ -81,82 +83,56 @@ def last_turn(root):
     return None
 
 
-def layout(root, mode, reason, manifest=None, closing=None):
-    return dict(mode=mode, reason=reason, entry=ENTRY if (root / ENTRY).is_file() else None,
+def layout(root, reason, manifest=None, closing=None):
+    return dict(mode="git", reason=reason, entry=ENTRY if (root / ENTRY).is_file() else None,
                 manifest=manifest, last_turn=closing)
 
 
-def detect(root, initializing=False, mode="auto"):
-    """Look only at immediate names and types. No document tells us which round is active."""
-    names = {p.name for p in root.iterdir()} if root.exists() else set()
-    if initializing:
-        require(not names - {".git"}, "目录非空。请新建工作目录，不会覆盖或合并已有文件。")
+def detect(root):
+    """Inspect Git metadata and immediate names only. Never open manuscript files."""
+    require(root.is_dir(), "工作目录不存在。请核对路径，新建工程请用 init。")
+    names = {p.name for p in root.iterdir()}
+    require(".git" in names, "未发现独立 Git 仓库。请核对工作根，新建工程请用 init。")
+    empty = names == {".git"}
+    repository(root, empty=empty)
+    if empty:
+        return layout(root, "已确认是独立空 Git 工作树，可在根目录建稿。")
     if ENTRY in names:
         require(stat.S_ISREG(ordinary(root / ENTRY).st_mode), "根入口必须是普通文件。")
-    turns = [n for n in names if re.fullmatch(r"turn[0-9]+", n)]
-    if turns:
-        require(MANIFEST not in names and all(stat.S_ISDIR(ordinary(root / n).st_mode) for n in turns),
-                "轮目录与根清单混用或目录类型无效，请人工确认。")
-        return layout(root, "folders", "已有轮目录，当前工作稿请按根入口确认，不按编号推断。")
-    repo = ".git" in names
-    if repo:
-        marker = ordinary(root / ".git")
-        require(stat.S_ISDIR(marker.st_mode) or stat.S_ISREG(marker.st_mode), "Git 标记无效。")
-        repository(root, empty=names == {".git"})
-    if MANIFEST in names:
-        require(stat.S_ISREG(ordinary(root / MANIFEST).st_mode), "根清单必须是普通文件。")
-        if repo:
-            closing = last_turn(root)
-            reason = "根清单与独立 Git 工作树同级。"
-            if not closing:
-                reason += "未核实本地第一父链上的收轮标签，请查看根入口。"
-            return layout(root, "git", reason, MANIFEST, closing)
-        return layout(root, "single", "已有单目录清单，沿用现有工作源。", MANIFEST)
-    require(not names - {".git"}, "未发现明确的轮目录或根清单，请人工确认。")
-    require(mode != "git" or repo, "Git 模式要求已有独立空仓库，不自动创建仓库。")
-    if repo and mode != "folders":
-        return layout(root, "git", "已确认是独立空 Git 工作树，可在根目录建稿。")
-    return layout(root, "folders", "新建或空目录，使用分轮文件夹。")
+    require(MANIFEST in names and stat.S_ISREG(ordinary(root / MANIFEST).st_mode),
+            "请确认仓库根目录中有普通文件 manifest.json。")
+    closing = last_turn(root)
+    reason = "根清单与独立 Git 工作树同级。"
+    if not closing:
+        reason += "未核实本地第一父链上的收轮标签，请查看根入口。"
+    return layout(root, reason, MANIFEST, closing)
 
 
-def starter(folders):
+def starter():
     """Collect just the named public inputs. Never walk or clone an example tree."""
-    work = TURN / "work" if folders else Path(".")
-    templates = Path("shared/templates" if folders else "templates")
     data = read(STARTER / MANIFEST, private=True)
     manifest = decode(data)
     config = relative(manifest["config"])
-    config_bytes = read(STARTER / config, private=True)
-    if folders:
-        cfg = decode(config_bytes)
-        cfg["paths"]["template_dir"] = os.path.relpath(templates, work).replace("\\", "/")
-        config_bytes = encode(cfg)
-    inputs = [manifest["title"], "materials/figures.json"]
+    require(config == Path("word_config.json"), "起步配置路径异常。")
+    files = {Path(MANIFEST): data, config: read(STARTER / config, private=True)}
+    inputs = [manifest["title"]]
     inputs.extend(item["file"] for item in manifest["front"].values() if "file" in item)
     inputs.extend(item["file"] for item in manifest["body"])
-    files = {work / MANIFEST: data, work / config: config_bytes}
     for item in inputs:
         path = relative(item)
-        require(path == Path("materials/figures.json") or
-                (path.parts[0] == "thesis" and path.suffix == ".md"), "起步文件类型异常。")
-        files[work / path] = read(STARTER / path, private=True)
+        require(path.parts[0] in {"frontmatter", "chapters", "appendices", "backmatter"}
+                and path.suffix == ".md", "起步文件类型异常。")
+        files[path] = read(STARTER / path, private=True)
+    figures = Path("materials/figures.json")
+    files[figures] = read(STARTER / figures, private=True)
 
-    def page(name, **values):
-        return read(RESOURCES / name, private=True).decode("utf-8").format(**values)
-
-    root_page = page("root.md.in", manifest=(work / MANIFEST).as_posix(),
-                     config=(work / config).as_posix(), templates=templates.as_posix(),
-                     next_step=(TURN / ENTRY).as_posix() if folders else "")
-    base = work.relative_to(TURN) if folders else work
     first = next(row["file"] for row in manifest["body"] if row["kind"] == "chapter")
-    cycle = page("turn.md.in", chapter=(base / relative(first)).as_posix())
-    if folders:
-        files[TURN / ENTRY] = ("# 第 1 轮\n\n" + cycle).encode()
-    else:
-        root_page += "\n" + cycle + "\n" + page("git.md.in")
-    files[Path(ENTRY)] = root_page.encode()
-    files[Path(".gitignore")] = read(RESOURCES / "gitignore.in", private=True)
-    return files, templates, (work / MANIFEST).as_posix()
+    pages = [read(RESOURCES / name, private=True).decode("utf-8")
+             for name in ("root.md.in", "turn.md.in", "git.md.in")]
+    files[Path(ENTRY)] = "\n".join(pages).format(chapter=first).encode()
+    for name in ("gitignore", "gitattributes"):
+        files[Path("." + name)] = read(RESOURCES / (name + ".in"), private=True)
+    return files
 
 
 def undo(path, created):
@@ -171,17 +147,29 @@ def undo(path, created):
         pass
 
 
-def initialize(root, info):
-    files, templates, manifest = starter(info["mode"] == "folders")
-    dirs = {templates, *templates.parents}
+def initialize(root):
+    files = starter()
+    dirs = {Path("templates"), Path("figures")}
     for path in files:
         dirs.update(path.parents)
+    dirs.discard(Path("."))
     with ExitStack() as cleanup:
+        if not root.exists():
+            ordinary(root.parent)
+            root.mkdir()
+            cleanup.callback(undo, root, ordinary(root))
+        ordinary(root)
+        names = {p.name for p in root.iterdir()}
+        require(not names - {".git"}, "目录非空。请新建工作目录，不会覆盖或合并已有文件。")
+        if not names:
+            # Reserve the marker exclusively. Never reinitialize a concurrent repository.
+            marker = root / ".git"
+            marker.mkdir()
+            cleanup.callback(undo, marker, ordinary(marker))
+            git(root, "init", "--quiet", "--template=", ".")
+        repository(root, empty=True)
         for rel in sorted(dirs, key=lambda p: len(p.parts)):
             target = root / rel
-            if target == root and target.exists():
-                ordinary(target)
-                continue
             ordinary(target.parent)
             target.mkdir()
             cleanup.callback(undo, target, ordinary(target))
@@ -192,7 +180,7 @@ def initialize(root, info):
                 cleanup.callback(undo, target, os.fstat(handle.fileno()))
                 handle.write(data)
         cleanup.pop_all()
-    return layout(root, info["mode"], "已创建公开示例和接手说明。首次写作前请替换示例内容。", manifest)
+    return layout(root, "已在 Git 仓库根创建公开示例和接手说明。首次写作前请替换示例内容。", MANIFEST)
 
 
 def main(argv=None):
@@ -202,8 +190,6 @@ def main(argv=None):
         sub = commands.add_parser(name, allow_abbrev=False)
         sub.add_argument("--root", required=True, help="论文根目录")
         sub.add_argument("--json", action="store_true")
-        if name == "init":
-            sub.add_argument("--mode", choices=("auto", "folders", "git"), default="auto")
     args = cli.parse_args(argv)
     creating = args.action == "init"
     report = dict(ok=False, action=args.action, mode="unknown", entry=None, manifest=None, last_turn=None)
@@ -215,17 +201,16 @@ def main(argv=None):
         require(state is None or stat.S_ISDIR(state.st_mode), "论文根须为目录。")
         root = root.resolve()
         require(not root.is_relative_to(SKILL), "请在技能安装目录之外使用论文根。")
-        info = detect(root, creating, getattr(args, "mode", "auto"))
-        report.update(initialize(root, info) if creating else info)
+        report.update(initialize(root) if creating else detect(root))
         report["ok"] = True
     except Refusal as exc:
         report["reason"] = str(exc)
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, StopIteration):
         report["reason"] = "无法核对目录或起步文件，请检查路径、权限及是否有并发改动。"
     if args.json:
         print(json.dumps(report, ensure_ascii=False))
     else:
-        label = {"folders": "按轮分目录", "git": "Git 工作树", "single": "已有单目录", "unknown": "无法确认"}
+        label = {"git": "Git 工作树", "unknown": "无法确认"}
         print(f'{label[report["mode"]]}（{report["mode"]}）', report["reason"])
         if report["entry"]:
             print("接手入口", report["entry"])

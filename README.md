@@ -4,6 +4,8 @@
 
 **[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
 
+图表和公式可以[自动编号](references/markdown.md#自动编号)。每次论文提交后，Agent 可按 [Git 交付流程](references/iterations.md#每次提交的成品)生成该版 Word 与交互字数报告。
+
 ## Word 排版效果
 
 两组共 20 件样品，18 件合格。以下用这篇短论文展示排版效果，署名、编号与样品记录均为虚构。点击图片可放大。
@@ -12,7 +14,7 @@
 | :---: | :---: | :---: |
 | [![封面与题名分行](assets/screenshots/cover.png)](assets/screenshots/cover.png) | [![第一章 · 图表与交叉引用](assets/screenshots/chapter-one.png)](assets/screenshots/chapter-one.png) | [![第二章 · 三级标题与脚注](assets/screenshots/chapter-two.png)](assets/screenshots/chapter-two.png) |
 
-**单图与分图**　[第一章](assets/demo/thesis/chapters/ch01.md)用两幅 SVG 分别标记每件样品的结果，共用一个图号和总题。[第二章](assets/demo/thesis/chapters/ch02.md)用一幅比例图比较两组。
+**单图与分图**　[第一章](assets/demo/chapters/ch01.md)用两幅 SVG 分别标记每件样品的结果，共用一个图号和总题。[第二章](assets/demo/chapters/ch02.md)用一幅比例图比较两组。
 
 | 图 1-1 · 两幅分图、分题和总题 | 图 2-1 · 单图与比例标注 |
 | :---: | :---: |
@@ -112,7 +114,7 @@
 
 ## 分版与统计
 
-默认完整版保留[第 1.2 节](assets/demo/thesis/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/thesis/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
+默认完整版保留[第 1.2 节](assets/demo/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
 
 | 演示稿 | 正文汉字 | 编号图 | 编号表 | 编号公式 | 目录链接 | 文献引用 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
