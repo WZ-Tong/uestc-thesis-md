@@ -1,3 +1,11 @@
+# 18.1.0 分章概览、项目检查与本机私有导出
+
+- [分章概览](references/overview.md)支持按章节或关键词定位原文。分章源中的 `overview` 和 `plan` 注释在装配时移除，同步文献预览时保留。
+- [项目检查](references/checks.md)只读检查分章、引文、图表、标记和本地路径。支持 JSON 输出及严格模式。
+- [私有导出](references/private.md)由作者在本机合入题名、封面字段、致谢与成果，将成品写入独立私有目录。
+- 新工程采用[两个简短的模板文件名](references/word.md#模板文件名与指纹)，文件指纹保持不变。旧工程沿用原配置。
+- 新增[可复现的 Word 排版示例](assets/demo/README.md)，补充[版本归档与审阅交接](references/iterations.md)说明。
+
 # 18.0.1 离线公式核验修订
 
 在上一份可复建版本的基础上，仅调整 `scripts/audit_word.py` 的数学文本核验。保留全部原有文档、示例、构建代码与其他核验。新增版本标识、本记录及 `scripts/test_math_audit.py`。本包不含论文原稿、模板、成品或私人素材。

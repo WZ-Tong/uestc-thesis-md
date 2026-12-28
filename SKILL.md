@@ -1,20 +1,24 @@
 ---
 name: uestc-thesis-md
-description: 编辑电子科技大学中文学术硕士论文 Markdown，支持多轮改稿、跨 Agent 交接、审阅意见回应与复核。由同一组分章生成完整版和无附录版，或导出单篇 DOCX。支持分图、原图保真裁边、SVG 矢量后备、题注、交叉引用、文献尾注、结构核验与分章正文汉字统计。
+description: 编辑电子科技大学中文学术硕士论文 Markdown，定位章节、检查引用和图表、交接修订，导出并核验单篇或完整与无附录两版 DOCX，统计正文汉字数。
 ---
 
 # 电子科技大学学术硕士论文
 
-以用户指定的 Markdown 稿为准。接手先读论文根 `README.md` 顶部「接手」，核对分章、合稿与作者另存稿的独立修改。建稿、迭代、并行协作、审阅交接、逐条回应及独立复核见[论文迭代与交接](references/iterations.md)。新建时只取 [starter](assets/starter/manifest.json) 所需的配置、清单与示例到可写工作目录，替换示例，勿将私人稿件及成品写入安装目录。
+默认只处理用户指定的公开或脱敏稿。不要查找、读取或回显个人资料、私有目录及私有成品。真实题名、封面、致谢和成果由作者按[本机私有导出](references/private.md)自行填写、检查和导出，不代跑 `private_export.py`。只有作者主动选择并授权提供脱敏提纲，才据此代拟致谢。成果只润色作者给出的事实，不推断署名、归属或发表状态。个人资料不入库，不自动外发。
 
-- 编辑题名、摘要、各级标题、表格、公式与文献时，读 [Markdown 语法与清单](references/markdown.md)。中英文摘要分别以独立关键词段落结束。保留用户要求单列的结构栏目，依据研究问题和证据决定其他章节的拆分与合并。重排后同步章、节、附录、题注、公式及正文指代。
+接手先读论文根 `README.md` 顶部「接手」，核对分章、合稿与作者另存稿的独立修改。建稿、迭代、并行协作、审阅交接、逐条回应及独立复核见[论文迭代与交接](references/iterations.md)。新建时只取 [starter](assets/starter/manifest.json) 所需的配置、清单与示例到可写工作目录，替换示例，勿将私人稿件及成品写入安装目录。
+
+- 定位分章、查看写作提示时，读[分章概览](references/overview.md)。只需定位就用 `overview.py`，仅扫描清单声明的正文与附录。概述和计划独占行，保留在源稿中。
+- 核对标题、题录与首引、标记、图表公式和路径时，读[项目检查](references/checks.md)。只在已确认脱敏的整套工作稿上运行 `check_project.py`。按文件和行号修正后复检。
+- 编辑公开示例题名、摘要、各级标题、表格、公式与文献时，读 [Markdown 语法与清单](references/markdown.md)。中英文摘要分别以独立关键词段落结束。保留用户要求单列的结构栏目，依据研究问题和证据决定其他章节的拆分与合并。重排后同步章、节、附录、题注、公式及正文指代。
 - 编排插图时，读 [图片链接、分图与矢量格式](references/figures.md)。可直接按 [章节示例](assets/starter/thesis/chapter.md) 写标准图片链接。待补地址留空，分图另加布局注释和一条父题。使用 [逐图素材清单](assets/starter/materials/figures.json) 时，同步图号和相邻注释。
 - 导出前核对 [配置](assets/starter/word_config.json) 的路径、封面字段和模板指纹。已有 `shared/templates/` 时，新稿核对指纹后按[迭代说明](references/iterations.md)直接读取共享模板。否则仍用工作目录下的 `templates/` 存放学术硕士封面和论文撰写规范。模板不随包分发，缺失时仍可完成 Markdown 装配及图件预检。封面、域、诊断、统计与可选页码核对见 [Word 导出与核验](references/word.md)。
 - 需要同一份正文导出多个版本时，先读 [多版本装配](references/editions.md)。给正文中的附录专用语句加成对注释。正式导出时在仅含必要输入的新工作副本中用安装目录的 `export_editions.py` 完成分版装配、重建、独立核验及统计，跳过下方单稿生成步骤。保留历史输出及作者另存文件。
 
 ## 运行
 
-在本工具包根目录使用 PowerShell 7 和 Python 3.10 及以上版本，转换仅依赖标准库。以下命令需按实际路径调整。先核对 `Get-ChildItem Env:THESIS_*`，避免沿用旧工作目录、输入文件或输出文件。
+在本工具包根目录使用 PowerShell 7 和 Python 3.10 及以上版本，转换仅依赖标准库。以下命令需按实际路径调整。先用 `Get-ChildItem Env:THESIS_* | Select-Object -ExpandProperty Name` 核对已有变量名，避免沿用旧工作目录、输入文件或输出文件。
 
 ~~~powershell
 $python = 'python'
@@ -25,6 +29,13 @@ $env:THESIS_MANIFEST = Join-Path $work 'manifest.json'
 $env:THESIS_PROJECT_ROOT = $work
 $cfg = Get-Content -LiteralPath $env:THESIS_CONFIG -Encoding utf8 -Raw | ConvertFrom-Json
 $docx = [IO.Path]::GetFullPath($cfg.paths.docx, $work)
+~~~
+
+分章项目按需运行以下只读命令。将 `1.1` 换成目标章节。项目检查加 `--json` 输出结构化诊断，加 `--strict` 让警告也返回非零退出码。
+
+~~~powershell
+& $python -B -X utf8 scripts/overview.py --manifest $env:THESIS_MANIFEST --section 1.1
+& $python -B -X utf8 scripts/check_project.py --manifest $env:THESIS_MANIFEST
 ~~~
 
 1. 分章稿先只读检查。若派生稿缺失或已过期，先确认合稿没有独立改动，再去掉 `--check` 执行一次装配，随后复查。单篇稿直接使用配置中的 `paths.draft`，跳过装配及素材清单同步。
