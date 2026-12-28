@@ -71,11 +71,11 @@
     "review_stub": "【待补】"
   },
   "template": {
-    "cover_file": "电子科技大学研究生学位论文封面及扉页 - 适用于学术学位硕士_081704576646.docx",
-    "declaration_file": "电子科技大学研究生学位论文撰写规范- 适用于中国学生 - 副本_031543351520.docx",
+    "cover_file": "uestc-master-cover.docx",
+    "declaration_file": "uestc-thesis-guidelines-zh.docx",
     "sha256": {
-      "电子科技大学研究生学位论文封面及扉页 - 适用于学术学位硕士_081704576646.docx": "1cd10f4187003134b1f47bd7c4c9e34d72bcb8cb476bbce928514a1fd9ef3d36",
-      "电子科技大学研究生学位论文撰写规范- 适用于中国学生 - 副本_031543351520.docx": "05551ec1f13a0c9c1ff12492518da6828cc202bad31192b30dfc27a649f7187b"
+      "uestc-master-cover.docx": "1cd10f4187003134b1f47bd7c4c9e34d72bcb8cb476bbce928514a1fd9ef3d36",
+      "uestc-thesis-guidelines-zh.docx": "05551ec1f13a0c9c1ff12492518da6828cc202bad31192b30dfc27a649f7187b"
     },
     "cover_slice": [
       0,
