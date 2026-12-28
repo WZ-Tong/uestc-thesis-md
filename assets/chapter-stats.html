@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>章节字数 · 分章统计</title>
+<style>
+:root{color-scheme:light;--ink:#192e3b;--dim:#516975;--rule:#d9e3e6;--a:#006d62;--b:#4761a0;--paper:#fff;--soft:#eff4f5}
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7f8;color:var(--ink);font:15px/1.55 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1180px;padding:32px 30px 50px;margin:auto}
+h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:.03em}h2{font-size:17px}
+header,.row,.toolbar,.group,.tools,.status,.seg{display:flex;align-items:center}
+header,.row,.toolbar,.group,.status{justify-content:space-between;gap:12px}
+header,.toolbar,.tools,.status{flex-wrap:wrap}
+header{border-top:4px solid var(--a);padding:18px 0}
+header p,footer,.status,.group p,.counts small,.source{color:var(--dim);font-size:13px}
+a{color:var(--a);text-underline-offset:4px}
+button,input,select{font:inherit;color:inherit;background:white;padding:7px 11px;border:1px solid #c4d2d8;border-radius:6px}
+button,select,label{cursor:pointer}button:hover{background:var(--soft)}
+:focus-visible{outline:3px solid #be7408;outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+[hidden]{display:none!important}
+#summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));border-radius:11px;border:1px solid var(--rule);background:white;overflow:hidden}
+.metric{padding:17px 24px;min-width:0}
+.metric+.metric{border-left:1px solid var(--rule)}
+.metric span{display:block;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.metric strong{font:600 clamp(25px,3.2vw,36px)/1.5 Arial,sans-serif;letter-spacing:-.025em}
+.metric small{color:var(--dim);display:block}
+.first{color:var(--a)}.second{color:var(--b)}
+.toolbar{padding:21px 0 10px}.tools{gap:8px}
+.seg button:first-child{border-radius:6px 0 0 6px}
+.seg button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+input[type=search]{width:230px;max-width:100%}
+label{display:inline-flex;align-items:center;gap:5px}
+input[type=checkbox]{accent-color:var(--a)}
+.group{margin:20px 0 8px;flex-wrap:wrap}.group p{overflow-wrap:anywhere}
+.panel{background:white;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.grid{display:grid;grid-template-columns:minmax(220px,1fr) 12% 12% 10% 20%;gap:1%;align-items:center}
+.single .grid{grid-template-columns:minmax(180px,1fr) 20% 27%}
+.head,.node{padding:11px 18px}
+.head{background:var(--soft);color:var(--dim);font-size:13px;font-weight:600}
+.grid>*{min-width:0;text-align:right;overflow-wrap:anywhere}
+.grid>:first-child{text-align:left}
+.node{border-top:1px solid #e4ebee;transition:background .12s}
+.node:hover{background:#f1f8f7}
+.node.root{font-weight:600}
+.name{display:flex;align-items:flex-start;gap:8px;line-height:1.5;padding-left:calc(var(--indent)*18px)}
+.disclosure,.leaf{padding:0;width:23px;height:23px;flex:none;font:18px/20px Arial;border:1px solid #c6d6d9;color:var(--a)}
+.leaf{border:0;position:relative}
+.leaf:before{content:"";position:absolute;top:10px;left:10px;width:4px;height:4px;background:#a6b9c0;border-radius:100%}
+.source{display:block;font-weight:400;overflow-wrap:anywhere;margin-top:3px}
+.counts{font:600 16px/1.3 Arial,sans-serif}
+.counts small{display:block;font-weight:400;font-size:12px}
+.diff{font-weight:600}.muted{color:var(--dim);font-weight:400}
+.bar{height:7px;background:#ecf1f4;border-radius:3px;overflow:hidden}
+.bar+.bar{margin-top:5px}
+.bar i{display:block;background:var(--a);height:100%;border-radius:3px}
+.bar+.bar i{background:var(--b)}
+#empty{background:white;text-align:center;border:1px dashed #b8cbd1;padding:30px;margin-top:20px}
+footer{border-top:1px solid var(--rule);padding-top:15px;margin-top:22px}
+@media(max-width:760px){
+main{padding:16px 12px}h1{font-size:24px}body,button,input,select{font-size:14px}
+.metric{padding:12px}.metric strong{font-size:24px}
+#summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.metric:nth-child(3){grid-column:1/-1;border:0;border-top:1px solid var(--rule);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.head,.node{padding:10px}
+.grid,.single .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.node .name,.node .chart{grid-column:1/-1}.name{padding-left:calc(var(--indent)*10px)}
+.head>:first-child,.head>:last-child{display:none}
+.single .head{display:none}.single .counts{text-align:left;padding-left:30px}
+.grid .counts,.grid .diff,.head>*{text-align:center}.toolbar{gap:8px}
+input[type=search]{width:190px}.tools{gap:6px}
+}
+@media print{body{background:white}.toolbar,.status,header a,.disclosure{display:none}.node{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>章节字数</h1><p id="context"></p></div>
+<a href="chapters.json" download>下载统计数据（JSON）</a></header>
+<div class="tools" id="choose" hidden>
+<label>主版本<select id="left"></select></label>
+<label>对照版<select id="right"></select></label>
+</div>
+<section id="summary" aria-label="正文统计"></section>
+<div class="toolbar">
+<div class="tools">
+<div class="seg" aria-label="统计范围"><button id="total" aria-pressed="true">含下级</button><button id="direct" aria-pressed="false">仅直属</button></div>
+<button id="expand">全部展开</button><button id="fold">全部收起</button>
+</div>
+<div class="tools"><label><input type="checkbox" id="lines">显示出处</label>
+<input type="search" id="query" placeholder="搜索编号、标题或文件名" aria-label="搜索编号、标题或文件名"></div>
+</div>
+<div class="status"><span id="status" role="status"></span><span id="guide"></span></div>
+<div id="results"></div>
+<p hidden id="empty">没有匹配的章节。请更换关键词或清空搜索。</p>
+<footer>以 Markdown 分章为准。仅统计普通段落，排除标题、题注、表格、代码块、公式对象和引文标号。附录单列。正文合计不随折叠或搜索改变。横条按当前分组、当前口径中最大字数等比例显示。此报告未核对 Word 或分页。</footer>
+<noscript>请允许此文件运行本地脚本，或直接打开同目录的 chapters.json。</noscript>
+</main>
+<script type="application/json" id="data">%%CHAPTERS%%</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const report=JSON.parse($("data").textContent);
+const nodes=report.nodes, names=Object.keys(report.editions), index=new Map(nodes.map(n=>[n.id,n]));
+const parents=new Set(nodes.map(n=>n.parent).filter(Boolean)), open=new Set();
+const format=n=>n.toLocaleString("zh-CN"), signed=n=>(n>0?"+":"")+format(n);
+const label=k=>k==="full"?"完整版":k==="no_appendix"?"无附录版":k;
+function el(tag,cls="",message=""){
+  const item=document.createElement(tag);
+  item.className=cls;
+  item.textContent=message;
+  return item;
+}
+function depth(n){let d=0; while(n.parent){d++;n=index.get(n.parent)}return d}
+function metric(title,count,sub,cls=""){
+  const box=el("div","metric "+cls);
+  box.append(el("span","",title), el("strong","",count), el("small","",sub));
+  $("summary").append(box);
+}
+let mode="total";
+for(const name of names)for(const id of ["left","right"])$(id).add(new Option(label(name),name));
+$("right").selectedIndex=names.length>1?1:-1;
+$("choose").hidden=names.length<=2;
+for(const id of ["left","right"])$(id).onchange=()=>{
+  const other=$(id==="left"?"right":"left");
+  if(other.value===$(id).value)other.value=names.find(key=>key!==$(id).value);
+  draw();
+};
+function draw(){
+  const keys=[$("left").value,$("right").value].filter(Boolean);
+  const q=$("query").value.trim().toLowerCase();
+  const eligible=nodes.filter(n=>keys.some(k=>Object.hasOwn(n.editions,k)));
+  const parentSet=new Set(eligible.map(n=>n.parent).filter(Boolean));
+  const found=new Set(), context=new Set();
+  for(const n of eligible){
+    if(!q||[n.title,n.number,n.source].some(t=>t.toLowerCase().includes(q))){
+      found.add(n.id);
+      for(let p=n.parent;p;p=index.get(p).parent)context.add(p);
+    }
+  }
+  const summary=keys.map(k=>report.summary[k].chapter);
+  const count=eligible.filter(n=>n.kind==="chapter").length;
+  $("context").textContent=(report.section?"选定子树 · "+nodes[0].title:"全部分章")+"　·　正文 "+count+" 个标题";
+  $("summary").replaceChildren();
+  summary.forEach((s,i)=>metric(label(keys[i])+" · 正文汉字",format(s.prose_han),format(s.paragraphs)+" 段",i?"second":"first"));
+  if(keys.length===2)metric("正文差值",signed(summary[0].prose_han-summary[1].prose_han),label(keys[0])+" − "+label(keys[1]));
+  $("total").setAttribute("aria-pressed",String(mode==="total"));
+  $("direct").setAttribute("aria-pressed",String(mode==="direct"));
+  $("expand").disabled=$("fold").disabled=!!q||!parentSet.size;
+  $("guide").textContent=mode==="total"?"含下级 · 父节已包含子节，请勿重复相加":"仅直属 · 只计当前标题下的普通段落";
+  $("results").replaceChildren();
+  let shown=0;
+  for(const group of ["chapter","appendix"]){
+    const members=eligible.filter(n=>n.kind===group);
+    const visible=members.filter(n=>{
+      if(q)return found.has(n.id)||context.has(n.id);
+      for(let p=n.parent;p;p=index.get(p).parent)if(!open.has(p))return false;
+      return true;
+    });
+    if(!visible.length)continue;
+    shown+=visible.length;
+    const section=el("section"),title=el("div","group");
+    const note=keys.map(k=>{
+      const v=report.summary[k][group];
+      return label(k)+" "+(v?format(v.prose_han)+" 字 · "+format(v.paragraphs)+" 段":"未收录");
+    }).join("　/　");
+    title.append(el("h2","",group==="chapter"?"正文":"附录 · 不计入正文"),el("p","",note));
+    const panel=el("div","panel"+(keys.length===1?" single":""));
+    const header=el("div","grid head");
+    header.append(el("span","","章节"));
+    keys.forEach((k,i)=>header.append(el("span",i?"second":"first",label(k))));
+    if(keys.length===2)header.append(el("span","","差值"));
+    header.append(el("span","","汉字数对比"));
+    panel.append(header);
+    const max=Math.max(1,...members.flatMap(n=>keys.map(k=>n.editions[k]?.[mode].prose_han||0)));
+    for(const n of visible){
+      const row=el("div","grid node"+(n.parent?"":" root"));
+      const name=el("div","name"),hasChildren=parentSet.has(n.id);
+      name.style.setProperty("--indent",depth(n));
+      if(hasChildren){
+        const expanded=q?context.has(n.id):open.has(n.id);
+        const toggle=el("button","disclosure",expanded?"−":"+");
+        toggle.id="node-"+n.id;
+        toggle.disabled=!!q;
+        toggle.setAttribute("aria-expanded",String(expanded));
+        toggle.setAttribute("aria-label",(expanded?"收起 ":"展开 ")+n.title);
+        toggle.onclick=()=>{
+          if(open.has(n.id))open.delete(n.id);else open.add(n.id);
+          draw();$(toggle.id).focus({preventScroll:true});
+        };
+        name.append(toggle);
+      }else name.append(el("span","leaf"));
+      const text=el("div","",n.title);
+      const source=n.source+" · 第 "+n.start+"–"+n.end+" 行";
+      text.title=source;
+      if($("lines").checked)text.append(el("span","source",source));
+      name.append(text);row.append(name);
+      const chart=el("div","chart"),values=keys.map(k=>n.editions[k]?.[mode]);
+      values.forEach((v,i)=>{
+        const count=el("div","counts "+(i?"second":"first"),v?format(v.prose_han):"—");
+        if(v)count.append(el("small","",format(v.paragraphs)+" 段"));
+        row.append(count);
+        const bar=el("div","bar"),fill=el("i");
+        fill.style.width=(v?100*v.prose_han/max:0)+"%";bar.append(fill);chart.append(bar);
+      });
+      if(values.length===2){
+        const diff=values.every(Boolean)?values[0].prose_han-values[1].prose_han:null;
+        row.append(el("div",diff?"diff":"diff muted",diff===null?"—":signed(diff)));
+      }
+      row.append(chart);panel.append(row);
+    }
+    section.append(title,panel);$("results").append(section);
+  }
+  $("status").textContent=(q?"匹配 "+found.size+" 个标题，连同上级显示 ":"显示 ")+shown+" / "+eligible.length+" 个标题";
+  $("empty").hidden=shown!==0;
+}
+$("expand").onclick=()=>{for(const p of parents)open.add(p);draw()};
+$("fold").onclick=()=>{open.clear();draw()};
+$("query").oninput=draw;$("lines").onchange=draw;
+for(const m of ["direct","total"])$(m).onclick=()=>{mode=m;draw()};
+draw();
+</script>
+</body>
+</html>
