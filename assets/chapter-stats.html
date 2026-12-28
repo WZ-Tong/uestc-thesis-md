@@ -107,7 +107,7 @@ const report=JSON.parse($("data").textContent);
 const nodes=report.nodes, names=Object.keys(report.editions), index=new Map(nodes.map(n=>[n.id,n]));
 const parents=new Set(nodes.map(n=>n.parent).filter(Boolean)), open=new Set();
 const format=n=>n.toLocaleString("zh-CN"), signed=n=>(n>0?"+":"")+format(n);
-const label=k=>k+(report.editions[k]?"（含附录）":"（无附录）");
+const labels=%%NAMES%%, label=k=>labels[names.indexOf(k)];
 function el(tag,cls="",message=""){
   const item=document.createElement(tag);
   item.className=cls;
@@ -146,11 +146,16 @@ function draw(){
   $("context").textContent=(report.section?"选定子树 · "+nodes[0].title:"全部分章")+"　·　正文 "+count+" 个标题";
   $("summary").replaceChildren();
   summary.forEach((s,i)=>metric(label(keys[i])+" · 正文汉字",format(s.prose_han),format(s.paragraphs)+" 段",i?"second":"first"));
-  if(keys.length===2)metric("正文差值",signed(summary[0].prose_han-summary[1].prose_han),label(keys[0])+" − "+label(keys[1]));
+  if(keys.length===2&&count){
+    const delta=summary[0].prose_han-summary[1].prose_han;
+    const title=delta?label(keys[delta>0?0:1])+"多出":"正文汉字数";
+    metric(title,delta?format(Math.abs(delta))+" 字":"两版相同","仅比较正文，附录另计");
+  }
   $("total").setAttribute("aria-pressed",String(mode==="total"));
   $("direct").setAttribute("aria-pressed",String(mode==="direct"));
   $("expand").disabled=$("fold").disabled=!!q||!parentSet.size;
   $("guide").textContent=mode==="total"?"含下级 · 父节已包含子节，请勿重复相加":"仅直属 · 只计当前标题下的普通段落";
+  if(keys.length===2)$("guide").textContent+="　·　差值 = "+label(keys[0])+" − "+label(keys[1]);
   $("results").replaceChildren();
   let shown=0;
   for(const group of ["chapter","appendix"]){
@@ -165,7 +170,7 @@ function draw(){
     const section=el("section"),title=el("div","group");
     const note=keys.map(k=>{
       const v=report.summary[k][group];
-      return label(k)+" "+(v?format(v.prose_han)+" 字 · "+format(v.paragraphs)+" 段":"未收录");
+      return (keys.length===1?"":label(k)+" ")+(v?format(v.prose_han)+" 字 · "+format(v.paragraphs)+" 段":"未收录");
     }).join("　/　");
     title.append(el("h2","",group==="chapter"?"正文":"附录 · 不计入正文"),el("p","",note));
     const panel=el("div","panel"+(keys.length===1?" single":""));
@@ -173,7 +178,7 @@ function draw(){
     header.append(el("span","","章节"));
     keys.forEach((k,i)=>header.append(el("span",i?"second":"first",label(k))));
     if(keys.length===2)header.append(el("span","","差值"));
-    header.append(el("span","","汉字数对比"));
+    header.append(el("span","",keys.length===1?"汉字分布":"汉字数对比"));
     panel.append(header);
     const max=Math.max(1,...members.flatMap(n=>keys.map(k=>n.editions[k]?.[mode].prose_han||0)));
     for(const n of visible){

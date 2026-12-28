@@ -12,6 +12,8 @@ import chapter_stats
 import assemble_md
 from editions import select_editions
 from export_editions import main, compare_stats
+from word_notes import Notes
+from word_parts import WQ, styles
 
 
 STARTER = Path(__file__).resolve().parents[1] / 'assets/starter'
@@ -39,6 +41,25 @@ class ExportOptions(unittest.TestCase):
                 return err.getvalue()
         self.assertFalse(fail, args)
         return out.getvalue()
+
+    def test_short_toc_titles_reach_the_page_tab(self):
+        cfg = json.loads(self.config.read_bytes())
+        notes = Notes('# 第一章 示例\n正文[^ref-01]。\n# 参考文献\n[^ref-01]: 示例。', cfg)
+        for hanging in (0, 840):
+            with self.subTest(hanging=hanging):
+                # A 42 pt implicit tab catches a two-character title of only 24 pt.
+                style = cfg['typography']['paragraph_styles']['TOC1']
+                style.update(left=hanging, hanging=hanging)
+                xml = styles(cfg, notes)
+                for level, expected in enumerate((None, '432', '600', '768'), 1):
+                    toc = xml.find(f"{WQ}style[@{WQ}styleId='TOC{level}']/{WQ}pPr")
+                    self.assertEqual(toc.find(WQ+'ind').get(WQ+'hanging'), expected)
+                    if level == 1:
+                        self.assertEqual(toc.find(WQ+'ind').get(WQ+'left'), '0')
+                        self.assertEqual(toc.find(WQ+'ind').get(WQ+'firstLine'), '0')
+                    tabs = toc.findall(WQ+'tabs/'+WQ+'tab')
+                    self.assertEqual([(t.get(WQ+'val'), t.get(WQ+'leader'), t.get(WQ+'pos'))
+                                      for t in tabs], [('right', 'middleDot', '8494')])
 
     def test_choose_by_flag(self):
         yes = dict(include_appendices=True)

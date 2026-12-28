@@ -405,6 +405,10 @@ def styles(config, notes):
         child(pp,"autoSpaceDN",val="0")
         child(pp,"snapToGrid",val="0")
         child(pp,"spacing",before=before*20,after=after*20,line=240 if single else 400,lineRule="auto" if single else "exact")
+        # Word also treats a hanging indent as a tab stop. Short chapter titles
+        # must go straight to the page-number tab, keeping their first-line origin.
+        if sid=="TOC1" and hanging:
+            left,hanging=left-hanging,0
         if hanging: child(pp,"ind",left=left,hanging=hanging)
         else: child(pp,"ind",left=left,firstLine=indent*fs*10,firstLineChars=indent*100)
         child(pp,"jc",val=align)

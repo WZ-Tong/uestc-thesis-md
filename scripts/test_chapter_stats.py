@@ -87,6 +87,32 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(count_prose(lines), dict(prose_han=6, paragraphs=2, mixed_units=8))
         self.assertEqual(count_prose(["正文𠀀汉", "A-1 2.0"])["mixed_units"], 6)
 
+    def test_public_labels_and_comparison(self):
+        for order in (["full", "no_appendix"], ["no_appendix", "full"]):
+            data = report(self.manifest, order)
+            md = serialize(data, "md")
+            self.assertIn("完整版的正文比无附录版多 6 个汉字", md)
+            self.assertIn("| 正文 |", md)
+            self.assertIn("| 附录 |", md)
+            self.assertNotIn("full", md)
+            self.assertNotIn("no_appendix", md)
+            self.assertEqual(list(json.loads(serialize(data))["editions"]), order)
+            page = html_report(data)
+            self.assertIn("完整版", page)
+            self.assertIn("无附录版", page)
+            self.assertNotIn("%%NAMES%%", page)
+            data["summary"]["full"]["chapter"]["prose_han"] = 7
+            self.assertIn("两版正文汉字数相同", serialize(data, "md"))
+        self.assertNotIn("无附录版", serialize(report(self.manifest), "md"))
+        self.data["editions"] = {"one": {"include_appendices": False},
+                                 "two": {"include_appendices": True},
+                                 "three": {"include_appendices": True}}
+        self.save()
+        data = report(self.manifest, all_editions=True)
+        for name in ("无附录版", "完整版 1", "完整版 2"):
+            self.assertIn(name, serialize(data, "md"))
+            self.assertIn(name, html_report(data))
+
     def test_no_source_and_no_script_injection(self):
         (self.root / "ch.md").write_text(SOURCE.replace("示例", "</script><img src=x>"), "utf8")
         data = report(self.manifest)

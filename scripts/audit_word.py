@@ -464,11 +464,13 @@ class Audit:
             val(p,'pPr/ind',k)=='0' for p in self.body.iter(W+'p')
             if val(p,'pPr/pStyle') in {f'Heading{i}' for i in range(1,5)}
             for k in ('left','leftChars','firstLine','firstLineChars')))
-        specs=[(840,840),(840,432),(1464,600),(1464,768)]
-        self.check('各级目录独立悬挂、点引导符、右制表位和字体行距',all(
+        specs=[(0,''),(840,432),(1464,600),(1464,768)]
+        self.check('一级目录齐左、下级悬挂、点引导符、右制表位和字体行距',all(
             val(s[f'TOC{i}'],'pPr/ind','left')==str(left) and
             val(s[f'TOC{i}'],'pPr/ind','hanging')==str(hang) and
-            [val(s[f'TOC{i}'],'pPr/tabs/tab',k) for k in ('pos','val','leader')]==['8494','right','middleDot'] and
+            (i!=1 or val(s['TOC1'],'pPr/ind','firstLine')=='0') and
+            [[attr(tab,k) for k in ('pos','val','leader')]
+             for tab in s[f'TOC{i}'].findall(W+'pPr/'+W+'tabs/'+W+'tab')]==[['8494','right','middleDot']] and
             val(s[f'TOC{i}'],'pPr/spacing','line')=='400' and val(s[f'TOC{i}'],'pPr/spacing','lineRule')=='exact' and
             val(s[f'TOC{i}'],'rPr/sz')=='24' and
             val(s[f'TOC{i}'],'rPr/rFonts','eastAsia')==('黑体' if i==1 else '宋体')

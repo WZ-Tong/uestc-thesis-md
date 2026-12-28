@@ -1,30 +1,137 @@
 # uestc-thesis-md · 电子科技大学硕士论文写作 Skill
 
-**这是面向 AI Agent 的 Skill（技能）。** Codex 按 [SKILL.md](SKILL.md) 读取论文规范，协助审稿和改写，调用脚本把 Markdown 分章排成 Word 论文。
+**这项 Skill 帮助 Codex 等 AI Agent 构思论文框架、撰写正文，并按电子科技大学学术硕士学位论文的格式要求生成 Word 稿件。**
 
-**[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿](assets/demo/thesis/chapters/ch01.md)　·　[复现截图](assets/demo/README.md)　·　[版本记录](CHANGELOG.md)
+**[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
 
 ## Word 排版效果
 
-两张截图取自同一页 Word 正文。20 件样品和检测数据均为虚构。
+两组共 20 件样品，18 件合格。以下用这篇短论文展示排版效果，署名、编号与样品记录均为虚构。点击图片可放大。
 
-**并排分图**　正文分别引用图 1-1（a）和（b）。两幅 SVG 各有分题，共用图号和总题。
+| 封面与题名分行 | 第一章 · 图表与交叉引用 | 第二章 · 三级标题与脚注 |
+| :---: | :---: | :---: |
+| [![封面与题名分行](assets/screenshots/cover.png)](assets/screenshots/cover.png) | [![第一章 · 图表与交叉引用](assets/screenshots/chapter-one.png)](assets/screenshots/chapter-one.png) | [![第二章 · 三级标题与脚注](assets/screenshots/chapter-two.png)](assets/screenshots/chapter-two.png) |
 
-![Word 中并排的甲乙两组样品分图、独立分题和共用图题](assets/screenshots/word-panels.png)
+**单图与分图**　[第一章](assets/demo/thesis/chapters/ch01.md)用两幅 SVG 分别标记每件样品的结果，共用一个图号和总题。[第二章](assets/demo/thesis/chapters/ch02.md)用一幅比例图比较两组。
 
-**三线表与编号公式**　正文交叉引用表 1-1 和式（1-1）。分式可在 Word 中直接编辑，编号靠右。
+| 图 1-1 · 两幅分图、分题和总题 | 图 2-1 · 单图与比例标注 |
+| :---: | :---: |
+| [![图 1-1 · 两幅分图、分题和总题](assets/screenshots/word-panels.png)](assets/screenshots/word-panels.png) | [![图 2-1 · 单图与比例标注](assets/screenshots/figure-single.png)](assets/screenshots/figure-single.png) |
 
-![Word 中的样品分组统计表、交叉引用和右侧编号的分式](assets/screenshots/word-table-equation.png)
+**三线表与公式**　表 1-1 汇总两组数据，式（1-1）计算总体合格率。公式是可编辑的 Word 数学对象，编号靠右。
 
-## 同一份分章，两种成稿
+[![三线表、行内公式、Word 原生分式与右侧编号](assets/screenshots/word-table-equation.png)](assets/screenshots/word-table-equation.png)
 
-[演示稿第 1.2 节](assets/demo/thesis/chapters/ch01.md#12-合格率计算)只写一次。默认完整版保留附录指引，无附录版自动省去对应句子。
+## 从扉页到附录
 
-| 导出版本 | 正文片段 |
-| --- | --- |
-| 完整版 | 计算合格率时，空位不计入样品总数。**术语说明见附录A。** |
-| 无附录版 | 计算合格率时，空位不计入样品总数。 |
+<details>
+<summary><strong>中英文扉页与授权签字栏</strong></summary>
 
-同一流程还可生成文献尾注、[分章字数报告](references/chapter-stats.md)和[核验结果](references/word.md#报告和排错)。
+中英文题名及对应信息分别排入两张扉页。授权页只展示签字栏局部，签名留空。
+
+| 中文扉页 | 英文扉页 |
+| :---: | :---: |
+| [![中文扉页](assets/screenshots/title-zh.png)](assets/screenshots/title-zh.png) | [![英文扉页](assets/screenshots/title-en.png)](assets/screenshots/title-en.png) |
+
+[![授权页签字栏节选](assets/screenshots/declaration.png)](assets/screenshots/declaration.png)
+
+</details>
+
+<details>
+<summary><strong>双语摘要、关键词、符号与缩略词</strong></summary>
+
+中英文摘要各有四个关键词。主要符号和缩略词分别成表。
+
+| 中文摘要与关键词 | 英文摘要与关键词 |
+| :---: | :---: |
+| [![中文摘要与关键词](assets/screenshots/abstract-zh.png)](assets/screenshots/abstract-zh.png) | [![英文摘要与关键词](assets/screenshots/abstract-en.png)](assets/screenshots/abstract-en.png) |
+
+| 主要符号表 | 缩略词表 |
+| :---: | :---: |
+| [![主要符号表](assets/screenshots/symbols.png)](assets/screenshots/symbols.png) | [![缩略词表](assets/screenshots/abbreviations.png)](assets/screenshots/abbreviations.png) |
+
+</details>
+
+<details>
+<summary><strong>三级目录、图目录与表目录</strong></summary>
+
+主目录按三级标题展开，图表分别编目。两幅分图只用总题占一条图目录记录。
+
+[![三级目录](assets/screenshots/toc.png)](assets/screenshots/toc.png)
+
+| 图目录 | 表目录 |
+| :---: | :---: |
+| [![图目录](assets/screenshots/figures-index.png)](assets/screenshots/figures-index.png) | [![表目录](assets/screenshots/tables-index.png)](assets/screenshots/tables-index.png) |
+
+</details>
+
+<details>
+<summary><strong>页眉页脚、注释与参考文献</strong></summary>
+
+上方两张正文整页展示奇偶页眉和连续页码。式（2-1）下方的脚注解释百分点，文献尾注集中排在参考文献节。
+
+[![加权公式、解释性脚注与页码](assets/screenshots/footnote.png)](assets/screenshots/footnote.png)
+
+[![参考文献与顺序编号](assets/screenshots/references.png)](assets/screenshots/references.png)
+
+</details>
+
+<details>
+<summary><strong>附录、致谢与科研成果</strong></summary>
+
+附录 A 分节解释术语，附录 B 用表 B-1 复核样品计数，并附表注和文献复引。致谢与成果均为示例文字。
+
+| 附录 A · 术语说明 | 附录 B · 编号表与表注 |
+| :---: | :---: |
+| [![附录 A · 术语说明](assets/screenshots/appendix-a.png)](assets/screenshots/appendix-a.png) | [![附录 B · 编号表与表注](assets/screenshots/appendix-b.png)](assets/screenshots/appendix-b.png) |
+
+| 致谢 | 科研成果页 |
+| :---: | :---: |
+| [![致谢](assets/screenshots/acknowledgements.png)](assets/screenshots/acknowledgements.png) | [![科研成果页](assets/screenshots/achievements.png)](assets/screenshots/achievements.png) |
+
+</details>
+
+演示截图取自 Microsoft Word 排版的副本。脚本生成目录域，截图中的页码由 Word 更新目录、图目录和表目录并重新分页后得到。
+
+## 写作概览
+
+左图是[第二章概览](references/overview.md)，显示章节层级、源文件行号、逐节概述和写作提示。右图是合稿的 Markdown 目录。写作提示只留在编辑稿中。
+
+| 章节概览与写作提示 | 全稿目录与标题层级 |
+| :---: | :---: |
+| [![章节概览与写作提示](assets/screenshots/outline.png)](assets/screenshots/outline.png) | [![全稿目录与标题层级](assets/screenshots/directory.png)](assets/screenshots/directory.png) |
+
+<details>
+<summary><strong>查看图表规划清单</strong></summary>
+
+每条题注对应一个图号或表号。分图的布局、分题和素材路径集中列在同一行。
+
+[![图表规划清单](assets/screenshots/captions.png)](assets/screenshots/captions.png)
+
+</details>
+
+## 分版与统计
+
+默认完整版保留[第 1.2 节](assets/demo/thesis/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/thesis/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
+
+| 演示稿 | 正文汉字 | 编号图 | 编号表 | 编号公式 | 目录链接 | 文献引用 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 完整版 | 528 | 2 | 2 | 2 | 23 | 2 次 |
+| 无附录版 | 512 | 2 | 1 | 2 | 16 | 1 次 |
+
+[交互统计报告](references/chapter-stats.md)可逐级展开、搜索标题和查看源行。两个附录另计 229 个汉字。两版均通过 [51 项离线核验](references/word.md#报告和排错)。
+
+[![第 1.2 节少 7 字，第 2.2 节少 9 字，正文差值共 16 字](assets/screenshots/chapter-stats.png)](assets/screenshots/chapter-stats.png)
+
+<details>
+<summary><strong>查看 Word 正文字数和核验记录</strong></summary>
+
+下列 Markdown 报告取自示例完整版。左图按成品逐章统计普通段落，右图节选文件结构、尾注和图件的检查结果。
+
+| Word 正文字数 | 独立核验记录节选 |
+| :---: | :---: |
+| [![Word 正文字数](assets/screenshots/body-stats.png)](assets/screenshots/body-stats.png) | [![独立核验记录节选](assets/screenshots/word-audit.png)](assets/screenshots/word-audit.png) |
+
+</details>
 
 本项目由个人维护，非电子科技大学官方发布。交给 AI 前请先脱敏，真实资料由[作者在本机填写](references/private.md)。

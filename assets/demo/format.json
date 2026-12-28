@@ -1,0 +1,37 @@
+{
+  "cover": {
+    "classification": "示例",
+    "security": "示例",
+    "udc": "示例",
+    "student_id": "示例编号",
+    "discipline": "示例学科",
+    "author": "示例作者",
+    "supervisor_name": "示例导师",
+    "supervisor_title": "示例职称",
+    "school": "示例学院",
+    "date_submit": "示例日期",
+    "date_defense": "示例日期",
+    "date_award": "示例日期",
+    "chair": "示例主席",
+    "reviewers": "示例评阅人",
+    "discipline_en_1": "Sample Discipline",
+    "discipline_en_2": "",
+    "author_en": "Sample Author",
+    "supervisor_en": "Sample Advisor",
+    "school_en": "Sample School"
+  },
+  "column_widths": {
+    "表1-1": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "表B-1": [
+      1,
+      1,
+      1,
+      1
+    ]
+  }
+}

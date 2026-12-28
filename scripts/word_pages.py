@@ -40,10 +40,28 @@ def body_parts(document):
 
 def core_shape(core,styles):
     """Normalize Word's style IDs, dropped zero properties, and run splits, not text edits."""
-    names={attr(e,"styleId"):attr(e.find(w+"name")).casefold() for e in styles.iter(w+"style")}
-    byname={names[attr(e,"styleId")]:e for e in styles.iter(w+"style")}
+    styles_by_id={attr(e,"styleId"):e for e in styles.iter(w+"style")}
+    names={sid:attr(e.find(w+"name")).casefold() for sid,e in styles_by_id.items()}
+    byname={names[sid]:e for sid,e in styles_by_id.items()}
+    defaults=styles.find(w+"docDefaults/"+w+"pPrDefault")
     def get(xmlnode,path,k="val",default="0"):
         return attr(xmlnode.find("/".join(w+t for t in path.split("/"))),k,default)
+    # Word may drop a direct spacing attribute equal to the style. Resolve each
+    # attribute separately: an explicit zero overrides a nonzero inherited value.
+    def spacing(p):
+        chain=[]
+        sid=sty(p)
+        while sid:
+            style=styles_by_id[sid]
+            if style in chain: raise ValueError("段落样式继承成环")
+            chain.append(style)
+            sid=attr(style.find(w+"basedOn"))
+        values={w+"before":"0",w+"after":"0",w+"line":"240",w+"lineRule":"auto"}
+        for node in (defaults,*reversed(chain),p):
+            if node is not None:
+                spec=node.find(w+"pPr/"+w+"spacing")
+                if spec is not None: values.update(spec.attrib)
+        return tuple(sorted(values.items()))
     paragraphs=[]
     sections=[]
     tables=[]
@@ -61,7 +79,7 @@ def core_shape(core,styles):
             used.add(name)
             pp=p.find(w+"pPr")
             keep=pp.find(w+"keepNext") if pp is not None else None
-            paraspec=tuple(get(p,"pPr/spacing",k) for k in ("before","after","line"))
+            paraspec=spacing(p)
             ind=tuple(get(p,"pPr/ind",k) for k in ("left","firstLine","hanging","leftChars","firstLineChars","hangingChars"))
             if any(e.tag in {w+"sz",w+"spacing",w+"position",w+"vanish"} for r in p.iter(w+"r") for props in r.findall(w+"rPr") for e in props):
                 raise ValueError("正文存在影响分页的直接字符格式")

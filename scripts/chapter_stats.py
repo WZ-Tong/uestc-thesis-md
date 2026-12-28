@@ -236,6 +236,30 @@ def _md_cell(value):
     return re.sub(r"([\\`*_\[\]~|])", r"\\\1", html.escape(text, quote=False))
 
 
+def _edition_labels(data):
+    """Name by content, preserving the declared order when editions share a type."""
+    versions = data["editions"]
+    counts = Counter(versions.values())
+    seen = Counter()
+    labels = {}
+    for key, flag in versions.items():
+        name = "完整版" if flag else "无附录版"
+        seen[flag] += 1
+        labels[key] = f"{name} {seen[flag]}" if counts[flag] > 1 else name
+    return labels
+
+
+def _comparison_text(data, labels):
+    if len(labels) != 2 or not any(n["kind"] == "chapter" for n in data["nodes"]):
+        return ""
+    a, b = labels
+    diff = data["summary"][a]["chapter"]["prose_han"] - data["summary"][b]["chapter"]["prose_han"]
+    if not diff:
+        return "两版正文汉字数相同。"
+    more, less = (a, b) if diff > 0 else (b, a)
+    return f"{labels[more]}的正文比{labels[less]}多 {abs(diff):,} 个汉字。"
+
+
 def serialize(data, format="json"):
     if format == "json":
         return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
@@ -250,7 +274,12 @@ def serialize(data, format="json"):
     if format == "md":
         lines = TEMPLATE.with_suffix(".md").read_text(encoding="utf8").splitlines()
         template = lines.pop()
+        labels = _edition_labels(data)
+        if comparison := _comparison_text(data, labels):
+            lines[2:2] = [comparison, ""]
         for row in _rows(data):
+            row["edition"] = labels[row["edition"]]
+            row["kind"] = "正文" if row["kind"] == "chapter" else "附录"
             lines.append(template.format_map({k: _md_cell(v) for k, v in row.items()}))
         return "\n".join(lines) + "\n"
     raise ValueError("未知统计格式")
@@ -259,7 +288,8 @@ def serialize(data, format="json"):
 def html_report(data):
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     payload = payload.replace("&", r"\u0026").replace("<", r"\u003c").replace(">", r"\u003e")
-    return TEMPLATE.read_text(encoding="utf8").replace("%%CHAPTERS%%", payload)
+    names = json.dumps(list(_edition_labels(data).values()), ensure_ascii=False)
+    return TEMPLATE.read_text(encoding="utf8").replace("%%NAMES%%", names).replace("%%CHAPTERS%%", payload)
 
 
 def check_outputs(root, dest, source, cfg):
