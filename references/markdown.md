@@ -6,7 +6,7 @@
 
 稿件使用UTF-8。普通段落独占一行，段间空一行，标题前后留空行。按稿件组织方式二选一。
 
-- 按[工作目录](../README.md#工作目录)划分 `thesis/frontmatter/`、`thesis/chapters/`、`thesis/appendices/`、`thesis/backmatter/`，合稿放在 `thesis/` 根。分章源使用[清单](../assets/starter/manifest.json)。title指向中英文题名文件，front列出前置部分，body数组按实际顺序列出每个章、致谢、参考文献、附录和在读成果。分章文件每份只有一个一级标题。调整章数和附录顺序时编辑body，并同步检查源标题、编号和交叉引用。分章文件路径相对清单，不允许越界。附录字母由标题给出，调整排列后应检查是否需要重新编号。
+- 按[工作目录](getting-started.md#工作目录)划分 `thesis/frontmatter/`、`thesis/chapters/`、`thesis/appendices/`、`thesis/backmatter/`，合稿放在 `thesis/` 根。分章源使用[清单](../assets/starter/manifest.json)。title指向中英文题名文件，front列出前置部分，body数组按实际顺序列出每个章、致谢、参考文献、附录和在读成果。分章文件每份只有一个一级标题。调整章数和附录顺序时编辑body，并同步检查源标题、编号和交叉引用。分章文件路径相对清单，不允许越界。附录字母由标题给出，调整排列后应检查是否需要重新编号。
 - 单份合稿直接通过配置的paths.draft指定，无需清单。不要对有独立改动的合稿运行装配写入。若必须改回分章，先将合稿的有效差异移回对应源文件。
 
 分章装配接受--manifest或THESIS_MANIFEST，也可用--root指向清单所在文件夹。清单config字段指向配置文件，--config可显式覆盖。配置文件和清单宜放在同一目录。paths.draft指定派生合稿，清单outputs指定目录和题注清单。--check只对照，不写入。目录收录的正文条目应标记toc为true，目录深度取自配置toc_depth。compact仅影响装配空行。

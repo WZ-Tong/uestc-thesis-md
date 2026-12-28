@@ -1,6 +1,6 @@
 # 19.0.0 分章目录与统一输入规范
 
-- [起步与演示工程](README.md#工作目录)分开存放前置、正文、附录、后置和主题图件。同一稿的不同版本共用一套输入。[跨稿归档](references/iterations.md#跨稿共享与归档)保留交付 Word 与原始证据，无需用新版复建旧稿。
+- [起步与演示工程](references/getting-started.md#工作目录)分开存放前置、正文、附录、后置和主题图件。同一稿的不同版本共用一套输入。[跨稿归档](references/iterations.md#跨稿共享与归档)保留交付 Word 与原始证据，无需用新版复建旧稿。
 - [图片](references/figures.md)和普通文件链接一律相对分章，装配时重定位。待绘图使用空地址的 Markdown 图片。模板直接配置实际目录。按合稿解释分章链接的模式、引用块式图位及模板联接均不再支持。
 - 装配、预览、Word 生成和对应的只读核对统一执行[公式检查](references/checks.md#公式诊断)。
 
@@ -8,7 +8,7 @@
 
 - [作者导出](references/private.md)只用一份 `profile.json` 保存题名和封面。依次查找迭代根和用户目录，两处均缺失时输出占位稿，已选档案无效时停止。初始化按 `--scope project` 或 `--scope user` 选择位置。
 - 致谢、科研成果回到清单指定的 Markdown 分章，普通导出也会带入。分享、提交和交给 Agent 处理前请先脱敏。
-- [首页](README.md)补充 Codex Skill 安装、对话用法与终端命令的区别。
+- [快速开始](references/getting-started.md)介绍 Codex Skill 安装、对话用法与终端命令的区别。
 
 # 18.3.1 本机填写与隐私提示
 
