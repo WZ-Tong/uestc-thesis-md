@@ -138,12 +138,6 @@ def post(root, git_bin, mode):
         require(probe(root)[1] == mode)
         from checkpoint import checkpoint
         from build_index import publish
-        from project import notes_notice
-        try:
-            from working_notes import refresh
-            print(notes_notice(refresh(root)), file=sys.stderr)
-        except Exception:
-            print("请核对 source/overview.md 与 source/feedback.md，概览刷新失败。", file=sys.stderr)
         try:
             result = checkpoint(root, assemble_only=mode == "markdown")
         finally:

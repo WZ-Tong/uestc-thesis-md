@@ -249,19 +249,9 @@ class Import:
 
 
 def local_pages(dst, importer, readme):
-    """Create only the new working view and a zero-commit index. Never touch the origin."""
+    """Initialize the new local index without reading chapters or touching the origin."""
     from build_index import publish
-    from working_notes import refresh
     pages = {}
-    links = []
-    try:
-        result = refresh(dst)
-        require(result["state"] == "current" and result["refreshed"])
-    except BAD:
-        importer.notice("未生成可编辑概览。请核对新稿标题、清单中的 outline 及标注格式，保留原稿和现有文件。")
-    else:
-        pages["overview"] = "source/overview.md"
-        links.append("[可编辑概览](source/overview.md)")
     try:
         result = publish(dst)
         require(result["commits"] == 0)
@@ -269,10 +259,8 @@ def local_pages(dst, importer, readme):
         importer.notice("版本索引未能初始化。请核对新稿 build 目录，保留已有文件后再检查。")
     else:
         pages.update(index=result["index"], data=result["data"])
-        links.append("[版本索引](build/index.html)")
+        readme += "\n[版本索引](build/index.html)\n".encode()
     importer.info["local_pages"] = pages
-    if links:
-        readme += ("\n" + " · ".join(links) + "\n").encode()
     write(dst / "README.md", readme)
 
 

@@ -1,0 +1,98 @@
+"""Generate read-only section snapshots from the public inputs staged for a checkpoint."""
+import json
+from pathlib import Path
+import re
+from urllib.parse import quote
+
+from labels import Index, sections
+from overview import _plain, parse_overview
+from private_export import decode, encode, explicit, read, relative, require
+
+MANIFEST = "manifest.json"
+
+
+def source_path(name, kind):
+    path = relative(name)
+    folder = {"chapter": "chapters", "appendix": "appendices"}[kind]
+    require(path.suffix.lower() == ".md" and not path.name.startswith(".")
+            and path.parent in (Path(folder), Path("source") / folder),
+            "只读取正文与附录目录下的公开 Markdown 分章。")
+    return path
+
+
+def collect(root):
+    """Read only the manifest, chapters and appendices. Never inspect private sections."""
+    raw = read(root / MANIFEST, private=True)
+    manifest = decode(raw)
+    meta = manifest.get("outline", {})
+    require(isinstance(meta, dict))
+    rows = []
+    private = {relative(row["file"]) for row in manifest["body"]
+               if row["kind"] not in ("chapter", "appendix")}
+    private.update(relative(row["file"]) for row in manifest.get("front", {}).values() if "file" in row)
+    if "title" in manifest:
+        private.add(relative(manifest["title"]))
+    for row in manifest["body"]:
+        kind = row["kind"]
+        if kind not in ("chapter", "appendix"):
+            continue
+        rel = source_path(row["file"], kind)
+        require(rel not in private, "正文与其他分章路径冲突。")
+        private.add(rel)
+        name = rel.as_posix()
+        rows.append((kind, name, read(root / rel, private=True).decode("utf-8-sig").replace("\r\n", "\n")))
+    require(rows, "清单中没有正文或附录。")
+    index = Index(sections(rows))
+    groups = {k: [] for k in ("front", "chapter", "back", "appendix", "end")}
+    for kind, name, text in rows:
+        _, entries = parse_overview(index.render(text, name), name)
+        require(entries and entries[0]["level"] == 1)
+        for row in entries:
+            notes = row["notes"]
+            groups[kind].append(dict(kind=kind, title=row["title"], level=row["level"],
+                                     source=name, start=row["start"], end=row["end"],
+                                     overview=[n["text"] for n in notes if n["kind"]=="overview"],
+                                     plan=[n["text"] for n in notes if n["kind"]=="plan"]))
+    config = raw.decode("utf-8-sig")
+    # Locate heading fields in the actual manifest, including escaped Unicode values.
+    locations = {}
+    for match in re.finditer(r'"heading"\s*:\s*("(?:[^"\\]|\\.)*")', config):
+        locations.setdefault(json.loads(match[1]), []).append(config.count("\n",0,match.start())+1)
+    for group in ("front", "back", "end"):
+        entries = meta.get(group, [])
+        require(isinstance(entries, list))
+        for item in entries:
+            heading = item["heading"]
+            match = re.fullmatch(r"(#{1,6})[ \t]+([^\r\n]+)", heading)
+            summary = item["summary"]
+            require(match and isinstance(summary,str) and summary.strip() and "<!--" not in summary)
+            plans = item.get("plan", [])
+            require(isinstance(plans, list) and all(isinstance(s,str) and s.strip() and "<!--" not in s for s in plans))
+            line = locations[heading].pop(0)
+            groups[group].append(dict(kind=group, title=match[2], level=len(match[1]),
+                                      source=MANIFEST, start=line, end=line,
+                                      overview=[summary], plan=plans))
+    change = meta.get("change","本版未提供变动说明。")
+    require(isinstance(change, str) and change.strip() and "<!--" not in change)
+    return {"schema":"thesis-notes/1", "change":change,
+            "sections":[row for group in groups.values() for row in group]}
+
+
+def markdown(model):
+    parts = ["> **与上版的区别**　" + _plain(model["change"]),
+             "> 本页保留该次提交的概述和计划。相对链接指向工作目录，行号以当次提交为准。"]
+    for row in model["sections"]:
+        source = row["source"]
+        href = "../../" + quote(source, safe="/")
+        line = row["start"]
+        parts += ["#" * row["level"] + " " + _plain(row["title"]),
+                  f"[{_plain(source)} · 第{line}行]({href}#L{line})"]
+        for field, label in (("overview", "概述"), ("plan", "计划")):
+            parts.extend("**" + label + "**　" + _plain(text) for text in row[field])
+    return ("\n\n".join(parts) + "\n").encode("utf-8")
+
+
+def documents(root):
+    """Return both artifacts for the checkpoint writer, without writing to the source tree."""
+    model = collect(explicit(str(root)))
+    return {"notes.md": markdown(model), "notes.json": encode(model)}

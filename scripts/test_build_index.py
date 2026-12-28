@@ -140,10 +140,11 @@ class BuildIndexTests(unittest.TestCase):
             from contextlib import redirect_stdout
             from io import StringIO
             with redirect_stdout(StringIO()):
-                self.assertEqual(bi.main(["--root", str(clone), "--refresh-overview"]), 0)
-            self.assertTrue((clone / "source/overview.md").is_file())
+                self.assertEqual(bi.main(["--root", str(clone)]), 0)
+            self.assertFalse(any((clone / "source").glob("*.md")))
+            self.assertEqual({p.name for p in (clone / "build").iterdir()}, {"index.html", "index.json"})
             self.assertTrue((clone / "build/index.json").is_file())
-            self.assertIn("无本格式交付", (clone / "build/index.html").read_text("utf8"))
+            self.assertIn("本机未构建", (clone / "build/index.html").read_text("utf8"))
             self.assertEqual(self.git("-C", str(clone), "status", "--porcelain"), "")
 
     def test_revisions_order_labels_missing_and_refresh(self):
@@ -157,9 +158,11 @@ class BuildIndexTests(unittest.TestCase):
         latest = self.commit()
         self.assertEqual(bi.publish(self.root)["deliveries"], 2)
         html = self.page.read_text(encoding="utf8")
-        self.assertLess(html.index(latest[:12]), html.index(second[:12]))
+        self.assertIn("当前提交 HEAD 暂无可查阅的交付", html)
+        self.assertLess(html.index(self.first[:12]), html.index("<details>"))
+        self.assertLess(html.index("<details>"), html.index(latest[:12]))
         self.assertLess(html.index(second[:12]), html.index(self.first[:12]))
-        for term in ["无本格式交付", "缺少诊断", "版本 19<", "版本 19a<", "版本 19.1<", "3141", "0 / 8 / 2", "review.html", "outline.md", "figure-notes.json", "提纲", "图件说明", "%20%231.docx"]:
+        for term in ["本机未构建", "缺少诊断", "版本 19<", "版本 19a<", "版本 19.1<", "3141", "0 / 8 / 2", "review.html", "outline.md", "figure-notes.json", "提纲", "图件说明", "%20%231.docx"]:
             self.assertIn(term, html)
         self.assertNotIn("Secret", html)
         for file in ("notes.md", "notes.json", "chapters.html", "index.json"):
@@ -168,10 +171,22 @@ class BuildIndexTests(unittest.TestCase):
         self.assertNotIn(b"Secret", raw)
         data = json.loads(raw)
         self.assertEqual([v["commit"] for v in data["entries"]], [latest, second, self.first])
-        self.assertEqual(data["working_notes"]["state"], "missing")
+        self.assertEqual(set(data), {"entries", "schema", "sha256"})
         self.assertEqual([v["labels"] for v in data["entries"]], [[], ["19.1", "19a"], ["19"]])
-        self.assertIn("--refresh-overview", html)
         self.assertFalse(bi.publish(self.root)["changed"])
+
+    def test_missing_artifact_is_not_counted_as_built(self):
+        checkpoint = self.deliver(self.first)
+        (checkpoint.parent / "论文 #1.docx").unlink()
+        latest = self.commit()
+        self.deliver(latest)
+        self.assertEqual(bi.publish(self.root)["deliveries"], 1)
+        shown, hidden = self.page.read_text("utf8").split("<details>")
+        self.assertIn(latest[:12], shown)
+        self.assertNotIn(self.first[:12], shown)
+        self.assertIn("缺少成品", hidden)
+        self.assertIn(self.first[:12] + "/review.html", hidden)
+        self.assertNotIn("当前提交 HEAD 暂无", shown)
 
     def test_protect_author_file_and_changed_generated_page(self):
         bi.publish(self.root)

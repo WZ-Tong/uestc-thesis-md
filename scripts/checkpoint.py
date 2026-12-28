@@ -219,10 +219,10 @@ def print_inventory(stage, spec, docx_sha256):
 
 
 def editorial_outputs(stage):
-    """Use only the isolated sources. Never refresh a working copy or capture local feedback."""
+    """Derive all reading aids from the same isolated commit as the main document."""
     from overview import outline
     from figure_audit import from_chapters
-    from working_notes import documents
+    from section_notes import documents
     notes = documents(stage)
     require(set(notes) == {"notes.md", "notes.json"} and
             all(isinstance(raw, bytes) and raw for raw in notes.values()), "全文概览输出不完整。")

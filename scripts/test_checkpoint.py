@@ -72,7 +72,7 @@ class CheckpointTests(unittest.TestCase):
         self.assertIn("【待核文献】临时资料",draft)
         self.assertNotIn("未引用资料",draft)
 
-    def test_notes_name_reserved_and_local_feedback_not_an_input(self):
+    def test_notes_output_name_reserved(self):
         meta = self.root / "manifest.json"
         current = cp.decode(meta.read_bytes())
         current["editions"]["full"]["draft"] = "notes.md"
@@ -81,21 +81,6 @@ class CheckpointTests(unittest.TestCase):
         self.commit()
         self.cli("--assemble-only", ok=False)
         self.assertFalse(self.dest.exists())
-
-        del current["editions"]["full"]["draft"]
-        meta.write_bytes(cp.encode(current))
-        (self.root / "source").mkdir()
-        for name in ("overview.md", "feedback.md"):
-            (self.root / "source" / name).write_text(CANARY)
-        self.git("add", "manifest.json", "source")
-        self.commit()
-        self.cli("--assemble-only")
-        receipt = cp.decode((self.dest / cp.SUMMARY).read_bytes())
-        for name in ("overview.md", "feedback.md"):
-            self.assertNotIn("source/" + name, receipt["inputs"])
-            self.assertEqual((self.root / "source" / name).read_text(), CANARY)
-        for name in cp.DERIVED:
-            self.assertNotIn(CANARY.encode(), (self.dest / name).read_bytes())
 
     def test_committed_only_and_immutable(self):
         (self.root / "profile.json").write_text(CANARY)
@@ -165,11 +150,10 @@ class CheckpointTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(old, target)
         (stage / "manifest.json").write_bytes(cp.encode(source))
-        local_overview = stage / "source/overview.md"
-        local_overview.write_text(CANARY)
+        before = {item.relative_to(stage) for item in stage.rglob("*")}
         documents = cp.editorial_outputs(stage)
         self.assertEqual(set(documents), set(cp.DERIVED))
-        self.assertEqual(local_overview.read_text(), CANARY)
+        self.assertEqual(before, {item.relative_to(stage) for item in stage.rglob("*")})
         for name in ("notes.md", "notes.json"):
             text = (json.dumps(cp.decode(documents[name]), ensure_ascii=False)
                     if name.endswith(".json") else documents[name].decode())

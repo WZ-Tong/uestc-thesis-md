@@ -10,7 +10,7 @@
 $uestc-thesis-md
 $uestc-thesis-md status
 $uestc-thesis-md build
-$uestc-thesis-md 我改了概览，按批注更新正文，再同步概述和计划
+$uestc-thesis-md 按第二章的计划和交接意见改正文，再同步概述
 ```
 
 <details>
@@ -20,6 +20,8 @@ $uestc-thesis-md 我改了概览，按批注更新正文，再同步概述和计
 $uestc-thesis-md 只看前置页，生成一份节选 Word
 $uestc-thesis-md 给我一份省略附录和缩略词表的阅读稿
 $uestc-thesis-md 现在啥情况？先给我最值得做的两件事
+$uestc-thesis-md 核对 Git 和本机成品，看看有没有手改或待处理的意见，先别改稿
+$uestc-thesis-md 已授权整稿核对，请保留改过的成品，列出提纲和分章笔记的差异
 $uestc-thesis-md 检查本机是否适合提交后自动编译，条件满足就开启
 $uestc-thesis-md 立即更新当前文件
 $uestc-thesis-md 看看上游的新要求，先别改
@@ -39,7 +41,9 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 **[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
 
-图表和公式可以[自动编号](references/markdown.md#自动编号)。每次论文提交后，Agent 可按 [Git 交付流程](references/iterations.md#每次提交的成品)生成该版 Word 与交互字数报告。日常只生成完整版。[节选阅读稿](references/editions.md)按需生成，与原稿一起从本机版本首页打开。支持按需开启[本机自动构建](references/iterations.md#本机自动构建)。
+**查阅已构建的论文**　打开论文仓库的 `build/index.html`，按提交查阅完整 Word、[节选阅读稿](references/editions.md#按需导出节选阅读稿)、提纲、计划、字数和诊断。Agent 可读同一索引的 `build/index.json`。这些成品留在本机。详见[按提交编译](references/iterations.md#每次提交的成品)与[可选自动构建](references/iterations.md#本机自动构建)。
+
+Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核对成品指纹](references/intents.md#核对成品改动)，无需启动 Word 或重新编译。
 
 ## Word 排版效果
 
@@ -132,7 +136,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 ## 写作概览
 
-左图是[第二章概览](references/overview.md)，显示章节层级、源文件行号、逐节概述和写作提示。右图是合稿的 Markdown 目录。写作提示只留在编辑稿中。
+左图是[第二章概览](references/overview.md)，显示章节层级、源文件行号、逐节概述和写作提示。右图是合稿的 Markdown 目录。修改意见写进分章的 `plan` 注释或 `HANDOFF.md`。分章标注保留在源稿和本机笔记中，合稿与 Word 不收录。
 
 | 章节概览与写作提示 | 全稿目录与标题层级 |
 | :---: | :---: |

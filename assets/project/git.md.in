@@ -1,13 +1,15 @@
 ## 提交后编译
 
-使用 Harness 中的用户级安装。先核查 `auto_build` 和本次提交回执。自动构建只在已受信且整稿脱敏、获准的本机显式开启，克隆后不继承。若已生成对应交付，直接核验。否则自检完成并获准提交后，在 `uestc-thesis-md` 技能根运行下列命令，将占位路径换成论文仓库的绝对路径。编译前在本机 `source/templates/` 放好两份校方模板。克隆后若缺少空目录，可按需重建。
+使用 Harness 中的用户级安装。先运行 `python -B -X utf8 scripts/status.py --root "<论文仓库绝对路径>" --json` 核对回执指纹，无需重建或启动 Word。获准后用 `python -B -X utf8 scripts/build_changes.py --root "<论文仓库绝对路径>" --preserve` 另存手改。已获整稿核对授权且提交可信时，可加 `--diff` 比对提纲和笔记。原件保持不动，文字意见先核实再处理。
+
+核查 `auto_build` 和本次提交回执。自动构建只在已受信且整稿脱敏、获准的本机显式开启，克隆后不继承。若已生成对应交付，直接核验。否则自检完成并获准提交后，在 `uestc-thesis-md` 技能根运行下列命令，将占位路径换成论文仓库的绝对路径。编译前在本机 `source/templates/` 放好两份校方模板。克隆后若缺少空目录，可按需重建。
 
 ~~~sh
 python -B -X utf8 scripts/checkpoint.py --root "<论文仓库绝对路径>"
-python -B -X utf8 scripts/build_index.py --root "<论文仓库绝对路径>" --refresh-overview
+python -B -X utf8 scripts/build_index.py --root "<论文仓库绝对路径>"
 ~~~
 
-手工编译只读取提交稿。第二条命令加上 `--refresh-overview` 后还会读取当前分章，补建或刷新未批注的本机概览，并同步更新版本首页与 `build/index.json`。打开 `build/index.html` 选择要查看的提交。
+第一条命令编译已提交的源稿。第二条更新[本机版本首页](build/index.html)和[索引数据](build/index.json)。初次克隆后在本机恢复模板和所需成品，再按需编译并重建索引。
 
 默认只生成含附录稿。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、分章笔记 `notes.md` 和 `notes.json`、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、字数树 `chapters.html`、审阅报告 `review.html`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
 
@@ -21,7 +23,7 @@ python -I -S -B -X utf8 scripts/auto_build.py enable --root "<论文仓库绝对
 python -I -S -B -X utf8 scripts/auto_build.py disable --root "<论文仓库绝对路径>"
 ~~~
 
-启用后，Git 每次本地提交成功都会尝试刷新概览、生成 Word 并更新版本目录。已修改的概览会保留，先核对批注再决定如何写入正文。构建失败时提交仍然有效，可用上方两条编译命令手动重试。已有其他钩子或自定义钩子目录时请先让仓库维护者核对。
+启用后，每次本地提交成功都会按所选模式尝试构建并更新版本索引。构建失败时提交仍然有效，可用上方两条编译命令手动重试。已有其他钩子或自定义钩子目录时请先让仓库维护者核对。
 
 ## 收轮
 

@@ -6,6 +6,8 @@
 
 [下一步](HANDOFF.md#下一步) · [小迭代记录](HANDOFF.md#小迭代记录) · [提交后编译](HANDOFF.md#提交后编译) · [收轮](HANDOFF.md#收轮)
 
+[本机版本首页](build/index.html) · [索引数据](build/index.json) · 初次克隆后按[交接页](HANDOFF.md#提交后编译)恢复本机入口。
+
 ## 写作导航
 
 [第一章]({chapter}) · [图件目录](figures/) · [文献库](references/metadata.json) · [导出配置](word_config.json)

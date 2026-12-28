@@ -10,11 +10,11 @@ from urllib.parse import quote
 from uuid import uuid4
 
 from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require, write
-from project import git, notes_notice, notes_state, repository, version_tags
+from project import git, repository, version_tags
 
 
 SIGNATURE = b"<!-- thesis-build-index/1 "
-MISSING = "无本格式交付"
+MISSING = "本机未构建"
 AUXILIARY = {"outline.md": "提纲", "figure-notes.json": "图件说明",
              "notes.md": "分章笔记", "notes.json": "笔记数据",
              "chapters.html": "字数树", "index.html": "字数树", "chapters.json": "字数数据",
@@ -152,16 +152,30 @@ def text(value):
     return "" if value is None else escape(str(value), quote=True)
 
 
-def page(entries, notes):
-    rows = []
+def available(version):
+    return version["state"] in ("Word", "合稿")
+
+
+def table(rows):
+    return ("""<div><table><thead><tr><th>提交及版本号</th><th>交付</th><th>正文汉字</th><th>预检警告</th>
+<th>诊断错误 / 警告 / 建议</th><th>打开文件</th></tr></thead><tbody>""" +
+            "\n".join(rows) + "</tbody></table></div>")
+
+
+def page(entries):
+    current, history = [], []
     built = 0
     for ix, entry in enumerate(entries):
         oid = entry["commit"]
         markers = "".join(f"<small>版本 {text(tag)}</small>" for tag in entry["labels"])
         for v in entry["versions"]:
+            if available(v):
+                built += 1
+                rows = current
+            else:
+                rows = history
             links = []
             if v.get("links"):
-                built += 1
                 for name, label in sorted(v["links"].items(), key=lambda pair: pair[1]):
                     href = quote(v["directory"] + "/" + name, safe="/")
                     links.append(f'<a href="{text(href)}">{text(label)}</a>')
@@ -202,31 +216,27 @@ th,td{text-align:left;vertical-align:top;padding:1em .65em;border-bottom:1px sol
 thead{background:#e6f1ef;white-space:nowrap}td:nth-child(n+3):nth-child(-n+5){white-space:nowrap}
 code{font-size:.94rem}small{display:block;font-weight:400}a{display:inline-block;color:#075d72;margin-right:.6em}
 a:focus,a:hover{color:#9e3215}strong{color:#087255}tr:hover{background:#f6f9f9}
-.overview{border-left:5px solid #087255;background:#e5f3ed;padding:.8rem 1rem;margin:1em 0}
-.overview.alert{background:#fff1de;border-color:#a44612;color:#773111}
-.overview a{font-weight:650;text-underline-offset:.2em}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:1em;flex-wrap:wrap}
+summary{cursor:pointer;color:#075d72;font-weight:600}details{margin:1.5em 0}details table{margin-top:1em}
+.notice{background:#fff1de;color:#773111;padding:.7em 1em;border-left:4px solid #a44612}
 .reading{background:#f4f7fa;font-size:.95em}.reading th{border-left:3px solid #557c94;padding-left:1.4em}
 .reading td:nth-child(2){white-space:normal}
-</style></head><body><h1>论文版本索引</h1>"""
-    alert = " alert" if notes["state"] != "current" or notes["feedback"] else ""
-    html += f'<section class="overview{alert}">'
-    if notes["state"] == "missing":
-        html += ('<strong>尚无本机概览。</strong>在安装的技能根目录运行 '
-                 '<code>python -B -X utf8 scripts/build_index.py --root "&lt;仓库路径&gt;" --refresh-overview</code>。<br>')
-    elif notes["state"] != "invalid":
-        html += '<a href="../source/overview.md">打开可编辑概览</a>'
-    html += '<a href="index.json">版本数据</a>'
-    if notes["feedback"]:
-        html += '<a href="../source/feedback.md">查看反馈</a>'
-    html += f'<br>索引生成时　{text(notes_notice(notes))}</section>'
+</style></head><body><header><h1>论文版本索引</h1><a href="index.json">版本数据</a></header>"""
     if not entries:
-        html += "<p>尚无提交，暂无可查阅的版本。可先在上方概览中批注，首次提交后再构建。</p>"
-    html += f"<p>按当前分支的第一父链从新到旧排列，共 {len(entries)} 个提交，找到 {built} 份本地交付记录。</p>"
-    html += """<div><table><thead><tr><th>提交及版本号</th><th>交付</th><th>正文汉字</th><th>预检警告</th>
-<th>诊断错误 / 警告 / 建议</th><th>打开文件</th></tr></thead><tbody>"""
-    html += "\n".join(rows)
-    html += """</tbody></table></div><p>空白表示未记录。数字来自同版回执，预检警告与行文诊断可能重复。
-索引只确认文件存在，未核对成品指纹、分页或域刷新。</p></body></html>\n"""
+        html += "<p>尚无提交。首次提交并构建后，可在此查阅论文和分章笔记。</p>"
+    else:
+        html += f"<p>当前分支第一父链共 {len(entries)} 个提交，本机有 <strong>{built}</strong> 份可查阅的交付。各组按提交从新到旧排列。</p>"
+        if not any(available(v) for v in entries[0]["versions"]):
+            html += '<p class="notice">当前提交 HEAD 暂无可查阅的交付。请检查构建记录，必要时重新构建并刷新索引。</p>'
+    if current:
+        html += table(current)
+    if history:
+        html += (f"<details><summary>暂无可用成品的提交（{len(entries) - built}）</summary>"
+                 + table(history) + "</details>")
+    if current or history:
+        html += """<p>空白表示未记录。数字来自同版回执，预检警告与行文诊断可能重复。
+索引只确认文件存在，未核对成品指纹、分页或域刷新。</p>"""
+    html += "</body></html>\n"
     data = html.encode("utf8")
     return SIGNATURE + sha256(data).hexdigest().encode("ascii") + b" -->\n" + data
 
@@ -296,37 +306,27 @@ def publish(value):
     build = root / "build"
     build.mkdir(exist_ok=True)
     ordinary(build)
-    notes = notes_state(root)
-    payload = dict(schema="thesis-build-index/1", working_notes=notes, entries=entries)
+    payload = dict(schema="thesis-build-index/1", entries=entries)
     changed = publish_pair({build / "index.json": machine(payload),
-                            build / "index.html": page(entries, notes)})
-    return dict(ok=True, index="build/index.html", data="build/index.json", working_notes=notes,
+                            build / "index.html": page(entries)})
+    return dict(ok=True, index="build/index.html", data="build/index.json",
                 changed=changed, commits=len(entries),
-                deliveries=sum(bool(v.get("links")) for e in entries for v in e["versions"]))
+                deliveries=sum(available(v) for e in entries for v in e["versions"]))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", required=True)
     parser.add_argument("--json", action="store_true")
-    parser.add_argument("--refresh-overview", action="store_true",
-                        help="同时读取当前分章，刷新未批注的本机概览")
     args = parser.parse_args(argv)
     try:
-        if args.refresh_overview:
-            from working_notes import refresh
-            root = explicit(args.root)
-            ordinary(root)
-            repository(root, empty=False)
-            refresh(root)
         result = publish(args.root)
     except BAD:
         result = dict(ok=False, error="检查仓库、构建路径和既有索引。不会替换手工创建或修改的索引。")
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     elif result["ok"]:
-        print(notes_notice(result["working_notes"]))
-        print("build/index.html  build/index.json  共 {commits} 个提交，{deliveries} 份交付记录。".format(**result))
+        print("build/index.html  build/index.json  共 {commits} 个提交，{deliveries} 份可查阅的交付。".format(**result))
     else:
         print(result["error"])
     return 0 if result["ok"] else 1

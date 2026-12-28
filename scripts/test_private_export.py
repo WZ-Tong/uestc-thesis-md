@@ -125,6 +125,62 @@ class PrivateTest(unittest.TestCase):
             self.assertEqual(sha256(data).hexdigest(), expected)
             (folder / name).write_bytes(data)
 
+    def test_public_example_is_exclusive_and_never_resolves_identity(self):
+        self.config["cover"]["author"] = SECRET
+        self.config["cover"]["extra_field"] = OTHER
+        write_json(self.cfg, self.config)
+        self.user.parent.mkdir()
+        self.user.write_bytes(b"invalid")
+        self.profile.write_bytes(b"invalid")
+        self.title.unlink()
+        with mock.patch.object(private_export, "identity", side_effect=AssertionError), \
+             mock.patch.object(private_export, "read", wraps=private_export.read) as reads:
+            self.assertEqual(private_export.main(["template", "--manifest", str(self.manifest)]), 0)
+            self.assertEqual([call.args[0] for call in reads.call_args_list], [self.manifest, self.cfg])
+        dst = self.root / "build/profile.example.json"
+        expected = {"title_zh":"", "title_en":"", "cover":dict.fromkeys(self.config["cover"], "")}
+        self.assertEqual(json.loads(dst.read_bytes()), expected)
+        self.assertEqual(self.profile.read_bytes(), b"invalid")
+        self.assertEqual(self.user.read_bytes(), b"invalid")
+        dst.write_bytes(b"custom")
+        self.invoke("template")
+        self.assertEqual(dst.read_bytes(), b"custom")
+        other = self.root / "profile.example.json"
+        self.invoke("template", True, ("--out", str(other)))
+        self.assertEqual(json.loads(other.read_bytes()), expected)
+
+    def test_public_example_does_not_shadow_user_profile(self):
+        self.fill("user")
+        dst = self.root / "build/profile.example.json"
+        self.invoke("template", True, ("--out", str(dst)))
+        self.assertTrue(dst.is_file())
+        self.assertFalse(self.profile.exists())
+        self.assertIn("用户级", self.invoke("check"))  # No private template is required for this test.
+
+    def test_public_example_rejects_other_paths_and_personal_options(self):
+        before = snapshot(self.base)
+        for flags in (("--out", str(self.profile)), ("--out", str(self.home/"profile.example.json")),
+                      ("--scope", "user"), ("--edition", "full"), ("--out-dir", str(self.home))):
+            self.invoke("template", extra=flags)
+        self.invoke("init", extra=("--scope", "project", "--out", str(self.profile)))
+        self.assertEqual(before, snapshot(self.base))
+        alias = self.root / "build"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(self.home), str(alias))
+        else:
+            alias.symlink_to(self.home, target_is_directory=True)
+        self.invoke("template")
+        self.assertFalse((self.home / "profile.example.json").exists())
+
+    def test_missing_profiles_warn_for_both_author_commands(self):
+        for operation in ("check", "export"):
+            log = self.invoke(operation)  # Missing Word templates still fail after the warning.
+            for label in ("警告", "使用公开题名和占位封面", "init --scope project", "init --scope user"):
+                self.assertIn(label, log)
+        self.assertFalse(self.profile.exists())
+        self.assertFalse(self.user.exists())
+
     def test_init_is_exclusive_and_ignores_public_values(self):
         self.config["cover"]["author"] = SECRET
         write_json(self.cfg, self.config)

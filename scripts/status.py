@@ -1,4 +1,4 @@
-"""Read local Git metadata and a matching public checkpoint receipt, never update the project."""
+"""Inspect local build outputs, Git metadata and public project paths without changing the project."""
 import argparse
 import json
 import re
@@ -10,7 +10,7 @@ if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from private_export import Refusal, decode, explicit, ordinary, read, relative, require
-from project import git, last_version, notes_notice, notes_state, repository, version_notice
+from project import git, last_version, repository, version_notice
 
 
 RELATIONS = {"unborn": "尚无提交", "detached": "分离 HEAD", "no_upstream": "未配置上游",
@@ -76,19 +76,74 @@ def requests(root, tip, exclude):
     return commits[:LIMIT], len(commits) > LIMIT
 
 
-def changes(root):
+def public_paths(root):
+    """Only fixed project paths and explicitly listed source names. Never read chapter text."""
+    names = {"README.md", "HANDOFF.md", "manifest.json", "word_config.json",
+             ".gitattributes", ".gitignore", "references/metadata.json",
+             "figures/index.json", "figures/sources.json", "figures/crops.json"}
+    try:
+        path = root / "manifest.json"
+        require(ordinary(path).st_size <= 2 * 1024 * 1024)
+        manifest = decode(read(path, private=True))
+        sections = [*manifest.get("front", {}).values(), *manifest.get("body", [])]
+        for section in sections:
+            name = section.get("file")
+            if isinstance(name, str) and re.fullmatch(
+                    r"source/(?:chapters|appendices|frontmatter|backmatter)/[\w][\w .-]*\.md", name):
+                names.add(name)
+    except (OSError, Refusal, ValueError, TypeError, AttributeError, RecursionError):
+        pass
+    return names
+
+
+def changes(root, *, paths=None):
     records = git(root, "status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all",
                   "--ignore-submodules=none").split("\0")
     counts = dict(staged=0, unstaged=0, untracked=0, conflicts=0)
+    if paths is not None:
+        paths.update({key: [] for key in counts})
+        public = public_paths(root)
+
+    def add(kind, name):
+        counts[kind] += 1
+        if paths is not None and (name in public or re.fullmatch(
+                r"source/(?:chapters/ch[0-9]+|appendices/appendix_[a-zA-Z0-9]+|"
+                r"frontmatter/(?:title|abstract_zh|abstract_en|symbols|abbreviations)|"
+                r"backmatter/(?:references|acknowledgements|achievements))\.md", name)):
+            paths[kind].append(name)
+
     for row in records:
         if row.startswith("1 "):
-            counts["staged"] += row[2] != "."
-            counts["unstaged"] += row[3] != "."
+            name = row.split(" ", 8)[-1]
+            if row[2] != ".":
+                add("staged", name)
+            if row[3] != ".":
+                add("unstaged", name)
         elif row.startswith("u "):
-            counts["conflicts"] += 1
+            add("conflicts", row.split(" ", 10)[-1])
         elif row.startswith("? "):
-            counts["untracked"] += 1
+            add("untracked", row[2:])
     return counts
+
+
+BUILD_GROUPS = {"changed": "已变化", "missing": "缺失", "unverified": "未核实"}
+GIT_GROUPS = {"conflicts": "冲突", "staged": "已暂存", "unstaged": "未暂存", "untracked": "未跟踪"}
+
+
+def build_report(root):
+    """A failed optional audit should not hide Git changes or leak local file names."""
+    try:
+        from build_changes import inspect_changes
+        result = inspect_changes(root)
+        require(result["state"] in ("clean", "changed", "unverified") and isinstance(result["message"], str))
+        for key in BUILD_GROUPS:
+            require(isinstance(result[key], list) and all(isinstance(p, str) for p in result[key]))
+        unknown = result.get("unknown_count", 0)
+        require(type(unknown) is int and unknown >= 0)
+        return dict({key: result[key] for key in ("state", *BUILD_GROUPS, "message")}, unknown_count=unknown)
+    except Exception:
+        return dict(state="unverified", changed=[], missing=[], unverified=[], unknown_count=0,
+                    message="无法核对本机构建产物，请保留原文件并检查回执。")
 
 
 def resolve(root, ref):
@@ -117,19 +172,22 @@ def status(value):
                                              head + "..." + upstream_head, "--").split())
                 relation = ("diverged" if ahead and behind else "ahead" if ahead else
                             "behind" if behind else "equal")
-    counts = changes(root)
+    build_changes = build_report(root)
+    paths = {}
+    counts = changes(root, paths=paths)
     version = last_version(root) if head else None
     local, more_local = requests(root, head, None)
     incoming, more_incoming = requests(root, upstream_head, head)
     from auto_build import state as hook_state
     auto_build = hook_state(root)
-    working_notes = notes_state(root)
     checkpoint = receipt(root, head)
     advice = []
+    if build_changes["state"] != "clean":
+        advice.append("请先保留并核对构建产物。差异可能含修改建议，确认前勿覆盖或写回正文。")
     if counts["conflicts"]:
         advice.append("先核对冲突，保留双方改动。")
     if any(counts.values()):
-        advice.append("先保全未提交内容。现有交付统计不含工作区改动。")
+        advice.append("请核对 Git 改动中可能的修改建议，保留未提交内容。交付统计不含工作区改动。")
     if relation == "diverged":
         advice.append("先比较两侧独有提交，人工确定整合方式。")
     elif behind:
@@ -139,21 +197,38 @@ def status(value):
     if head and checkpoint["state"] != "present":
         advice.append("本提交缺少可核实的交付记录。")
     require(head == resolve(root, "HEAD"), "检查期间 HEAD 有变化，请重新查询。")
-    return dict(ok=True, working_notes=working_notes, branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
-                relation=relation, ahead=ahead, behind=behind, changes=counts, last_version=version,
+    return dict(ok=True, build_changes=build_changes, changes=counts, change_paths=paths, advice=advice,
+                branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
+                relation=relation, ahead=ahead, behind=behind, last_version=version,
                 checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
-                more_local=more_local, more_incoming=more_incoming), advice=advice)
+                more_local=more_local, more_incoming=more_incoming))
 
 
 def describe(row):
     if not row["ok"]:
         return row["error"]
-    lines = [f"当前分支 {row['branch'] or '分离 HEAD'}  {(row['head'] or '')[:12]}",
-             f"上游 {row['upstream'] or '无'}  {RELATIONS[row['relation']]}"]
+    summary = row["build_changes"]
+    prefix = "构建产物" if summary["state"] == "clean" else "【请先核对构建产物】"
+    lines = [prefix + "　" + summary["message"]]
+    for key, label in BUILD_GROUPS.items():
+        if files := summary[key]:
+            lines.append(f"  {label}　" + "、".join(files))
+    if unknown := summary["unknown_count"]:
+        lines.append(f"  未识别的构建文件仅计数，共 {unknown} 项。")
+    counts = row["changes"]
+    heading = "【请核对 Git 改动】" if any(counts.values()) else "Git 工作区"
+    lines.append(heading + "　" + "，".join(f"{label} {counts[k]}" for k, label in GIT_GROUPS.items()))
+    for key, label in GIT_GROUPS.items():
+        if counts[key]:
+            files = row["change_paths"][key]
+            hidden = counts[key] - len(files)
+            rest = [f"另有 {hidden} 项仅计数"] if hidden else []
+            lines.append(f"  {label}　" + "、".join(files + rest))
+    lines.extend(row["advice"])
+    lines.append(f"当前分支 {row['branch'] or '分离 HEAD'}  {(row['head'] or '')[:12]}")
+    lines.append(f"上游 {row['upstream'] or '无'}  {RELATIONS[row['relation']]}")
     if row["ahead"] is not None:
         lines[-1] += f"（领先 {row['ahead']}，落后 {row['behind']}）"
-    lines.insert(0, notes_notice(row["working_notes"]))
-    lines.append("暂存 {staged}，未暂存 {unstaged}，未跟踪 {untracked}，冲突 {conflicts}".format(**row["changes"]))
     lines.append(version_notice(row["last_version"]))
     lines.append("自动构建 " + row["auto_build"]["reason"])
     info = row["checkpoint"]
@@ -173,8 +248,7 @@ def describe(row):
         if commits:
             lines.append(label + "的提示提交 " + "、".join(c[:12] for c in commits)
                          + (" 等" if row["requests"]["more_" + key] else ""))
-    lines.extend(row["advice"])
-    lines.append("只读本机状态和批注标记，未联网、未执行提交提示、未审阅正文。")
+    lines.append("只读本机状态，未联网、未执行提交提示、未审阅正文。")
     return "\n".join(lines)
 
 

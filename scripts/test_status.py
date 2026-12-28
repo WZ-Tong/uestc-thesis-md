@@ -64,16 +64,83 @@ class StatusTests(unittest.TestCase):
                                           "--root", self.root, "--json"], env=self.env)
         self.assertEqual(json.loads(output), row)
 
-    def test_notes_are_not_public_content(self):
+    def test_untracked_source_text_stays_private(self):
         source = self.root / "source"
         source.mkdir()
-        for name in ("overview.md", "feedback.md"):
-            (source / name).write_text(CANARY)
+        note = source / (CANARY + ".md")
+        note.write_text(CANARY)
         row = self.inspect()
-        self.assertTrue(row["working_notes"]["feedback"])
-        self.assertIn("source/feedback.md", status.describe(row))
-        self.assertEqual((source / "overview.md").read_text(), CANARY)
+        self.assertNotIn("working_notes", row)
+        self.assertEqual(note.read_text(), CANARY)
         self.assertFalse((self.root / "build").exists())
+
+    def test_public_git_paths_and_private_counts(self):
+        chapter = "source/chapters/第一章 样品.md"
+        manifest = json.dumps({"body": [{"kind": "chapter", "file": chapter}]})
+        self.commit(manifest)
+        source = self.root / "source/chapters"
+        source.mkdir(parents=True)
+        (self.root / chapter).write_text(CANARY)
+        self.git("add", chapter)
+        (self.root / chapter).write_text(CANARY + "-edited")
+        self.file.write_text(manifest + "\n")
+        (source / "ch02.md").write_text(CANARY)
+        (source / (CANARY + ".md")).write_text(CANARY)
+        (self.root / "profile.json").write_text(CANARY)
+        result = self.inspect()
+        self.assertEqual(result["changes"], dict(staged=1, unstaged=2, untracked=3, conflicts=0))
+        self.assertEqual(result["change_paths"], dict(staged=[chapter], unstaged=["manifest.json", chapter],
+                                                     untracked=["source/chapters/ch02.md"], conflicts=[]))
+        report = status.describe(result)
+        self.assertIn("另有 2 项仅计数", report)
+        self.assertNotIn("profile.json", report + str(result))
+        self.assertIn("修改建议", report)
+        self.assertLess(report.index("请核对 Git 改动"), report.index("当前分支"))
+
+    def test_build_audit_precedes_git_and_failures_are_advisory(self):
+        from types import SimpleNamespace
+        record = dict(state="changed", changed=["build/index.html"],
+                      missing=["build/123456789abc/notes.md"], unverified=["build/123456789abc"],
+                      unknown_count=1, message="生成后有变化")
+        audit = SimpleNamespace(inspect_changes=lambda root: dict(record, private=CANARY))
+        with patch.dict(sys.modules, {"build_changes": audit}):
+            result = self.inspect()
+            self.assertEqual(result["build_changes"], record)
+            self.assertLess(list(result).index("build_changes"), list(result).index("changes"))
+            report = status.describe(result)
+            self.assertTrue(report.startswith("【请先核对构建产物】"))
+            for key in ("changed", "missing", "unverified"):
+                self.assertIn(record[key][0], report)
+            self.assertIn("确认前勿覆盖", report)
+            with patch.object(audit, "inspect_changes", side_effect=OSError(CANARY)):
+                row = self.inspect()
+                self.assertTrue(row["ok"])
+                self.assertEqual(row["build_changes"]["state"], "unverified")
+                self.assertIn("无法核对", status.describe(row))
+
+    def test_detect_actual_local_artifact_changes_without_touching_them(self):
+        from hashlib import sha256
+        oid = self.commit("a")
+        folder = self.root / "build" / oid[:12]
+        folder.mkdir(parents=True)
+        outputs = dict.fromkeys(("notes.md", "outline.md"), sha256(b"original").hexdigest())
+        receipt = dict(schema="thesis-checkpoint/1", commit=oid, outputs=outputs)
+        (folder / "checkpoint.json").write_text(json.dumps(receipt))
+        for name in outputs:
+            (folder / name).write_bytes(b"original")
+        self.assertEqual(self.inspect()["build_changes"]["state"], "clean")
+        (folder / "notes.md").write_bytes(CANARY.encode())
+        (folder / "outline.md").unlink()
+        (folder / (CANARY + ".md")).write_bytes(CANARY.encode())
+        before = {p: p.read_bytes() for p in folder.iterdir()}
+        summary = self.inspect()["build_changes"]
+        self.assertEqual(summary["state"], "changed")
+        prefix = f"build/{oid[:12]}/"
+        self.assertEqual(summary["changed"], [prefix + "notes.md"])
+        self.assertEqual(summary["missing"], [prefix + "outline.md"])
+        self.assertEqual(summary["unverified"], [prefix])
+        self.assertEqual(summary["unknown_count"], 1)
+        self.assertEqual(before, {p: p.read_bytes() for p in folder.iterdir()})
 
     def test_local_refs_and_requests(self):
         base = self.commit("base", "thesis-request: earlier")
@@ -93,7 +160,9 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(row["requests"]["local"], [local, base])
         self.assertEqual(row["requests"]["incoming"], [incoming])
         self.git("merge", "--no-edit", "other", ok=False)
-        self.assertEqual(self.inspect()["changes"]["conflicts"], 1)
+        conflicted = self.inspect()
+        self.assertEqual(conflicted["changes"]["conflicts"], 1)
+        self.assertEqual(conflicted["change_paths"]["conflicts"], ["manifest.json"])
 
     def test_versions_never_hide_requests(self):
         base = self.commit("a", "thesis-request: " + CANARY)

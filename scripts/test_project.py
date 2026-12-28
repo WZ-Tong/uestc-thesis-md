@@ -108,7 +108,9 @@ class ProjectCLI(unittest.TestCase):
                         "scripts/build_index.py", "build/index.html", "review.html", "source/templates/",
                         "--assemble-only", "build/", "版本号", "标签"):
             self.assertIn(keyword, handoff)
-            self.assertNotIn(keyword, readme)
+            if keyword not in ("build/index.html", "build/"):
+                self.assertNotIn(keyword, readme)
+        self.assertIn("(build/index.html)", readme)
         self.assertEqual(self.git("check-attr", "text", "--", "source/chapters/ch01.md"),
                          "source/chapters/ch01.md: text: unset")
         ignored = ["profile.json", "source/templates/template.docx", "build/abcdef0/report.json",
@@ -121,13 +123,14 @@ class ProjectCLI(unittest.TestCase):
             self.assertIn(rule, ignore)
         starter = SCRIPTS.parent / "assets/starter"
         self.assertFalse((self.root / "figures/index.json").exists())
-        self.assertTrue((self.root / "source/overview.md").is_file())
+        self.assertFalse(any((self.root / "source").glob("*.md")))
+        self.assertEqual({p.name for p in (self.root / "build").iterdir()}, {"index.html", "index.json"})
         data = json.loads((self.root / "build/index.json").read_bytes())
         self.assertEqual(data["entries"], [])
-        self.assertEqual(data["working_notes"]["state"], "current")
+        self.assertEqual(set(data), {"entries", "schema", "sha256"})
         page = (self.root / "build/index.html").read_text("utf8")
         self.assertIn("尚无提交", page)
-        self.assertIn("../source/overview.md", page)
+        self.assertIn('href="index.json"', page)
         names = ["manifest.json", meta["config"], meta["title"], meta["references_library"],
                  *(v["file"] for v in meta["front"].values() if "file" in v),
                  *(v["file"] for v in meta["body"])]
@@ -190,17 +193,13 @@ class ProjectCLI(unittest.TestCase):
         self.check_inputs()
 
     @unittest.skipUnless(GIT, "requires Git")
-    def test_inspect_displays_feedback_without_opening_contents(self):
-        info = self.cli("init")
-        self.assertEqual(info["working_notes"]["state"], "current")
+    def test_inspect_does_not_process_extra_source_files(self):
+        self.cli("init")
         notes = self.root / "source/overview.md"
-        notes.write_bytes(notes.read_bytes() + CANARY.encode())
-        row = self.cli("inspect")["working_notes"]
-        self.assertEqual(row["state"], "edited")
-        self.assertTrue(row["edited"])
-        self.assertFalse(row["feedback"])
-        (self.root / "source/feedback.md").write_bytes(CANARY.encode())
-        self.assertTrue(self.cli("inspect")["working_notes"]["feedback"])
+        notes.write_bytes(CANARY.encode())
+        before = snapshot(self.root / "source")
+        self.assertNotIn("working_notes", self.cli("inspect"))
+        self.assertEqual(snapshot(self.root / "source"), before)
 
     @unittest.skipUnless(GIT, "requires Git")
     def test_existing_empty_directory(self):
@@ -239,10 +238,10 @@ class ProjectCLI(unittest.TestCase):
     @unittest.skipUnless(GIT, "requires Git")
     def test_ignore_rules_keep_manuscript_inputs(self):
         self.cli("init")
-        ignored = ["profile.json", "source/overview.md", "references/article.pdf", "references/catalog.md",
+        ignored = ["profile.json", "references/article.pdf", "references/catalog.md",
                    "source/templates/template.docx", "build/preview-abc/chapters.json",
                    "validation/word.json", "generated/toc.md", "draft.md"]
-        tracked = ["README.md", "HANDOFF.md", "manifest.json", "word_config.json", "source/feedback.md",
+        tracked = ["README.md", "HANDOFF.md", "manifest.json", "word_config.json",
                    "source/chapters/ch01.md", "source/chapters/draft.md", "references/metadata.json",
                    "references/validation/results.json", "references/build/report.pdf", "notes.tmp",
                    "figures/index.json", "figures/group.svg", "figures/source.pdf", "figures/drawing.drawio",

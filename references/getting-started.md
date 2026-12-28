@@ -29,7 +29,7 @@ $root = Read-Host '新论文根的绝对路径'
 python -B -X utf8 scripts/project.py init --root $root --json
 ~~~
 
-脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿生成本机 `build/index.html` 与 `build/index.json`。尚未提交时版本列表为空。用 `source/overview.md` 通读与批注，操作见[概述和计划](overview.md)。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
+脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿生成本机 `build/index.html` 与 `build/index.json`。尚未提交时版本列表为空。具体意见写进相应小节的 [`plan` 注释](overview.md#写概述与计划)，跨节问题记在 `HANDOFF.md`。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
 
 完成一次可复核的工作后按[提交与编译](iterations.md#每次提交的成品)留存。初始示例不算论文冻结稿。首次建稿无需联网、提交或打标签。
 
@@ -126,7 +126,6 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 ├─ manifest.json               分章顺序、版别与输出
 ├─ word_config.json            模板、样式与默认路径
 ├─ source/                     论文文字
-│  ├─ overview.md              本机可批注概览，不随 Git 提交
 │  ├─ frontmatter/             题名和摘要等
 │  ├─ chapters/ch01.md         正文，每章一份
 │  ├─ appendices/              附录分章

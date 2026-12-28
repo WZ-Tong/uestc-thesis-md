@@ -1,4 +1,4 @@
-"""Author-only command. Resolve one local identity profile or use a blank cover."""
+"""Create an empty public example. Only the author may initialize, check or export personal data."""
 import argparse
 from hashlib import sha256
 import json
@@ -131,7 +131,9 @@ def identity(root, protected, scope=None):
                 print("项目位于版本库中，请忽略 profile.json 并确认该文件未被跟踪。")
             print(f"已选择{SCOPES[level]}资料。")
             return path
-    print("未填写个人资料，使用公开题名和占位封面。请用 init --scope project 或 init --scope user 初始化。")
+    print("警告：项目级和用户级均未找到个人档案。未填写个人资料，使用公开题名和占位封面。"
+          "如需实名稿，请由作者本人用 init --scope project 或 init --scope user 配合相同的 --manifest"
+          " 和项目根设置初始化，填妥后重新检查。", file=sys.stderr)
     return None
 
 
@@ -147,6 +149,19 @@ def cover_keys(cfg):
     require(isinstance(fields, dict) and fields
             and all(re.fullmatch(r"[a-z][a-z0-9_]*", k) for k in fields))
     return fields.keys()
+
+
+def public_example(root, cfg, out):
+    """Write only empty public keys, never a selectable profile or a user-level file."""
+    folder = root / "build"
+    path = explicit(out) if out is not None else folder / "profile.example.json"
+    require(path.name == "profile.example.json" and path.parent in (root, folder),
+            "公开示例只允许放在清单目录或其 build 子目录，文件名为 profile.example.json。")
+    if ordinary(path.parent, missing=True) is None:
+        path.parent.mkdir()
+    require(stat.S_ISDIR(ordinary(path.parent).st_mode))
+    require(ordinary(path, missing=True) is None, "同名文件已存在，未覆盖。")
+    init_profile(path, cfg)
 
 
 def init_profile(path, cfg):
@@ -304,10 +319,17 @@ def export(directory, source, cfg, specs, files, location, manifest_name, stub=F
 def perform(args):
     manifest, project, protected = roots(args.manifest, args.root)
     root = manifest.parent
-    source = decode(read(manifest))
+    example = args.operation == "template"
+    if example:
+        require(manifest.name == "manifest.json", "生成公开示例只读取 manifest.json 和 word_config.json。")
+    source = decode(read(manifest, private=example))
     config = relative(source["config"])
     require(config.parent == Path(".") and config.suffix.lower() == ".json"
             and config.name.casefold() not in (manifest.name.casefold(), PROFILE))
+    if example:
+        require(config.name == "word_config.json", "生成公开示例须使用清单同目录的 word_config.json。")
+        public_example(root, decode(read(root / config, private=True)), args.out)
+        return
     cfg = decode(read(root / config))
     profile = identity(project, protected, args.scope)
     if args.operation == "init":
@@ -356,9 +378,10 @@ class QuietParser(argparse.ArgumentParser):
 def main(argv=None):
     try:
         parser = QuietParser(description=__doc__, allow_abbrev=False)
-        parser.add_argument("operation", choices=("init", "check", "export"))
+        parser.add_argument("operation", choices=("template", "init", "check", "export"))
         parser.add_argument("--manifest", required=True)
         parser.add_argument("--root", help="项目根目录，默认为清单所在目录")
+        parser.add_argument("--out", help="仅 template 可用，默认在清单目录生成 build/profile.example.json")
         parser.add_argument("--scope", choices=SCOPES, help="仅初始化时必选资料层级")
         parser.add_argument("--out-dir", help="仅导出时可选的外部保存目录")
         versions = parser.add_mutually_exclusive_group()
@@ -368,14 +391,16 @@ def main(argv=None):
         require((args.operation == "init") == bool(args.scope),
                 "仅 init 须指定 --scope project 或 --scope user。")
         require(args.operation == "export" or args.out_dir is None, "仅 export 可使用 --out-dir。")
-        require(args.operation != "init" or not (args.edition or args.all_editions),
-                "初始化不需要选择版本。")
+        require(args.operation == "template" or args.out is None, "仅 template 可使用 --out。")
+        require(args.operation not in ("init", "template") or not (args.edition or args.all_editions),
+                "初始化和生成示例不选择版本。")
         if os.name != "nt":
             os.umask(0o077)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             perform(args)
-        print({"init": "空白资料已创建。", "check": "私有输入检查通过。",
+        print({"template": "已生成空白 profile.example.json。该示例不会作为个人档案读取。",
+               "init": "空白资料已创建。", "check": "私有输入检查通过。",
                "export": "私有导出完成。"}[args.operation])
         return 0
     except Refusal as err:

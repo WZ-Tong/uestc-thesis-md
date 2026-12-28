@@ -93,9 +93,9 @@ python -I -S -B -X utf8 scripts/auto_build.py disable --root $root --json
 
 ### 如何查阅历次交付
 
-每个提交保留可供读者核对的成品。索引按提交展示本机完整稿和[可选节选](editions.md)。项目 Git 保存根目录 `manifest.json` 的导出预设。生成页面的代码由 Skill 管理。`build/` 内的网页、数据和稿件反映当前机器的可用文件，均不纳入项目 Git。换机后安装 Skill，在仓库中恢复本机模板和所需成品，执行下方命令重建入口。没有历史成品时仍可列出提交。
+打开 `build/index.html` 查阅本机已构建的完整稿与[节选阅读稿](editions.md#按需导出节选阅读稿)。Agent 可从 `build/index.json` 定位同一提交的笔记、统计与诊断。以提交号和回执核对成品。项目 Git 保存根目录 `manifest.json` 的导出预设。生成页面的代码由 Skill 管理。`build/` 内的网页、数据和稿件反映当前机器的可用文件，均不纳入项目 Git。换机后安装 Skill，在仓库中恢复本机模板和所需成品，执行下方命令重建入口。没有对应交付时，请查 Git 历史和本机回执。
 
-编译成功或新增标签后，运行下面的命令刷新本机 `build/index.html` 和同一数据的 `build/index.json`。仅更新索引时不会读取磁盘分章。已获准读取所有正文和附录时，可加 `--refresh-overview` 刷新未手改的工作概览。缺少的旧报告不补作当时结果。切换提交时按对应配置准备本机文件，保持历史交付目录不变。
+编译成功或新增标签后，运行下面的命令刷新两个入口。更新索引不读取分章正文。缺少的旧报告不补作当时结果。切换提交时按对应配置准备本机文件，保持历史交付目录不变。
 
 ~~~powershell
 python -B -X utf8 scripts/build_index.py --root $root
@@ -105,12 +105,12 @@ python -B -X utf8 scripts/build_index.py --root $root
 | --- | --- |
 | 题名命名的 Word | 查阅含附录稿。仅装配时保留 Markdown 并说明尚无 Word |
 | `outline.md`、`figure-notes.json` | [逐节提纲](overview.md#按提交保存提纲)和按稳定标识汇总的图件用途、来源及边界 |
-| `notes.md`、`notes.json` | 带概述、计划与来源定位的提交快照。修改建议写在本机 `source/overview.md` |
+| `notes.md`、`notes.json` | 带概述、计划与来源定位的提交快照。意见写入分章 `plan` 注释或 `HANDOFF.md` |
 | `chapters.html`、`chapters.json` | 展开章、节、分节，核对字数、段数及来源行号。附录单列 |
 | `review.html`、`review.json` | 阅读本次检查的错误、警告、建议、文件位置和核验边界 |
 | `checkpoint.json` | 复核具体提交、工具、模板、输入及输出指纹 |
 
-清理前检查 `source/overview.md` 的手改状态和 `source/feedback.md`。不得直接清空 `build/`，其中可能有本机批注基线、待处理意见备份、合法原件备份和独立成品。临时构建副本随检查结束清理。若另做印前分析、文献核验或人工批注，用提交号关联独立报告，留在受控本机目录，勿往已核验的成品目录随意添加文件。打标签后只更新跨版入口。每次交付报告本次 Word、统计和诊断的实际路径。
+旧稿中的独立修改和反馈先保留并核对，提取到分章或交接页后再清理。不要清空 `build/`，其中可能有原件备份和独立成品。临时构建副本随检查结束清理。若另做印前分析、文献核验或人工批注，用提交号关联独立报告，留在受控本机目录，勿往已核验的成品目录随意添加文件。打标签后只更新跨版入口。每次交付报告本次 Word、统计和诊断的实际路径。
 
 ## 用提交记录一轮
 

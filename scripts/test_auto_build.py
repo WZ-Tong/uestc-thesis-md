@@ -68,24 +68,23 @@ class HookTests(unittest.TestCase):
             (self.root / filename).write_text("raise RuntimeError('untrusted code')")
         self.env["PYTHONPATH"] = str(self.root)
         self.env["THESIS_CONFIG"] = str(self.root / "missing")
-        notes = self.root / "source/overview.md"
-        edited = notes.read_bytes() + b"PrivateNote"
-        notes.write_bytes(edited)
+        source = self.root / "source"
+        before = {p: p.read_bytes() for p in source.rglob("*.md")}
         self.git("add", ".")
         p = self.git("commit", "-qm", "sample")
         oid = self.git("rev-parse", "HEAD").stdout.strip()
         receipt = self.root / "build" / oid[:12] / "checkpoint.json"
         self.assertTrue(receipt.is_file(), p.stderr)
         self.assertEqual(json.loads(receipt.read_bytes())["commit"], oid)
-        self.assertEqual(notes.read_bytes(), edited)
-        self.assertIn("请先核对批注", p.stderr)
-        self.assertNotIn("PrivateNote", p.stderr)
+        self.assertEqual({p: p.read_bytes() for p in source.rglob("*.md")}, before)
+        self.assertEqual({p.name for p in (self.root / "build").iterdir()},
+                         {"index.html", "index.json", oid[:12]})
         html = (self.root / "build/index.html").read_text(encoding="utf8")
-        self.assertIn("请先核对批注", html)
-        self.assertNotIn("PrivateNote", html)
-        raw = (self.root / "build/index.json").read_bytes()
-        self.assertTrue(json.loads(raw)["working_notes"]["edited"])
-        self.assertNotIn(b"PrivateNote", raw)
+        for name in ("notes.md", "notes.json"):
+            self.assertTrue((receipt.parent / name).is_file())
+            self.assertIn(oid[:12] + "/" + name, html)
+        data = json.loads((self.root / "build/index.json").read_bytes())
+        self.assertNotIn("working_notes", data)
         self.assertEqual(self.cli("disable")["state"], "disabled")
         self.assertFalse(self.hook.exists())
         self.cli("disable")
