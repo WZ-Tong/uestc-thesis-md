@@ -1,0 +1,198 @@
+"""Offline tests with independent copies of the public starter only."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+from check_project import Check
+
+
+HERE = Path(__file__).resolve().parent
+
+
+def snapshot(root):
+    return {p.relative_to(root): (p.stat().st_mtime_ns, sha256(p.read_bytes()).digest())
+            for p in root.rglob('*') if p.is_file() and not p.is_symlink()}
+
+
+class ProjectTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / 'demo'
+        shutil.copytree(HERE.parent/'assets'/'starter', self.root)
+        self.man = self.root/'manifest.json'
+        self.chapter = self.root/'thesis/chapter.md'
+
+    def check(self):
+        before = snapshot(self.root)
+        result = Check(self.man).result(False)
+        self.assertEqual(snapshot(self.root), before)
+        return result
+
+    def issue(self, code):
+        result = self.check()
+        hits = [i for i in result['issues'] if i['code']==code]
+        self.assertTrue(hits, result)
+        return hits[0]
+
+    def append(self, text, path=None):
+        path = path or self.chapter
+        content = path.read_text('utf8') + '\n\n'
+        path.write_text(content + text + '\n','utf8')
+        return content.count('\n')+1
+
+    def patch(self, old, new):
+        text = self.chapter.read_text('utf8')
+        self.assertIn(old, text)
+        self.chapter.write_text(text.replace(old,new),'utf8')
+
+    def test_cli_read_only_strict(self):
+        before = snapshot(self.root)
+        for strict in [False, True]:
+            cmd = [sys.executable,'-B','-X','utf8',str(HERE/'check_project.py'),
+                   '--manifest',str(self.man),'--json']
+            if strict:
+                cmd.append('--strict')
+            res = subprocess.run(cmd,capture_output=True,encoding='utf8',cwd=self.root)
+            self.assertEqual(res.returncode,int(strict),res.stderr)
+            obj = json.loads(res.stdout)
+            self.assertEqual(obj['errors'],0)
+            self.assertGreater(obj['warnings'],0)
+            self.assertNotIn(str(self.root), res.stdout)
+            self.assertEqual(snapshot(self.root),before)
+            self.assertFalse((self.root/'generated').exists())
+
+    def test_code_and_notes_are_not_prose(self):
+        self.append('<!-- plan: [^ref-99] 附录Z -->\n'
+                    '<!-- overview: 见图1-99 -->\n'
+                    '`[^ref-88]` 和 $x^2$\n~~~markdown\n'
+                    '# 假标题\n![图9-1　错图](../escape.png)\n'
+                    '[^ref-77] <!-- appendix-only -->\n~~~')
+        result = self.check()
+        self.assertTrue(result['ok'], result)
+
+    def test_line_and_redaction(self):
+        line = self.append('<!-- plan: 仅供准备 -->\n私密文字不应输出[^ref-99]。')
+        issue = self.issue('missing-ref')
+        self.assertEqual((issue['line'],issue['file']), (line+1,'thesis/chapter.md'))
+        self.assertNotIn('私密文字',json.dumps(self.check(),ensure_ascii=False))
+
+    def test_bibliography(self):
+        self.append('[01] 重复键',self.root/'thesis/references.md')
+        self.issue('duplicate-ref')
+        self.append('误写[^ref_ab]。')
+        self.issue('citation-syntax')
+
+    def test_annotations(self):
+        line = self.append('<!-- plan: -->')
+        self.assertEqual(self.issue('annotation')['line'],line)
+
+    def test_unknown_tag_and_heading(self):
+        self.append('<!-- hidden: note -->\n## 1.7 编号跳跃')
+        self.issue('marker')
+        self.issue('heading-number')
+
+    def test_missing_appendix_scope(self):
+        line = self.append('另见附录Z。')
+        self.assertEqual(self.issue('appendix-leak')['line'],line)
+        self.assertEqual(self.issue('target')['line'],line)
+
+    def test_standalone_author_placeholders_only(self):
+        line = self.append('（待作者撰写）\n （待作者核定） \n'
+                           '`（待作者撰写）`\n~~~markdown\n（待作者核定）\n~~~\n'
+                           '正文提及（待作者撰写）不算占位。')
+        hits = [i['line'] for i in self.check()['issues']
+                if i['file']=='thesis/chapter.md' and i['code']=='pending' and i['line']>=line]
+        self.assertEqual(hits,[line,line+1])
+
+    def test_unpaired(self):
+        line = self.append('<!-- appendix-only -->\n未闭合')
+        self.assertEqual(self.issue('appendix-only')['line'],line)
+
+    def test_invalid_edition(self):
+        m = json.loads(self.man.read_text('utf8'))
+        m['editions']['no_appendix']['draft'] = 'thesis/draft.md'
+        self.man.write_text(json.dumps(m),'utf8')
+        self.issue('editions')
+
+    def test_output_input_collision(self):
+        m = json.loads(self.man.read_text('utf8'))
+        m['outputs']['toc'] = 'thesis/chapter.md'
+        self.man.write_text(json.dumps(m),'utf8')
+        self.issue('collision')
+
+    def test_missing_asset_and_local_link(self):
+        self.patch('位置]()','位置](missing.svg)')
+        self.append('[外部](https://example.org/) [本地](lost.md)')
+        self.issue('image-missing')
+        self.issue('link-missing')
+
+    def test_local_directory_links(self):
+        self.append('[本目录](./) [目录](../thesis/) [根目录](../)')
+        result = self.check()
+        self.assertTrue(result['ok'], result)
+        line = self.append('[越界](../../)\n[文件](./chapter.md/)\n[根](/)\n[主机](//example.org/)')
+        hits = [item['line'] for item in self.check()['issues'] if item['code']=='link-path']
+        self.assertEqual(hits, list(range(line, line+4)))
+        self.patch('位置]()', '位置](group.svg/)')
+        self.issue('image-path')
+
+    def test_escape(self):
+        self.patch('位置]()','位置](../escape.svg)')
+        self.append('[越界](../../escape.txt)')
+        self.issue('image-path')
+        self.issue('link-path')
+        m = json.loads(self.man.read_text('utf8'))
+        m['title'] = '../outside.md'
+        self.man.write_text(json.dumps(m),'utf8')
+        self.issue('source-path')
+
+    def test_duplicate_citation_and_late_first_use(self):
+        self.append('重复[^ref-01][^ref-01]。')
+        self.issue('citation-repeat')
+        self.append('[2] 新来源。',self.root/'thesis/references.md')
+        self.append('附录首引[^ref-02]。',self.root/'thesis/appendix_b.md')
+        self.issue('first-citation')
+
+    def test_two_edition_projection(self):
+        self.append('<!-- appendix-only -->\n详见附录A。\n<!-- /appendix-only -->')
+        result = self.check()
+        self.assertTrue(result['ok'],result)
+        self.patch('详见附录A。','详见附录Z。')
+        self.issue('target')
+
+    def test_materials_and_bad_number(self):
+        self.patch('只示范标记位置','已更改的来源注释')
+        self.issue('materials')
+        self.append('另见表1-88 和式（1-99）。')
+        self.issue('target')
+
+    def test_public_demo_with_real_links(self):
+        demo = HERE.parent/'assets/demo'
+        shutil.copytree(demo/'thesis',self.root/'thesis',dirs_exist_ok=True)
+        shutil.copyfile(demo/'materials/figures.json',self.root/'materials/figures.json')
+        result = self.check()
+        self.assertTrue(result['ok'],result)
+        self.assertNotIn('placeholder',[i['code'] for i in result['issues']])
+
+    def test_templates(self):
+        config = self.root/'word_config.json'
+        cfg = json.loads(config.read_text('utf8'))
+        folder = self.root/'templates'
+        folder.mkdir(exist_ok=True)
+        for file in cfg['template']['sha256']:
+            (folder/file).write_bytes(b'fake template')
+        self.issue('template-hash')
+        for file in cfg['template']['sha256']:
+            cfg['template']['sha256'][file] = sha256(b'fake template').hexdigest()
+        config.write_text(json.dumps(cfg),'utf8')
+        self.assertTrue(self.check()['ok'])
+
+
+if __name__ == '__main__':
+    unittest.main()
