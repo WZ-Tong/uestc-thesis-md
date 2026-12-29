@@ -261,11 +261,12 @@ def templates(root, cfg):
     return location
 
 
-def collect(root, manifest, cfg, titles):
+def collect(root, manifest, cfg, titles, *, daily=False):
     """No tree copies. Include only declared chapters and referenced local assets."""
     draft = root / relative(cfg["paths"]["draft"])
     folder = draft.parent
     files = {}
+    images = set()
     sources = [("title", manifest["title"])]
     sources.extend((k, v["file"]) for k, v in manifest["front"].items() if "file" in v)
     sources.extend((row["kind"], row["file"]) for row in manifest["body"])
@@ -276,6 +277,9 @@ def collect(root, manifest, cfg, titles):
         data = read(source)
         if kind == "title" and titles is not None:
             data = ("# %s\n\n## %s\n" % titles).encode("utf-8")
+        if daily:
+            from build_scope import filter_text
+            data = filter_text(data.decode("utf-8-sig"), filename).encode("utf8")
         files[rel] = data
         origin = source_base(manifest, source)
         content = strip_overview(data.decode("utf-8-sig"), filename)
@@ -288,6 +292,8 @@ def collect(root, manifest, cfg, titles):
             target = Path(os.path.abspath(origin / addr))
             require(target.is_relative_to(folder))
             image_path(None, target.relative_to(folder).as_posix())
+            if target.suffix.lower() == ".png":
+                images.add(target.relative_to(folder).as_posix())
             if target.relative_to(root) not in files:
                 files[target.relative_to(root)] = read(target)
     if "references_library" in manifest:
@@ -296,10 +302,19 @@ def collect(root, manifest, cfg, titles):
         require(rel not in files)
         files[rel] = read(root / rel, private=True)
     crops = cfg.get("figure_crops")
-    if isinstance(crops, str):
+    if daily and crops is not None and not images:
+        cfg["figure_crops"] = {}
+    elif isinstance(crops, str):
         rel = relative(crops)
         require(rel.suffix.lower() == ".json" and rel not in files)
-        files[rel] = read(root / rel)
+        raw = read(root / rel, private=True)
+        if daily:
+            entries = decode(raw)
+            require(isinstance(entries, dict))
+            raw = encode({key: row for key, row in entries.items() if key in images})
+        files[rel] = raw
+    elif daily and isinstance(crops, dict):
+        cfg["figure_crops"] = {key: row for key, row in crops.items() if key in images}
     return files
 
 
@@ -337,11 +352,8 @@ def export(directory, source, cfg, specs, files, location, manifest_name, stub=F
             dst = stage / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             write(dst, data)
-        hidden = []
-        if daily:
-            from build_scope import project
-            edition, = specs
-            hidden = project(stage, edition, cfg, manifest_name=manifest_name)
+        from build_scope import HIDDEN
+        hidden = HIDDEN if daily else ()
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("THESIS_", "PYTHON"))}
         env.update(TEMP=temp, TMPDIR=temp, TMP=temp, PYTHONNOUSERSITE="1")
         cmd = [sys.executable, "-B", "-s", "-X", "utf8", str(SCRIPTS / "export_editions.py"),
@@ -405,10 +417,19 @@ def perform(args):
         titles = personal(profile, cfg)
     specs = selected_profiles(source, cfg, args.edition, args.all_editions,
                               root=root, title=titles[0] if titles is not None else None)
-    if not any(spec["include_appendices"] for spec in specs.values()):
+    daily = not (args.complete or args.edition or args.all_editions)
+    if daily:
+        from build_scope import select, filter_config
+        edition, = specs
+        source = select(source, edition, cfg)
+    elif not any(spec["include_appendices"] for spec in specs.values()):
         source["body"] = [row for row in source["body"] if row["kind"] != "appendix"]
     location = templates(root, cfg)
-    files = collect(root, source, cfg, titles)
+    files = collect(root, source, cfg, titles, daily=daily)
+    if daily:
+        chapters = [(row["file"], files[relative(row["file"])].decode("utf-8-sig"))
+                    for row in source["body"] if row["kind"] == "chapter"]
+        cfg = filter_config(cfg, chapters)
     if args.operation == "check":
         if titles is None:
             from assemble_md import split_source_notes
@@ -425,7 +446,6 @@ def perform(args):
             raise Refusal("封面超出估算容量。")
     else:
         directory = output_directory(args.out_dir, protected)
-        daily = not (args.complete or args.edition or args.all_editions)
         export(directory, source, cfg, specs, files, location, relative(manifest.name),
                stub=profile is None, daily=daily)
 

@@ -182,7 +182,8 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
       const panel = add(main,"section","panel");
       add(panel,"h2","","本版文件");
       const hidden = words(v.hidden_sections);
-      if (hidden) add(panel,"p","notice","本版已隐藏" + hidden + "。提纲、分章笔记和审阅诊断仍覆盖全稿。");
+      if (hidden) add(panel,"p","notice","本版已隐藏" + hidden + "。" +
+        (v.editorial_scope === "selected" ? "提纲、笔记与检查只包含本版启用的内容。" : "历史稿的提纲与审阅结果可能包含隐藏部分。"));
       files(panel,e);
       for (const item of arr(v.readings).map(obj)) {
         const block = add(panel,"div","entry");

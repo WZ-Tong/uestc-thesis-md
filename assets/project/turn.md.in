@@ -16,7 +16,7 @@
 
 `word_config.json` 选择技能预设，保留本稿设置。默认自动分配列宽并在概述中人工核对章节。只在有明确要求时启用列宽覆盖或必备标题检查。模板由技能本机 `assets/templates/` 提供。详见技能的 `references/word-config.md`。
 
-查最新提纲或文章目录时，按技能 `references/overview.md` 先用 `overview.py --build` 生成工作稿概述，读取其返回的路径。指定提交则查版本首页。工作稿包含磁盘上未提交的修改。
+查最新提纲或文章目录时，按技能 `references/overview.md` 先用 `overview.py --build` 生成工作稿概述，读取其返回的路径。指定提交则查版本首页。工作稿包含磁盘上未提交的修改。提纲和诊断与 Word 同范围，隐藏部分不检查。需要完整提纲时用 `overview.py --build --complete`。
 
 ## 写作偏好
 

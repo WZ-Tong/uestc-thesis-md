@@ -197,12 +197,15 @@ class BuildIndexTests(unittest.TestCase):
         path = self.deliver(self.first)
         old = json.loads(path.read_bytes())
         cases = [(old, []), (dict(old, complete=False, hidden_sections=list(bi.HIDDEN)), list(bi.HIDDEN))]
+        cases.append((dict(old, complete=False, hidden_sections=list(bi.HIDDEN),
+                           editorial_scope="selected"), list(bi.HIDDEN)))
         for record, hidden in cases:
             path.write_bytes(bi.encode(record))
             self.assertEqual(bi.publish(self.root)["deliveries"], 1)
             for data in (self.script(), json.loads((self.build / "index.json").read_bytes())):
                 row, = data["entries"][0]["versions"]
                 self.assertEqual(row["hidden_sections"], hidden)
+                self.assertEqual(row["editorial_scope"], record.get("editorial_scope", "legacy"))
                 self.assertEqual(row["directory"], self.first[:12])
                 self.assertEqual(row["state"], "Word")
         for fields in (None, ["Secret"], "Secret"):

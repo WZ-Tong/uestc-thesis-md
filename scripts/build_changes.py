@@ -153,10 +153,10 @@ def inspect_changes(root):
     return scan(root)[0]
 
 
-def regenerate(root, commit):
+def regenerate(root, commit, *, complete=True):
     """Read raw immutable blobs, without checkout, working inputs, filters or credential access."""
     from checkpoint import checkout, tree
-    from overview import outline
+    from overview import daily_manifest, outline
     from project import git, repository
     from section_notes import documents, source_path
     repository(root,empty=False)
@@ -167,6 +167,12 @@ def regenerate(root, commit):
         hashes = {}
         checkout(root,stage,entries,["manifest.json"],hashes)
         config = receipt(stage/"manifest.json")
+        if not complete:
+            # Only the standard public config can supply custom front headings.
+            if (config.get("outline", {}).get("front") and config.get("config") == "word_config.json"
+                    and "word_config.json" in entries):
+                checkout(root,stage,entries,["word_config.json"],hashes)
+            config = daily_manifest(stage,config)
         private = {relative(item["file"]) for item in config["body"]
                    if item["kind"] not in ("chapter","appendix")}
         private.update(relative(item["file"]) for item in config.get("front",{}).values() if "file" in item)
@@ -179,8 +185,9 @@ def regenerate(root, commit):
                 require(path not in private)
                 files.append(path.as_posix())
         checkout(root,stage,entries,files,hashes)
-        return {"notes.md":documents(stage)["notes.md"],
-                "outline.md":outline(stage/"manifest.json").encode("utf8")}
+        # The originals retain manifest line numbers. Both readers apply the same text scope.
+        return {"notes.md":documents(stage,complete=complete)["notes.md"],
+                "outline.md":outline(stage/"manifest.json",complete=complete).encode("utf8")}
 
 
 def differences(root, changes, warnings):
@@ -192,9 +199,16 @@ def differences(root, changes, warnings):
             warnings.append(name+" 无可用的文本基线，仅报告指纹变化。")
             continue
         try:
-            if commit not in cache:
-                cache[commit]=regenerate(root,commit)
-            original = cache[commit][path.name]
+            meta = receipt(path.parent/"checkpoint.json")
+            require(meta["commit"]==commit and meta["outputs"][path.name]==expected)
+            # Older default Word files omitted appendices but their notes still covered them.
+            scope = meta.get("editorial_scope")
+            require(scope in (None, "selected"))
+            complete = scope is None or not meta["hidden_sections"]
+            key = (commit, complete)
+            if key not in cache:
+                cache[key]=regenerate(root,commit,complete=complete)
+            original = cache[key][path.name]
             if name.startswith("build/complete/") and path.name == "notes.md":
                 original = original.replace(b"](../../", b"](../../../")
             require(sha256(original).hexdigest()==expected)

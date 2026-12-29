@@ -42,6 +42,19 @@ class SectionNotesTests(unittest.TestCase):
         self.assertEqual(set(self.root.rglob("*")),inventory)
         self.assertEqual(self.source.read_bytes(), original)
 
+    def test_original_manifest_lines_and_skipped_appendix(self):
+        from build_scope import select
+        self.data["outline"]["front"].insert(0, dict(heading="# 图目录", summary="不含此项"))
+        self.data["body"].append(dict(kind="appendix",file="source/appendices/unavailable.md"))
+        original = notes.encode(self.data)
+        self.manifest.write_bytes(original)
+        expected = notes.documents(self.root)
+        self.assertNotIn("不含此项", expected["notes.md"].decode())
+        line = next(n for n,text in enumerate(original.decode().splitlines(),1) if "# 摘要" in text)
+        self.assertEqual(notes.decode(expected["notes.json"])["sections"][0]["start"], line)
+        self.manifest.write_bytes(notes.encode(select(self.data)))
+        self.assertEqual(notes.documents(self.root,complete=True,source_manifest=original), expected)
+
     def test_reject_nonpublic_paths(self):
         for path in ("backmatter/private.md", "source/chapters/../secret.md", "profile.json"):
             self.body["file"] = path

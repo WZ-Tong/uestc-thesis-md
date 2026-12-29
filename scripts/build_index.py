@@ -126,6 +126,7 @@ def receipt(folder, oid, *, complete=False):
     copies = readings(folder, oid, names) if record["mode"] == "word" and not hidden else []
     directory = ("complete/" if complete else "") + folder.name
     return dict(directory=directory, hidden_sections=hidden, links=links, han=han, warnings=warnings, readings=copies,
+                editorial_scope="selected" if record.get("editorial_scope") == "selected" else "legacy",
                 state=mode if valid else "缺少成品",
                 review=review_counts if diagnostic else [None]*3, diagnostic=diagnostic, stats=stats)
 

@@ -56,7 +56,8 @@ class ParserTest(unittest.TestCase):
                                   back=[dict(heading="# 文献表",summary="引文说明")],
                                   end=[dict(heading="## 成果",summary="成果说明")])
             manifest.write_text(json.dumps(doc),"utf8")
-            text = outline(manifest)
+            self.assertNotIn("附录概述", outline(manifest))
+            text = outline(manifest, complete=True)
             order = ["补充实验","题名摘要","第一章 研究","1.1 章节","引文说明","附录概述","成果说明"]
             offsets = [text.index(token) for token in order]
             self.assertEqual(offsets,sorted(offsets))
@@ -201,7 +202,10 @@ class ProjectTest(unittest.TestCase):
                                 "正文不进入回执\n## 1.1 模型\n<!-- overview: 待补 -->\n"
                                 "## 1.2 条件\n<!-- plan: 私有待办 -->\n"
                                 "## 1.3 评价\n<!-- overview: 可行。 -->\n", "utf8")
-        result = json.loads(self.cli("--build"))
+        daily = json.loads(self.cli("--build"))
+        self.assertEqual([e["reason"] for e in daily["overview_issues"]],
+                         ["repeated_title", "placeholder", "missing"])
+        result = json.loads(self.cli("--build", "--complete"))
         issues = result["overview_issues"]
         self.assertEqual([e["reason"] for e in issues],
                          ["repeated_title", "placeholder", "missing", "missing", "missing"])
@@ -211,8 +215,64 @@ class ProjectTest(unittest.TestCase):
         for token in ("正文不进入回执", "私有待办", "公开概述", "待确认"):
             self.assertNotIn(token, str(result))
         from section_notes import documents
-        self.assertEqual((self.root/result["notes"]).read_bytes(), documents(self.root)["notes.json"])
-        self.assertEqual(json.loads(self.cli("--build"))["overview_issues"], issues)
+        self.assertEqual((self.root/result["notes"]).read_bytes(), documents(self.root, complete=True)["notes.json"])
+        self.assertEqual(json.loads(self.cli("--build", "--complete"))["overview_issues"], issues)
+
+    def test_default_omits_unavailable_material_and_query_still_reads_appendix(self):
+        self.build_fixture()
+        names = ["图目录", "表目录", "主要符号表", "缩略词表"]
+        self.data["front"] = {"toc": {}, "figure_list": {}, "table_list": {},
+                              "symbols":{"file":"missing-symbols.md"},
+                              "abbreviations":{"file":"missing-abbreviations.md"}}
+        self.data["outline"]["front"] += [dict(heading="# "+name, summary="隐藏概述", plan=["隐藏计划"])
+                                          for name in names]
+        self.data["outline"]["front"].append(dict(heading="# 目录", summary="保留目录"))
+        self.data["outline"]["end"] = [dict(heading="# 成果", summary="获准的公开概述")]
+        self.data["body"].append(dict(kind="achievements",file="missing-private.md"))
+        self.save()
+        self.assertIn("附录 A 示例", self.cli("--section","A"))
+        full = json.loads(self.cli("--build","--complete"))
+        self.assertEqual(full["hidden_sections"], [])
+        self.assertIn("附录 A 示例", (self.root/full["outline"]).read_text("utf8"))
+        self.assertIn("隐藏计划", (self.root/full["notes"]).read_text("utf8"))
+        appendix = self.root / "source/appendices/b.md"
+        appendix.unlink()
+        daily = json.loads(self.cli("--build"))
+        self.assertEqual(daily["hidden_sections"], names+["附录"])
+        for file in ("outline", "notes"):
+            text = (self.root/daily[file]).read_text("utf8")
+            self.assertIn("保留目录", text)
+            self.assertIn("获准的公开概述", text)
+            for token in (*names,"隐藏概述","隐藏计划","附录 A 示例"):
+                self.assertNotIn(token,text)
+        with self.assertRaises(SystemExit):
+            self.cli("--build","--complete")
+        with self.assertRaises(SystemExit):
+            self.cli("--complete")
+
+    def test_custom_front_names_and_missing_config(self):
+        self.build_fixture()
+        self.data["config"] = "word_config.json"
+        self.data["outline"]["front"] = [
+            dict(heading="# 导读目录", summary="保留前项"),
+            dict(heading="# 技术缩写", summary="不展示的缩写"),
+            dict(heading="## 符号定义", summary="不展示的子标题"),
+            dict(heading="# 技术缩写的研究方法", summary="保留后项")]
+        self.save()
+        config = self.root / "word_config.json"
+        config.write_text(json.dumps(dict(sections=dict(abbreviations="技术缩写",toc="导读目录"),
+                                          column_widths_file="missing.json")), "utf8")
+        self.chapter.write_text(CHAPTER.replace("文字", "文字<!-- appendix-only -->"
+                                                "图{未启用图}<!-- /appendix-only -->"), "utf8")
+        result = json.loads(self.cli("--build"))
+        for name in ("outline", "notes"):
+            text = (self.root / result[name]).read_text("utf8")
+            self.assertIn("保留前项", text)
+            self.assertIn("保留后项", text)
+            self.assertNotIn("不展示", text)
+        config.unlink()
+        result = json.loads(self.cli("--build"))
+        self.assertIn("不展示的缩写", (self.root / result["outline"]).read_text("utf8"))
 
     def test_build_preserves_edits_and_incomplete_snapshots(self):
         self.build_fixture()

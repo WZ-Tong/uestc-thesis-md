@@ -164,6 +164,58 @@ class ChangeTests(unittest.TestCase):
         receipt.write_bytes(b"bad")
         self.assertEqual(self.cli()["state"],"unverified")
 
+    @unittest.skipUnless(shutil.which("git"), "Git required")
+    def test_scope_and_legacy_diff_do_not_share_the_wrong_baseline(self):
+        from checkpoint import checkpoint
+        from project import starter
+        env = {k:v for k,v in os.environ.items() if not k.upper().startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_AUTHOR_NAME="Synthetic", GIT_COMMITTER_NAME="Synthetic",
+                   GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid")
+        for name, content in starter().items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        import word_config as wc
+        settings = self.root / "word_config.json"
+        config = wc.load(settings)
+        config["sections"]["symbols"] = "自定符号表"
+        settings.write_bytes(encode(config))
+        symbols = self.root / "source/frontmatter/symbols.md"
+        symbols.write_bytes(symbols.read_bytes().replace("主要符号表".encode(), "自定符号表".encode()))
+        source = self.root / "manifest.json"
+        data = json.loads(source.read_bytes())
+        data["outline"] = {"front":[{"heading":"# 自定符号表", "summary":"省略项"}]}
+        source.write_bytes(encode(data))
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.root, env=env, check=True, capture_output=True)
+        git("init", "-q", "--template=")
+        git("add", ".")
+        git("commit", "-qm", "synthetic")
+        daily, full = [self.root / checkpoint(self.root, True, complete=flag)["directory"] for flag in (False, True)]
+        self.assertNotIn("自定符号表", (daily / "outline.md").read_text("utf8"))
+        self.assertIn("自定符号表", (full / "outline.md").read_text("utf8"))
+        settings.write_bytes(b"uncommitted")
+        for folder in (daily, full):
+            for leaf in ("outline.md", "notes.md"):
+                file = folder / leaf
+                file.write_bytes(file.read_bytes() + b"\nmanual\n")
+        changed = self.cli("--diff")
+        self.assertEqual(len(changed["diffs"]), 4, changed)
+        self.assertFalse(changed["warnings"])
+        # Prior daily receipts had a shortened draft and full editorial reports.
+        file = daily / "checkpoint.json"
+        old = json.loads(file.read_bytes())
+        old.pop("editorial_scope")
+        original = changes.regenerate(self.root, old["commit"], complete=True)
+        for name, data in original.items():
+            old["outputs"][name] = digest(data)
+            (daily / name).write_bytes(data + b"legacy edit\n")
+        file.write_bytes(encode(old))
+        legacy = self.cli("--diff")
+        self.assertEqual(len(legacy["diffs"]), 4, legacy)
+        self.assertFalse(legacy["warnings"])
+
     @unittest.skipUnless(shutil.which("git"),"Git required")
     def test_diff_uses_original_git_objects_not_staged_or_worktree(self):
         from overview import outline

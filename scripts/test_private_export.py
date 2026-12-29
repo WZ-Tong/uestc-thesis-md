@@ -461,6 +461,33 @@ class PrivateTest(unittest.TestCase):
         write_json(self.manifest, data)
         return data
 
+    def test_daily_collect_never_opens_hidden_chapters_or_assets(self):
+        manifest = json.loads(self.manifest.read_bytes())
+        hidden = {self.root/manifest["front"][k]["file"] for k in ("symbols","abbreviations")}
+        hidden.update(self.root / r["file"] for r in manifest["body"] if r["kind"]=="appendix")
+        for path in hidden:
+            path.unlink()
+        self.config["figure_crops"] = "figures/hidden.json"
+        write_json(self.cfg, self.config)
+        chapter = self.body["chapter"]
+        with chapter.open("a", encoding="utf8") as out:
+            out.write("\n<!-- appendix-only -->\n![hidden](missing-image.png)\n<!-- /appendix-only -->\n")
+        with mock.patch.object(private_export, "identity", return_value=None), \
+             mock.patch.object(private_export, "templates", return_value=self.base), \
+             mock.patch.object(private_export, "export") as export, \
+             mock.patch.object(private_export, "read", wraps=private_export.read) as reads, \
+             mock.patch("builtins.print"):
+            args = ["export", "--manifest", str(self.manifest)]
+            self.assertEqual(private_export.main(args), 0)
+            self.assertFalse(hidden.intersection(call.args[0] for call in reads.call_args_list))
+            self.assertNotIn(self.root/"figures/hidden.json", [call.args[0] for call in reads.call_args_list])
+            stage, cfg, _, files = export.call_args.args[1:5]
+            self.assertEqual(cfg["figure_crops"], {})
+            self.assertNotIn(b"missing-image.png", files[chapter.relative_to(self.root)])
+            self.assertNotIn("appendix", {row["kind"] for row in stage["body"]})
+            self.assertEqual(private_export.main(args+["--complete"]), 1)
+            export.assert_called_once()
+
     def test_selection_and_private_paths(self):
         self.fill()
         source = self.configured_editions()

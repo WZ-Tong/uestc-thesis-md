@@ -154,9 +154,10 @@ def _path(root, name):
     return path
 
 
-def _sources(manifest):
+def _sources(manifest, data=None):
     root = manifest.parent
-    data = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    if data is None:
+        data = json.loads(manifest.read_text(encoding="utf-8-sig"))
     reserved = {manifest}
     selected = {}
     for item in data["body"]:
@@ -178,11 +179,14 @@ def _sources(manifest):
     return selected, reserved
 
 
-def _collect(root, sources):
+def _collect(root, sources, *, complete=True):
     sections = []
     import labels
     texts = [(kind, path.relative_to(root).as_posix(), path.read_text(encoding="utf-8-sig"))
              for path, kind in sources.items()]
+    if not complete:
+        from build_scope import filter_text
+        texts = [(kind, name, filter_text(text, name)) for kind, name, text in texts]
     index = labels.Index(labels.sections(texts))
     for _, name, text in texts:
         _, rows = parse_overview(index.render(text, name), name)
@@ -217,16 +221,39 @@ def _plain(value):
     return re.sub(r"([\\`*_\[\]~|])", r"\\\1", html.escape(" ".join(value.split()), quote=False))
 
 
-def outline(manifest_path):
+def daily_manifest(root, data):
+    """Use only public section names, without loading layout, templates or optional inputs."""
+    from build_scope import FRONT, select
+    from private_export import Refusal, decode, ordinary, read
+
+    cfg = None
+    path = root / "word_config.json"
+    if data.get("config") == path.name and data.get("outline", {}).get("front"):
+        try:
+            if ordinary(path, missing=True) is not None:
+                sections = decode(read(path, private=True)).get("sections", {})
+                cfg = {"sections": {key: sections[key] for key in (*FRONT, "toc")
+                                    if isinstance(sections.get(key), str)}}
+        except Refusal:
+            raise ValueError("自定义栏目名须来自普通的公开 word_config.json。") from None
+    return select(data, cfg=cfg)
+
+
+def outline(manifest_path, *, complete=False):
     """Build a reader outline from public headings and summaries, never manuscript paragraphs."""
     path = Path(manifest_path).resolve()
     data = json.loads(path.read_text(encoding="utf-8-sig"))
     options = data.get("outline", {})
     if not isinstance(options, dict):
         raise ValueError("outline 须为对象")
-    sources, _ = _sources(path)
+    if not isinstance(options.get("front", []), list):
+        raise ValueError("outline.front 须为标题和概述列表")
+    if not complete:
+        data = daily_manifest(path.parent, data)
+        options = data.get("outline", {})
+    sources, _ = _sources(path, data)
     kinds = {p.relative_to(path.parent).as_posix(): kind for p,kind in sources.items()}
-    rows = _collect(path.parent, sources)
+    rows = _collect(path.parent, sources, complete=complete)
 
     def public(value):
         if not isinstance(value, str) or not value.strip() or "<!--" in value:
@@ -281,20 +308,21 @@ def markdown(rows):
     return "\n".join(lines)
 
 
-def build_overview(manifest):
+def build_overview(manifest, *, complete=False):
     """Snapshot public notes from the working files, independent of Git and the Word build."""
     from hashlib import sha256
     from private_export import Refusal, encode, explicit, ordinary, read, require, write
     from section_notes import collect
+    from build_scope import HIDDEN
 
     try:
         path = explicit(str(Path(manifest).expanduser()))
         require(path.name == "manifest.json", "请指定工程根目录的 manifest.json。")
         root = path.parent
         # collect validates public source folders and rejects links before reading.
-        model = collect(root)
-        text = outline(path)
-        require(model == collect(root), "读取期间概述有变化，请重试。")
+        model = collect(root, complete=complete)
+        text = outline(path, complete=complete)
+        require(model == collect(root, complete=complete), "读取期间概述有变化，请重试。")
         files = {"outline.md": text.encode("utf8"), "notes.json": encode(model)}
         digest = sha256()
         for name, data in files.items():
@@ -324,6 +352,7 @@ def build_overview(manifest):
             raise ValueError(message) from None
         dest = folder.relative_to(root).as_posix()
         return dict(ok=True, status=status, sections=len(model["sections"]),
+                    hidden_sections=[] if complete else list(HIDDEN),
                     overview_issues=_overview_issues(model),
                     outline=dest+"/outline.md", notes=dest+"/notes.json")
     except Refusal as exc:
@@ -338,12 +367,15 @@ def main(argv=None):
     cli.add_argument("--output", type=Path, help="稿件目录内的新文件，默认输出至终端")
     cli.add_argument("--json", action="store_true", help="输出带原文行号的 JSON 数组")
     cli.add_argument("--build", action="store_true", help="从工作稿生成公开提纲和可检索的概述快照")
+    cli.add_argument("--complete", action="store_true", help="与 --build 同用，保留完整稿的前置栏目和附录")
     args = cli.parse_args(argv)
+    if args.complete and not args.build:
+        cli.error("--complete 仅与 --build 同用。查询原稿可直接用 --section 或 --query。")
     if args.build and any(x is not None for x in (args.output, args.section, args.query)):
         cli.error("--build 不能与 --section、--query 或 --output 同用")
     try:
         if args.build:
-            print(json.dumps(build_overview(args.manifest), ensure_ascii=False))
+            print(json.dumps(build_overview(args.manifest, complete=args.complete), ensure_ascii=False))
             return
         manifest = args.manifest.expanduser().resolve()
         root = manifest.parent

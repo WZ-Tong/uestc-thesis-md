@@ -11,7 +11,7 @@ python -B -X utf8 scripts/build_index.py --root "<论文仓库绝对路径>"
 
 第一条命令编译已提交的源稿。第二条为[统一查看器](build/index.html)刷新本机 `index.json` 和 `data.js`。初次克隆后在本机恢复模板和所需成品，再按需编译并重建索引。
 
-日常构建保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。导出答复必须说明实际隐藏项。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、分章笔记 `notes.md` 和 `notes.json`、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
+日常构建保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。提纲和诊断只覆盖本版启用内容，导出答复必须说明实际隐藏项。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、分章笔记 `notes.md` 和 `notes.json`、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
 
 ## 提交后自动构建
 

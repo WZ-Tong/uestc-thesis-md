@@ -5,7 +5,7 @@ import re
 from urllib.parse import quote
 
 from labels import Index, sections
-from overview import _plain, parse_overview
+from overview import _plain, daily_manifest, parse_overview
 from private_export import decode, encode, explicit, read, relative, require
 
 MANIFEST = "manifest.json"
@@ -20,12 +20,16 @@ def source_path(name, kind):
     return path
 
 
-def collect(root):
+def collect(root, *, complete=False, source_manifest=None):
     """Read only the manifest, chapters and appendices. Never inspect private sections."""
     raw = read(root / MANIFEST, private=True)
     manifest = decode(raw)
     meta = manifest.get("outline", {})
-    require(isinstance(meta, dict))
+    require(isinstance(meta, dict) and isinstance(meta.get("front", []), list))
+    if not complete:
+        from build_scope import filter_text
+        manifest = daily_manifest(root, manifest)
+        meta = manifest.get("outline", {})
     rows = []
     private = {relative(row["file"]) for row in manifest["body"]
                if row["kind"] not in ("chapter", "appendix")}
@@ -40,7 +44,8 @@ def collect(root):
         require(rel not in private, "正文与其他分章路径冲突。")
         private.add(rel)
         name = rel.as_posix()
-        rows.append((kind, name, read(root / rel, private=True).decode("utf-8-sig").replace("\r\n", "\n")))
+        text = read(root / rel, private=True).decode("utf-8-sig").replace("\r\n", "\n")
+        rows.append((kind, name, text if complete else filter_text(text, name)))
     require(rows, "清单中没有正文或附录。")
     index = Index(sections(rows))
     groups = {k: [] for k in ("front", "chapter", "back", "appendix", "end")}
@@ -53,7 +58,9 @@ def collect(root):
                                      source=name, start=row["start"], end=row["end"],
                                      overview=[n["text"] for n in notes if n["kind"]=="overview"],
                                      plan=[n["text"] for n in notes if n["kind"]=="plan"]))
-    config = raw.decode("utf-8-sig")
+    # Checkpoint projections can reformat the manifest. Link back to the
+    # original source lines, while retaining only visible, selected entries.
+    config = (raw if source_manifest is None else source_manifest).decode("utf-8-sig")
     # Locate heading fields in the actual manifest, including escaped Unicode values.
     locations = {}
     for match in re.finditer(r'"heading"\s*:\s*("(?:[^"\\]|\\.)*")', config):
@@ -92,7 +99,7 @@ def markdown(model):
     return ("\n\n".join(parts) + "\n").encode("utf-8")
 
 
-def documents(root):
+def documents(root, *, complete=False, source_manifest=None):
     """Return both artifacts for the checkpoint writer, without writing to the source tree."""
-    model = collect(explicit(str(root)))
+    model = collect(explicit(str(root)), complete=complete, source_manifest=source_manifest)
     return {"notes.md": markdown(model), "notes.json": encode(model)}

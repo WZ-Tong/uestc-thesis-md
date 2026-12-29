@@ -64,12 +64,26 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(full["hidden_sections"], [])
         folder = self.root / full["directory"]
         self.assertIn("# 附录", (folder / "draft.md").read_text("utf8"))
-        self.assertEqual((folder / "notes.md").read_bytes(), (dest / "notes.md").read_bytes())
+        self.assertIn("术语说明", (folder / "notes.md").read_text("utf8"))
+        self.assertNotIn("术语说明", (dest / "notes.md").read_text("utf8"))
         self.assertFalse((self.root / "build/index.json").exists())
         self.assertEqual(before, cp.git(self.root, "status", "--porcelain"))
         self.assertEqual(index, (self.root / ".git/index").read_bytes())
         with self.assertRaises(cp.Refusal):
             cp.checkpoint(self.root, True)
+
+    def test_hidden_inputs_are_never_opened_and_do_not_invalidate_preview(self):
+        first = self.cli()
+        hidden = {"source/appendices/appendix_a.md", "source/appendices/appendix_b.md",
+                  "source/frontmatter/symbols.md", "source/frontmatter/abbreviations.md"}
+        for name in hidden:
+            (self.root / name).unlink()
+        with patch.object(cp, "disk_input", wraps=cp.disk_input) as reads:
+            again = self.cli()
+            self.assertTrue(hidden.isdisjoint(call.args[1] for call in reads.call_args_list))
+        self.assertEqual(again["snapshot"], first["snapshot"])
+        self.assertEqual(again["status"], "reused")
+        self.cli("--complete", success=False)
 
     def test_input_changes_separate_snapshots_and_unrelated_files_do_not(self):
         cfg = cp.wc.load(self.root / "word_config.json")
@@ -102,6 +116,29 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(inputs["figures/new.png"], cp.digest(picture.read_bytes()))
         self.assertNotIn("figures/extra.png", inputs)
         self.assertFalse(any(name.startswith("build/") for name in inputs))
+
+    def test_only_visible_png_requires_an_external_crop_map(self):
+        figures = self.root / "figures"
+        figures.mkdir()
+        config = self.root / "word_config.json"
+        cfg = cp.decode(config.read_bytes())
+        cfg["figure_crops"] = "figures/crops.json"
+        config.write_bytes(cp.encode(cfg))
+        self.chapter.write_bytes(self.chapter.read_bytes().replace(b"]()", b"](../../figures/item.svg)", 1))
+        (figures / "item.svg").write_bytes(b"synthetic")
+        stage = self.base / "svg-stage"
+        stage.mkdir()
+        visible, _, _, inputs = cp.snapshot(self.root, stage, None)
+        self.assertEqual(visible["figure_crops"], {})
+        self.assertNotIn("figures/crops.json", inputs)
+        self.chapter.write_bytes(self.chapter.read_bytes().replace(b"item.svg", b"item.png"))
+        (figures / "item.png").write_bytes(b"synthetic")
+        (figures / "crops.json").write_bytes(cp.encode({"figures/item.png": {}, "figures/hidden.png": {}}))
+        stage = self.base / "png-stage"
+        stage.mkdir()
+        visible, _, _, inputs = cp.snapshot(self.root, stage, None)
+        self.assertEqual(visible["figure_crops"], {"figures/item.png": {}})
+        self.assertIn("figures/crops.json", inputs)
 
     def test_preview_upgrade_with_synthetic_word_and_template_verification(self):
         config = self.root / "word_config.json"

@@ -89,6 +89,10 @@ row.complete_word="完整 #1.docx";
 const simple=run(projected);
 assert.match(simple.main.textContent,/本版已隐藏图目录、表目录、主要符号表、缩略词表、附录/);
 assert.match(simple.commit.textContent,/Word 简版/);
+assert.match(simple.main.textContent,/历史稿/);
+row.editorial_scope="selected";
+assert.match(run(projected).main.textContent,/只包含本版启用的内容/);
+assert.doesNotMatch(run(projected).main.textContent,/历史稿|仍覆盖全稿/);
 assert.ok(walk(simple.main).some(n=>n.tag==="a" && n.textContent==="打开简版 Word" && n.href.startsWith("./"+hash+"/")));
 assert.ok(walk(simple.main).some(n=>n.tag==="a" && n.textContent==="打开 Word" && n.href.startsWith("./complete/"+hash+"/reading/")));
 assert.ok(walk(simple.main).some(n=>n.tag==="a" && n.textContent==="打开完整版 Word" &&

@@ -95,14 +95,53 @@ class CheckpointTests(unittest.TestCase):
         for title in ("图目录", "表目录", "主要符号表", "缩略词表", "附录"):
             self.assertIn("# " + title, original.decode())
             self.assertNotIn("# " + title, draft)
-        for name in ("outline.md", "notes.json", "review.json", "figure-notes.json"):
-            self.assertEqual((folder / name).read_bytes(), (self.dest / name).read_bytes())
+        self.assertEqual(receipt["editorial_scope"], "selected")
+        self.assertFalse(any(path.startswith("appendices/") for path in receipt["inputs"]))
+        self.assertNotIn("frontmatter/symbols.md", receipt["inputs"])
+        self.assertNotIn("frontmatter/abbreviations.md", receipt["inputs"])
+        for name in ("outline.md", "notes.json", "review.json"):
+            self.assertNotEqual((folder / name).read_bytes(), (self.dest / name).read_bytes())
+        self.assertNotIn("术语说明", (self.dest / "outline.md").read_text("utf8"))
+        self.assertIn("术语说明", (folder / "outline.md").read_text("utf8"))
+        self.assertNotIn("appendices/", (self.dest / "review.json").read_text("utf8"))
+        self.assertIn("appendices/", (folder / "review.json").read_text("utf8"))
         self.assertNotEqual((folder / "chapters.json").read_bytes(), (self.dest / "chapters.json").read_bytes())
         self.assertEqual(self.cli("--assemble-only")["hidden_sections"], hidden)
         self.assertEqual(self.cli("--assemble-only", "--complete")["status"], "reused")
         (folder / "draft.md").write_bytes(b"preserve")
         self.cli("--assemble-only", "--complete", ok=False)
         self.assertEqual((folder / "draft.md").read_bytes(), b"preserve")
+        self.assertEqual(self.cli("--assemble-only")["status"], "reused")
+
+    def test_unavailable_hidden_inputs_do_not_affect_daily_preflight_or_artifacts(self):
+        manifest = self.root / "manifest.json"
+        data = cp.decode(manifest.read_bytes())
+        data["outline"] = {"front": [{"heading": "# 主要符号表", "summary": CANARY},
+                                      {"heading": "# 摘要", "summary": "摘要说明"}]}
+        manifest.write_bytes(cp.encode(data))
+        chapter = self.root / "chapters/ch01.md"
+        chapter.write_bytes(chapter.read_bytes() + (
+            "\n<!-- appendix-only -->\n![图{隐藏项}　示意](../figures/missing.png)\n"
+            "<!-- overview: " + CANARY + " -->\n[^ref-missing]\n<!-- /appendix-only -->\n").encode())
+        (self.root / "appendices/appendix_a.md").write_bytes(b"\xff")
+        (self.root / "frontmatter/symbols.md").unlink()
+        cfg = wc.load(self.root / "word_config.json")
+        cfg["column_widths"] = {"表{样品分组}": [70,75], "表{隐藏项}": [35,110]}
+        (self.root / "word_config.json").write_bytes(cp.encode(cfg))
+        self.git("add", "-A")
+        self.commit()
+        self.assertTrue(self.cli("--assemble-only")["ok"])
+        saved = cp.decode((self.dest / cp.SUMMARY).read_bytes())
+        self.assertNotIn("figures/missing.png", saved["inputs"])
+        for name in cp.DERIVED + cp.STATS + cp.REVIEW:
+            output = (self.dest / name).read_text("utf8")
+            self.assertNotIn(CANARY, output)
+            self.assertNotIn("隐藏项", output)
+        notes = cp.decode((self.dest / "notes.json").read_bytes())
+        heading = next(i for i in notes["sections"] if i["title"] == "摘要")
+        self.assertEqual(heading["start"], next(i for i, line in enumerate(
+            manifest.read_text("utf8").splitlines(), 1) if "# 摘要" in line))
+        self.cli("--complete", "--assemble-only", ok=False)
         self.assertEqual(self.cli("--assemble-only")["status"], "reused")
 
     def test_default_diagnoses_unmarked_appendix_reference_without_excerpt(self):

@@ -1,6 +1,6 @@
 # 分章概览与定位
 
-想查某节写到了哪里、有哪些待办时，用 `overview.py`。须获准读取**全部脱敏正文和附录**，因为它先读取这些文件，再筛选结果。只获准读一章时，直接打开指定分章或用[选章审读](review.md#选范围)。前后置材料只参与清单路径检查，不读其正文。
+想查某节写到了哪里、有哪些待办时，用 `overview.py`。默认 `--build` 读取全部脱敏正文，按日常稿选择标题。仅在获准读取附录后使用 `--build --complete` 或不加 `--build` 的原始分章查询。只获准读一章时，直接打开指定分章或用[选章审读](review.md#选范围)。前后置材料只参与清单路径检查，不读其正文。
 
 ## 先构建再阅读
 
@@ -15,6 +15,8 @@ $outline = Join-Path $root $view.outline
 $notes = Join-Path $root $view.notes
 Get-Content -LiteralPath $outline -Encoding utf8
 ~~~
+
+默认提纲与日常 Word 范围一致，保留正文目录，省略图目录、表目录、主要符号表、缩略词表与附录。指定完整稿时，在上述 `--build` 后加 `--complete`。不能把默认稿未列出的部分判断为源稿缺失。
 
 只查层级、范围或写作计划时，可把最后一行换成读取 `$notes`。以下例子在同一终端筛出正文的一、二级标题，保留清单顺序。
 
@@ -115,4 +117,4 @@ python -B -X utf8 scripts/overview.py --manifest assets/starter/manifest.json --
 }
 ~~~
 
-[按提交编译](iterations.md#每次提交的成品)生成 `build/<提交号前12位>/outline.md`。先写与上个版本的区别，再列前置、正文、后置、附录和最后的成果说明。提纲不包含内部 `plan` 注释。修改时回到原分章或清单，无需重复编辑快照。一次性查阅仍可用本页的 `overview.py`。
+[按提交编译](iterations.md#每次提交的成品)生成 `build/<提交号前12位>/outline.md`。先写与上个版本的区别，再按所选范围列出前置、正文、后置与最后的成果说明。完整稿还保留附录。提纲不包含内部 `plan` 注释。修改时回到原分章或清单，无需重复编辑快照。一次性查阅仍可用本页的 `overview.py`。

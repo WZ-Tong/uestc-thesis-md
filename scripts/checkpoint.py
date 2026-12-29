@@ -15,6 +15,7 @@ from tempfile import TemporaryDirectory
 from markdown_paths import TOKENS, source_base
 from overview import strip_overview
 import word_config as wc
+import build_scope
 from private_export import (Refusal, TEMPLATE_KEYS, decode, encode, explicit, ordinary,
                             read, relative, require, selected_profiles, write)
 from project import SKILL, git, repository
@@ -93,7 +94,7 @@ def disk_input(root, name):
     return read(file, private=True)
 
 
-def snapshot(root, stage, commit):
+def snapshot(root, stage, commit, *, complete=False, source_manifest=None):
     """Enumerate exactly the same declared dependencies for Git and disk snapshots."""
     entries = tree(root, commit) if commit is not None else None
     hashes = {}
@@ -110,7 +111,10 @@ def snapshot(root, stage, commit):
             hashes[name] = digest(data)
 
     fetch(["manifest.json"])
-    source = decode(read(stage / "manifest.json"))
+    manifest = read(stage / "manifest.json", private=True)
+    if source_manifest is not None:
+        source_manifest.extend(manifest)
+    source = decode(manifest)
     cfg_path = public_path(source["config"])
     require(cfg_path.suffix == ".json" and len(cfg_path.parts) == 1)
     fetch([source["config"]])
@@ -134,6 +138,10 @@ def snapshot(root, stage, commit):
     (edition, spec), = specs.items()
     for name in (spec["draft"], spec["docx"], spec["audit_dir"], *spec["outputs"].values()):
         public_path(name)
+    if not complete:
+        # Project the manifest before resolving any hidden file, including linked assets.
+        build_scope.project(stage, edition, cfg)
+        source = decode(read(stage / "manifest.json", private=True))
     texts = [source["title"], *(v["file"] for v in source["front"].values() if "file" in v),
              *(row["file"] for row in source["body"])]
     require(all(public_path(name).suffix.lower() == ".md" for name in texts))
@@ -143,11 +151,21 @@ def snapshot(root, stage, commit):
         require(public_path(name).suffix == ".json" and name not in hashes)
         fetch([name])
     assets = set()
+    chapters = []
+    chapter_files = {r["file"] for r in source["body"] if r["kind"] == "chapter"}
     folder = (stage / spec["draft"]).parent
     for name in texts:
         file = stage / name
         origin = source_base(source, file)
-        text = strip_overview(read(file).decode("utf-8-sig"), name)
+        text = read(file, private=True).decode("utf-8-sig")
+        if not complete:
+            projected = build_scope.filter_text(text, name)
+            if projected != text:
+                file.write_bytes(projected.encode("utf-8"))
+            text = projected
+            if name in chapter_files:
+                chapters.append((name, text))
+        text = strip_overview(text, name)
         for token in TOKENS.finditer(text):
             if token["image"]:
                 target = token["target"].removeprefix("<").removesuffix(">")
@@ -156,11 +174,21 @@ def snapshot(root, stage, commit):
                 require(asset.is_relative_to(folder))
                 image_path(None, asset.relative_to(folder).as_posix())
                 assets.add(asset.relative_to(stage).as_posix())
-    crops = cfg.get("figure_crops")
-    if isinstance(crops, str):
-        require(public_path(crops).suffix == ".json" and crops not in hashes)
-        assets.add(crops)
     fetch(assets)
+    crops = cfg.get("figure_crops")
+    png = {(stage / path).relative_to(folder).as_posix() for path in assets if path.lower().endswith(".png")}
+    if isinstance(crops, str) and (complete or png):
+        require(public_path(crops).suffix == ".json" and crops not in hashes)
+        fetch([crops])
+    if not complete:
+        cfg = build_scope.filter_config(cfg, chapters)
+        if crops is not None:
+            if isinstance(crops, str):
+                path = stage / public_path(crops) if png else None
+                require(path is None or ordinary(path).st_size <= 2**22, "裁边清单过大。")
+                crops = decode(read(path, private=True)) if path else {}
+            cfg["figure_crops"] = {key: row for key, row in crops.items() if key in png}
+        (stage / cfg_path).write_bytes(encode(cfg))
     return cfg, edition, spec, hashes
 
 
@@ -189,6 +217,28 @@ def stage_templates(root, stage, cfg):
     return inputs
 
 
+def diagnose_appendix(stage, edition):
+    # Chapter statistics deliberately omit source excerpts. Locate the invalid
+    # conditional with the same parser without echoing source text or stderr.
+    data = decode(read(stage / "manifest.json"))
+    if not data["editions"][edition]["include_appendices"]:
+        from assemble_md import split_source_notes
+        from editions import project
+        for i, row in enumerate(data["body"]):
+            if row["kind"] != "chapter":
+                continue
+            name = row["file"]
+            raw = read(stage / public_path(name), private=True).decode("utf-8-sig")
+            visible = strip_overview(split_source_notes(raw)[0], name)
+            try:
+                project(visible, False, name)
+            except ValueError as error:
+                hint = re.search(r"第[0-9]+行", str(error))
+                line = "（去除概述与版本条件后" + hint[0] + "）" if hint else ""
+                raise Refusal(f"默认稿隐藏附录。请检查 manifest.json 的 body[{i}].file{line}"
+                              " 是否仍有附录指向，核对 appendix-only 条件，或用 --complete 另存完整稿。") from None
+
+
 def export(stage, edition, assemble_only):
     options = ["--assemble-only"] if assemble_only else ["--embed-images", "--strict-cover"]
     cmd = [sys.executable, "-B", "-X", "utf8", str(SKILL / "scripts/export_editions.py"),
@@ -198,25 +248,7 @@ def export(stage, edition, assemble_only):
            if not k.upper().startswith(("THESIS_", "PYTHON", "GIT_"))}
     cp = subprocess.run(cmd, cwd=stage, env=env, stdin=subprocess.DEVNULL, capture_output=True)
     if cp.returncode:
-        # Chapter statistics deliberately omit source excerpts. Locate the invalid
-        # conditional with the same parser without echoing source text or stderr.
-        data = decode(read(stage / "manifest.json"))
-        if not data["editions"][edition]["include_appendices"]:
-            from assemble_md import split_source_notes
-            from editions import project
-            for i, row in enumerate(data["body"]):
-                if row["kind"] != "chapter":
-                    continue
-                name = row["file"]
-                raw = read(stage / public_path(name), private=True).decode("utf-8-sig")
-                visible = strip_overview(split_source_notes(raw)[0], name)
-                try:
-                    project(visible, False, name)
-                except ValueError as error:
-                    hint = re.search(r"第[0-9]+行", str(error))
-                    line = "（去除概述与版本条件后" + hint[0] + "）" if hint else ""
-                    raise Refusal(f"默认稿隐藏附录。请检查 manifest.json 的 body[{i}].file{line}"
-                                  " 是否仍有附录指向，核对 appendix-only 条件，或用 --complete 另存完整稿。") from None
+        diagnose_appendix(stage, edition)
     require(not cp.returncode, "隔离导出失败。请核对清单、源稿、图件与导出设置。")
     return decode(cp.stdout)[edition]
 
@@ -283,15 +315,16 @@ def print_inventory(stage, spec, docx_sha256):
     return {"chapters": audit["title_counts"]["chapters"], "embedded": len(images), "images": images}
 
 
-def editorial_outputs(stage):
+def editorial_outputs(stage, *, source_manifest=None):
     """Derive all reading aids from the same isolated snapshot as the main document."""
     from overview import outline
     from figure_audit import from_chapters
     from section_notes import documents
-    notes = documents(stage)
+    # Already selected. Preserve heading locations from the original source manifest.
+    notes = documents(stage, complete=True, source_manifest=source_manifest)
     require(set(notes) == {"notes.md", "notes.json"} and
-            all(isinstance(raw, bytes) and raw for raw in notes.values()), "全文概览输出不完整。")
-    return {"outline.md": outline(stage / "manifest.json").encode("utf-8"),
+            all(isinstance(raw, bytes) and raw for raw in notes.values()), "分章笔记输出不完整。")
+    return {"outline.md": outline(stage / "manifest.json", complete=True).encode("utf-8"),
             **notes, "figure-notes.json": encode(from_chapters(stage))}
 
 
@@ -359,7 +392,9 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         preview_target(root)
     with TemporaryDirectory(prefix="thesis-") as tmp:
         stage = Path(tmp).resolve()
-        cfg, edition, spec, hashes = snapshot(root, stage, commit)
+        source_manifest = bytearray()
+        cfg, edition, spec, hashes = snapshot(root, stage, commit, complete=complete,
+                                              source_manifest=source_manifest)
         tool = tool_version()
         if preview:
             sealed = dict(inputs=dict(sorted(hashes.items())), tool=tool, complete=complete)
@@ -372,7 +407,8 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
             schema = "thesis-checkpoint/1"
         dest = build / identity[:12]
         result = dict(ok=True, **binding, directory=dest.relative_to(root).as_posix(), complete=complete)
-        manifest = dict(schema=schema, **binding, edition=edition, inputs=hashes, tool=tool, complete=complete)
+        manifest = dict(schema=schema, **binding, edition=edition, inputs=hashes, tool=tool,
+                        complete=complete, editorial_scope="selected")
 
         def verify_disk():
             preview_target(root)
@@ -392,12 +428,11 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         files = {}
         if old is not None:
             previous = decode(old)
-            require(all(previous[k] == v for k, v in manifest.items()),
+            require(all(previous.get(k) == v for k, v in manifest.items()),
                     "本次输入或技能版本与已有交付不一致，未覆盖。")
             files = previous["outputs"]
             hidden = previous["hidden_sections"]
-            from build_scope import HIDDEN
-            require(hidden == ([] if complete else list(HIDDEN)), "请核对已有交付的隐藏项。")
+            require(hidden == ([] if complete else list(build_scope.HIDDEN)), "请核对已有交付的隐藏项。")
             result["hidden_sections"] = hidden
             if name in files or assemble_only:
                 if previous.get("reference_warnings"):
@@ -411,20 +446,16 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         # Run the same source preflight on the captured inputs. Do not retain its raw text.
         from check_project import Check
         preflight = Check(stage / "manifest.json").result(False)
+        if not preflight["ok"] and not complete:
+            diagnose_appendix(stage, edition)
         require(preflight["ok"], "稿件预检未通过，请检查清单、引用和图件。")
         manifest["warnings"] = preflight["warnings"]
-        # Editorial material always covers the full source. Only the manuscript and counts
-        # use the selected projection, and both delivery modes must use identical inputs.
-        documents = editorial_outputs(stage)
+        documents = editorial_outputs(stage, source_manifest=bytes(source_manifest))
         manifest["mode"] = "markdown" if assemble_only else "word"
         diagnostics = review_outputs(stage, manifest)
         if complete or preview:
             documents["notes.md"] = documents["notes.md"].replace(b"](../../", b"](../../../")
-        if complete:
-            hidden = []
-        else:
-            from build_scope import project
-            hidden = project(stage, edition, cfg)
+        hidden = [] if complete else list(build_scope.HIDDEN)
         require(not old or hidden == result["hidden_sections"], "两次构建的隐藏项不同，未追加。")
         result["hidden_sections"] = manifest["hidden_sections"] = hidden
         report = export(stage, edition, assemble_only)
@@ -447,7 +478,7 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
                         scope="仅离线装配与统计，未生成 Word。" if assemble_only else
                               "离线 Word 结构、图件和字数核对，未渲染、分页或刷新域。")
         if hidden:
-            manifest["scope"] += "合稿和统计已隐藏" + "、".join(hidden) + "。提纲、概述和审读仍覆盖全稿。"
+            manifest["scope"] += "已隐藏" + "、".join(hidden) + "。检查、统计、提纲、笔记和图件说明仅覆盖本版内容。"
         else:
             manifest["scope"] += "本次未隐藏章节。"
         files.update({filename: digest(data) for filename, data in diagnostics.items()})
