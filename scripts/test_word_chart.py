@@ -8,7 +8,7 @@ import unittest
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from word_chart import chart_specs, strip_chart_markers
+from word_chart import chart_specs, strip_chart_markers, zero_warnings
 from word_chart import CHART, DRAW, SHEET, REL, chart_parts
 
 
@@ -26,6 +26,48 @@ def example():
 
 
 class TestWordChart(unittest.TestCase):
+    def test_plot_kinds(self):
+        spec = example()
+        base = chart_parts(spec, 1)
+        self.assertEqual(base, chart_parts(dict(spec, kind='column'), 1))
+        ns = {'c': CHART, 'a': DRAW}
+        for kind in ('column', 'bar', 'line'):
+            for style in ('print', 'mono'):
+                p = chart_parts(dict(spec, kind=kind, style=style), 1)
+                self.assertEqual(p['word/embeddings/data1.xlsx'], base['word/embeddings/data1.xlsx'])
+                root = ET.fromstring(p['word/charts/chart1.xml'])
+                horizontal = kind == 'bar'
+                for tag, pos in [('catAx', 'l' if horizontal else 'b'),
+                                 ('valAx', 'b' if horizontal else 'l')]:
+                    self.assertEqual(root.find(f'.//c:{tag}/c:axPos', ns).get('val'), pos)
+                self.assertEqual(root.find('.//c:valAx//a:bodyPr', ns).get('rot'),
+                                 '0' if horizontal else '-5400000')
+                if kind == 'line':
+                    self.assertIsNone(root.find('.//c:barChart', ns))
+                    self.assertEqual(root.find('.//c:lineChart/c:marker', ns).get('val'), '1')
+                    self.assertEqual([v.get('val') for v in root.findall('.//c:smooth', ns)], ['0'] * 4)
+                    symbols = root.findall('.//c:ser/c:marker/c:symbol', ns)
+                    self.assertEqual(len({v.get('val') for v in symbols}), 3)
+                else:
+                    self.assertEqual(root.find('.//c:barDir', ns).get('val'), 'bar' if horizontal else 'col')
+                    self.assertEqual(root.find('.//c:grouping', ns).get('val'), 'clustered')
+
+    def test_zero_warnings(self):
+        spec = dict(example(), series=[dict(name='甲', values=[100000, 100001, 99999]),
+                                       dict(name='乙', values=[1, 1, 2])])
+        snapshot = deepcopy(spec)
+        self.assertEqual(zero_warnings(spec), [dict(kind='category', index=1), dict(kind='series', index=1)])
+        self.assertEqual(snapshot, spec)
+        spec.update(mode='values', series=[dict(name='甲', values=[0, 0, 0]),
+                                           dict(name='乙', values=[0.00001, 0, -3])])
+        self.assertEqual(zero_warnings(spec), [dict(kind='category', index=2), dict(kind='series', index=1)])
+        spec['series'][1]['values'] = [0, -0.0, 0]
+        self.assertEqual(zero_warnings(spec), [dict(kind='category', index=i) for i in (1, 2, 3)]
+                         + [dict(kind='series', index=i) for i in (1, 2)])
+        for kind in ('column', 'bar', 'line'):
+            self.assertTrue(chart_parts(dict(spec, kind=kind), 1))
+        self.assertEqual(zero_warnings(example()), [])
+
     def test_invalid_inputs(self):
         spec = example()
         cases = [dict(spec, mode='other'), dict(spec, extra=1), dict(spec, categories=[]),
@@ -94,9 +136,13 @@ class TestWordChart(unittest.TestCase):
             self.assertEqual(s.find('c:invertIfNegative', ns).get('val'), '0')
             self.assertEqual(s.findtext('c:tx/c:strRef/c:f', namespaces=ns), f'Data!${raw}$1')
             self.assertEqual(s.findtext('c:val/c:numRef/c:f', namespaces=ns),
-                             f'Data!${pct}$2:${pct}$4')
-            self.assertEqual([v.text for v in s.findall('c:cat//c:v', ns)], spec['categories'])
-            self.assertEqual([v.text for v in s.findall('c:val//c:v', ns)], expected[i])
+                             f'Data!${pct}$3:${pct}$4')
+            self.assertEqual(s.findtext('c:cat/c:strRef/c:f', namespaces=ns), 'Data!$A$3:$A$4')
+            self.assertEqual([v.text for v in s.findall('c:cat//c:v', ns)], spec['categories'][1:])
+            for kind in ('cat', 'val'):
+                self.assertEqual(s.find(f'c:{kind}//c:ptCount', ns).get('val'), '2')
+                self.assertEqual([v.get('idx') for v in s.findall(f'c:{kind}//c:pt', ns)], ['0', '1'])
+            self.assertEqual([v.text for v in s.findall('c:val//c:v', ns)], expected[i][1:])
             for j, val in enumerate(expected[i], 2):
                 value = cells[f'{raw}{j}']
                 formula = cells[f'{pct}{j}']
@@ -125,7 +171,24 @@ class TestMarkdownChart(unittest.TestCase):
         return ('<!-- 图表：' + json.dumps(config, ensure_ascii=False) + ' -->\n'
                 '![图3-2　两组比较](' + addr + ')\n')
 
+    def test_single_category_requires_values_mode(self):
+        table = self.table.rsplit('| 乙', 1)[0]
+        with self.assertRaisesRegex(ValueError, '一行基准'):
+            chart_specs(table + self.marker(table='表3-1'))
+        spec = chart_specs(table + self.marker(table='表3-1', mode='values'))['3-2']
+        data = chart_parts(spec, 1)['word/charts/chart1.xml']
+        self.assertIn(b'Data!$A$2:$A$2', data)
+        self.assertIn(b'Data!$B$2:$B$2', data)
+        self.assertIn('<c:v>甲</c:v>'.encode(), data)
+        with self.assertRaisesRegex(ValueError, '一行基准'):
+            chart_parts(dict(spec, mode='relative_percent'), 1)
+
     def test_native_table_and_stripping(self):
+        for kind in ('bar', 'line', 'column'):
+            source = self.table + self.marker(table='表3-1', kind=kind)
+            self.assertEqual(chart_specs(source)['3-2']['kind'], kind)
+        with self.assertRaises(ValueError):
+            chart_specs(self.table + self.marker(table='表3-1', kind='pie'))
         link = self.marker(table='表3-1')
         spec = chart_specs(link + self.table)['3-2']
         self.assertEqual(spec['categories'], ['甲', '乙'])
@@ -182,6 +245,10 @@ class TestMarkdownChart(unittest.TestCase):
             self.assertIn(b'<c:v>-2.5</c:v>', chart)
             # A values workbook has only input columns and no formulas.
             Path(folder, 'raw.xlsx').write_bytes(data['word/embeddings/data7.xlsx'])
+            for kind in ('bar', 'line', 'column'):
+                for addr, category in [('data.csv', '方案'), ('raw.xlsx', '类别')]:
+                    md = self.marker(addr, category=category, mode='values', kind=kind)
+                    self.assertEqual(chart_specs(md, folder)['3-2']['kind'], kind)
             target = self.marker('raw.xlsx', sheet='Data', category='类别', mode='values', style='mono')
             self.assertEqual(chart_specs(target, folder)['3-2'], spec)
             with self.assertRaises(ValueError):

@@ -1,4 +1,4 @@
-"""Build an editable clustered column chart with a self-contained Data workbook.
+"""Build an editable category chart with a self-contained Data workbook.
 
 Use assembled Markdown table references or explicit CSV/XLSX links. No values are inferred from artwork.
 The caller owns the enclosing DOCX relationships and content-type declarations.
@@ -19,6 +19,8 @@ TYPES = 'http://schemas.openxmlformats.org/package/2006/content-types'
 MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.'
 PALETTE = ('214568', '438E86', 'F1C578')
 MONO = ('323232', '868686', 'D8D8D8')
+LINE_MONO = ('202020', '5C5C5C', '999999')
+LINE_PALETTE = ('214568', '177866', 'B35412')
 
 
 def _label(value):
@@ -32,7 +34,8 @@ def _label(value):
 
 def _check(spec):
     if (not isinstance(spec, dict)
-            or set(spec) - {'style'} != {'categories', 'series', 'axis_title', 'mode'}
+            or set(spec) - {'style', 'kind'} != {'categories', 'series', 'axis_title', 'mode'}
+            or spec.get('kind', 'column') not in ('column', 'bar', 'line')
             or spec['mode'] not in ('relative_percent', 'values')
             or spec.get('style', 'print') not in ('print', 'mono')):
         raise ValueError('图表字段或计算模式错误')
@@ -41,6 +44,8 @@ def _check(spec):
             or not isinstance(series, list) or not 1 <= len(series) <= 255
             or len(cats) * len(series) > 100000):
         raise ValueError('图表类别或系列数量不合法')
+    if spec['mode'] == 'relative_percent' and len(cats) < 2:
+        raise ValueError('变化率图至少需要一行基准和一行比较数据')
     _label(spec['axis_title'])
     for name in cats:
         _label(name)
@@ -103,6 +108,10 @@ def _options(text, addr):
     keys = {'category', 'series', 'axis_title', 'mode', 'style'}
     if not isinstance(config, dict):
         raise ValueError('图表标记须为JSON对象')
+    if 'kind' in config:
+        keys.add('kind')
+        if config['kind'] not in ('column', 'bar', 'line'):
+            raise ValueError('只支持簇状柱形图、水平簇状条形图和带标记的折线图')
     if 'table' in config:
         keys.add('table')
         if (not isinstance(config['table'], str)
@@ -173,7 +182,7 @@ def _from_table(config, headers, rows):
     if len(set(cats)) != len(cats):
         raise ValueError('图表数据类别重复')
     spec = {key: config[key] for key in ('axis_title', 'mode', 'style')}
-    spec.update(categories=cats, series=[])
+    spec.update(categories=cats, series=[], kind=config.get('kind', 'column'))
     for name in config['series']:
         idx = headers.index(name)
         spec['series'].append({'name': name, 'values': [_numeric(row[idx]) for row in rows]})
@@ -336,50 +345,97 @@ def _reference(kind, formula, values, fmt_code='0.00'):
             f'<c:ptCount val="{len(values)}"/>{points}</c:{kind}Cache></c:{kind}Ref>')
 
 
-def _series(index, item, cats, rates, palette):
+def _line_style(index, color):
+    # Marker geometry and dash patterns keep the series distinct in grayscale.
+    marker, dash = (('circle', 'solid'), ('square', 'dash'), ('triangle', 'sysDot'))[index % 3]
+    fill = f'<a:solidFill><a:srgbClr val="{color}"/></a:solidFill>'
+    return (f'<c:spPr><a:ln w="22225">{fill}<a:prstDash val="{dash}"/></a:ln></c:spPr>'
+            f'<c:marker><c:symbol val="{marker}"/><c:size val="6"/><c:spPr>{fill}'
+            '<a:ln w="7620"><a:solidFill><a:srgbClr val="252525"/></a:solidFill></a:ln>'
+            '</c:spPr></c:marker>')
+
+
+def _series(index, item, cats, rates, palette, kind):
+    # Keep row 2 in the workbook for every formula, but omit the baseline category.
+    skip = 1 if rates else 0
+
     def ref(letter):
-        return f'Data!${letter}$2:${letter}${len(cats)+1}'
+        return f'Data!${letter}${2+skip}:${letter}${len(cats)+1}'
     name = _reference('str', f'Data!${_column(index+2)}$1', [item['name']])
-    categories = _reference('str', ref('A'), cats)
+    categories = _reference('str', ref('A'), cats[skip:])
     col = _column(index + 2 + len(rates))
-    values = rates[index] if rates else [str(n) for n in item['values']]
+    values = rates[index][skip:] if rates else [str(n) for n in item['values']]
     nums = _reference('num', ref(col), values, '0.00' if rates else 'General')
     color = palette[index % len(palette)]
+    if kind == 'line':
+        style = _line_style(index, color)
+        smooth = '<c:smooth val="0"/>'
+    else:
+        style = (f'<c:spPr><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>'
+                 '<a:ln w="7620"><a:solidFill><a:srgbClr val="253747"/></a:solidFill></a:ln></c:spPr>'
+                 '<c:invertIfNegative val="0"/>')
+        smooth = ''
     return (f'<c:ser><c:idx val="{index}"/><c:order val="{index}"/><c:tx>{name}</c:tx>'
-            f'<c:spPr><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>'
-            '<a:ln w="7620"><a:solidFill><a:srgbClr val="253747"/></a:solidFill></a:ln></c:spPr>'
-            '<c:invertIfNegative val="0"/>'
-            f'<c:cat>{categories}</c:cat><c:val>{nums}</c:val></c:ser>')
+            f'{style}<c:cat>{categories}</c:cat><c:val>{nums}</c:val>{smooth}</c:ser>')
+
+
+def _plot(kind, series):
+    axis_ids = '<c:axId val="1"/><c:axId val="2"/>'
+    if kind == 'line':
+        return ('<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>'
+                f'{series}<c:marker val="1"/><c:smooth val="0"/>{axis_ids}</c:lineChart>')
+    direction = 'bar' if kind == 'bar' else 'col'
+    return (f'<c:barChart><c:barDir val="{direction}"/><c:grouping val="clustered"/>'
+            f'<c:varyColors val="0"/>{series}<c:gapWidth val="90"/><c:overlap val="0"/>'
+            f'{axis_ids}</c:barChart>')
 
 
 def _chart(spec, rates):
+    kind = spec.get('kind', 'column')
     palette = MONO if spec.get('style') == 'mono' else PALETTE
-    series = ''.join(_series(i, item, spec['categories'], rates, palette)
+    if kind == 'line':
+        palette = LINE_MONO if spec.get('style') == 'mono' else LINE_PALETTE
+    series = ''.join(_series(i, item, spec['categories'], rates, palette, kind)
                      for i, item in enumerate(spec['series']))
+    # A reversed category axis puts the first horizontal group at the top.
+    if kind == 'bar':
+        cat_pos, val_pos, rotation, orient, crossing = 'l', 'b', 0, 'maxMin', 'max'
+    else:
+        cat_pos, val_pos, rotation, orient, crossing = 'b', 'l', -5400000, 'minMax', 'autoZero'
+    between = 'midCat' if kind == 'line' and len(spec['categories']) - bool(rates) > 1 else 'between'
     title = escape(spec['axis_title'])
     axis_format = '0.##' if rates else 'General'
     return _xml(
         f'<c:chartSpace xmlns:c="{CHART}" xmlns:a="{DRAW}" xmlns:r="{REL}">'
         '<c:lang val="zh-CN"/><c:chart><c:autoTitleDeleted val="1"/>'
-        '<c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>'
-        f'<c:varyColors val="0"/>{series}<c:gapWidth val="90"/><c:overlap val="0"/>'
-        '<c:axId val="1"/><c:axId val="2"/></c:barChart>'
-        '<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
-        '<c:delete val="0"/><c:axPos val="b"/><c:majorTickMark val="none"/>'
+        f'<c:plotArea><c:layout/>{_plot(kind, series)}'
+        f'<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="{orient}"/></c:scaling>'
+        f'<c:delete val="0"/><c:axPos val="{cat_pos}"/><c:majorTickMark val="none"/>'
         '<c:minorTickMark val="none"/><c:tickLblPos val="low"/>'
         '<c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/>'
         '<c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>'
         '<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
-        '<c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/>'
-        '<c:title><c:tx><c:rich><a:bodyPr rot="-5400000"/><a:lstStyle/><a:p>'
+        f'<c:delete val="0"/><c:axPos val="{val_pos}"/><c:majorGridlines/>'
+        f'<c:title><c:tx><c:rich><a:bodyPr rot="{rotation}"/><a:lstStyle/><a:p>'
         f'<a:r><a:rPr lang="zh-CN" sz="1000"/><a:t>{title}</a:t></a:r></a:p></c:rich>'
         '</c:tx><c:overlay val="0"/></c:title>'
         f'<c:numFmt formatCode="{axis_format}" sourceLinked="0"/><c:majorTickMark val="none"/>'
         '<c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>'
-        '<c:crossAx val="1"/><c:crosses val="autoZero"/><c:crossBetween val="between"/>'
+        f'<c:crossAx val="1"/><c:crosses val="{crossing}"/><c:crossBetween val="{between}"/>'
         '</c:valAx></c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
         '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>'
         '<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>')
+
+
+def zero_warnings(spec):
+    """Report only one-based visible positions, never labels or underlying values."""
+    _check(spec)
+    data = [item['values'] for item in spec['series']]
+    if spec['mode'] == 'relative_percent':
+        # Use exactly the cached two-decimal results, excluding the reference row.
+        data = [[Decimal(p) for p in _percentages(values)[1:]] for values in data]
+    return ([dict(kind='category', index=i) for i, row in enumerate(zip(*data), 1) if not any(row)]
+            + [dict(kind='series', index=i) for i, col in enumerate(data, 1) if not any(col)])
 
 
 def chart_parts(spec, ident):

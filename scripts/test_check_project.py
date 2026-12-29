@@ -59,6 +59,29 @@ class ProjectTests(unittest.TestCase):
         self.assertIn(old, text)
         self.chapter.write_text(text.replace(old,new),'utf8')
 
+    def test_zero_data_is_reported_not_discarded(self):
+        from os.path import relpath
+        from pathlib import Path
+        data = self.root/'figures'/'test-zero.csv'
+        data.parent.mkdir(exist_ok=True)
+        data.write_bytes(b'cat,x,y\nA,0,0\nB,2,0\n')
+        checker = Check(self.man)
+        checker.man = json.loads(self.man.read_bytes())
+        checker.draft = self.root/'draft.md'
+        addr = Path(relpath(data, self.chapter.parent)).as_posix()
+        marker = '<!-- 图表：{"category":"cat","series":["x","y"],"axis_title":"mm","mode":"values","style":"mono"} -->'
+        text = marker+'\n![图1-2 路径]('+addr+')'
+        checker.charts([(self.chapter, text)])
+        self.assertEqual([(i['level'], i['code']) for i in checker.issues],
+                         [('warning', 'chart-zero-category'), ('warning', 'chart-zero-series')])
+        checker.issues.clear()
+        checker.charts([(self.chapter, text.splitlines()[1])])
+        self.assertEqual(checker.issues[0]['code'], 'chart')
+        checker.issues.clear()
+        data.write_bytes(b'cat,x,y\nA,1,1\nB,2,2\n')
+        checker.charts([(self.chapter, text.replace('"values"', '"relative_percent"'))])
+        self.assertEqual(checker.issues, [])
+
     def test_viewer_advice_is_read_only_and_skips_isolated_stage(self):
         from build_index import viewer_template
         baseline = self.check()

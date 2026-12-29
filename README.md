@@ -177,4 +177,4 @@ Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核
 
 </details>
 
-本项目由个人维护，非电子科技大学官方发布。交给 AI 前请先脱敏，真实资料由[作者在本机填写](references/private.md)。
+本项目由个人维护，非电子科技大学官方发布。交给 AI 前请先脱敏，真实资料由[作者在本机填写](references/private.md)。本机Word构建会使用项目的 `profile.json`，分享前请核对封面。

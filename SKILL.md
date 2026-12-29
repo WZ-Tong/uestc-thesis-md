@@ -9,7 +9,7 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 
 每幅图都应回答一个明确问题。查数、列条件和报告检查项优先用原生表格，流程和几何关系用图，重复内容回引。仿真图只用原软件导出，缺原图时保留待补，禁止手绘波形。见[图表选择与Word内嵌图表](references/figures.md#表格图表与原生波形)。
 
-要生成[可编辑的Word图表](references/figures.md#word内嵌图表)，在单图上方紧贴一行`<!-- 图表：{…} -->`声明列名、轴标题、计算模式和样式。图片地址可直接引用本地CSV或XLSX，也可引用稿内原生表并提供SVG预览。改动数据后重新构建并核对内嵌工作簿。
+要生成[可编辑的Word图表](references/figures.md#word内嵌图表)，在单图上方紧贴一行`<!-- 图表：{…} -->`声明列名、轴标题、计算模式和样式。图片地址可直接引用本地CSV或XLSX，也可引用稿内原生表并提供SVG预览。可选柱形、条形和有序分类折线图。全零分类或系列会提示复核，变化率图只在工作簿保留基准行。改动数据后重新构建并核对内嵌工作簿。
 
 ## 写稿遇到缺图、缺数据或缺文献
 
@@ -28,6 +28,8 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 - **写后必查**　只读单章用 `python -B -X utf8 scripts/review.py --source "<分章路径>" --json`。按版本导出时查该版 `review.json`。明确要检查全部脱敏源稿且获准时才用 `python -B -X utf8 scripts/check_project.py --manifest "<论文根>/manifest.json" --json`。即使退出码为零，也要读警告，按文件、行号报告缺什么、谁能补、如何验收。补齐后保留原键，移除已解决的待补文字并复查。详见[占位检查](references/checks.md#写稿时检查占位)。
 
 ## 导出与答复
+
+**本机Word可能带有个人信息。** 预览、按提交构建及本机钩子默认使用已受Git忽略保护的项目根 `profile.json`。让脚本在隔离副本合入，禁止回显字段值。核对 `local_cover` 和 `stub_count`，提醒作者替换示例。改档案后用 `--preview`，要去掉个人封面请用 `--preview --public-cover`，另查致谢和成果等内容。详见[本机封面](references/private.md)。
 
 **凡回复涉及构建、导出、分享成品或解释输出范围，都要明确告诉用户哪些内容被隐藏。** 默认 `build`、提交钩子、个人导出均保留正文目录。报告时用一句话说明“本次默认稿隐藏图目录、表目录、主要符号表、缩略词表和附录，正文目录保留。”并给出完整稿入口 `--complete`。从回执 `hidden_sections` 核对实际范围。用户明确要完整版时，说明上述五项未按默认规则隐藏。历史成品、特殊版本或节选按实际结果说明，不套用默认文案。**提纲与检查跟随本次 Word 范围。** 隐藏部分不列入提纲，不检查其内容，也不因省略产生警告。保留部分仍须核对悬空引用。日常构建直接查该版回执和审阅报告，不额外跑全项目检查。
 
@@ -138,7 +140,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 - **文献与原件**　按[文献库](references/library.md)添加来源，使用 `[^ref-作者年份主题]` 复引。只让用到的条目参与当前版本的排序。附件只用于核查。题录尚未核实时用[显式文献占位](references/library.md#暂时无法核实的来源)。未知引用键需纠正。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
 - **版式与检查**　[按修改目标选择文件](references/word-config.md)。`word_config.json` 选择预设并记录本稿例外。默认自动分配列宽。只为例外表格保存权重。用概述核对结构，仅在要求自动检查指定标题时添加章节规则。不要把展开的默认值写回项目。
-- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。大学校名由模板提供，学院使用 `cover.college_zh` 和 `cover.college_en`。英文专业只填 `cover.discipline_en`。个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
+- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。大学校名由模板提供，学院使用 `cover.college_zh` 和 `cover.college_en`。英文专业只填 `cover.discipline_en`。个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通Word构建仅读取项目根档案。单独合稿、统计和状态查询不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
 - **协作与归档**　按[跨稿归档](references/iterations.md#跨稿共享与归档)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
 - **维护技能**　用[技能自检](references/maintenance.md)核对分发文件，无需打开论文。
 

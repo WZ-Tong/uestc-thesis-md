@@ -191,10 +191,15 @@ class Check:
             location = self.root / relative(width_file) if width_file else self.config
             self.report(location, 1 if width_file else line_at(cfgtext, 'column_widths'),
                         'width-label', '核对表格列宽的标识和对应题注')
+        chart_sources = []
         for kind, path, item, text in loaded:
             if kind in labels.KINDS:
                 text = self.index.render(text, path)
             self.source(path, kind, item, text)
+            if kind in labels.KINDS:
+                chart_sources.append((path, split_source_notes(text)[0]))
+        if any(re.search(r'<!--\s*图表|!\[[^\]\n]*\]\([^()\n]*\.(?:csv|xlsx)\)', t, re.I) for _,t in chart_sources):
+            self.charts(chart_sources)
         if len(self.counts) > 1:
             self.report(self.manifest, line_at(self.raw, 'keywords'), 'keywords', '双语关键词数量不一致')
         for include in sorted(self.variants):
@@ -207,6 +212,43 @@ class Check:
                            for p,other in self.outputs.items())):
                 self.report(self.manifest, line_at(self.raw, output.relative_to(self.root).as_posix()),
                             'collision', f'输出 {key} 与输入或其他输出重叠')
+
+    def charts(self, sources):
+        """Inspect only requested datasets and visible source tables, without exporting."""
+        from markdown_paths import rebase
+        import word_chart as wc_chart
+        tables, requests = [], []
+        for path, text in sources:
+            lines = text.splitlines()
+            for i, line in wc_chart._visible_lines(lines):
+                if wc_chart._TABLE.fullmatch(line):
+                    end = i+1
+                    while end < len(lines) and not lines[end].strip():
+                        end += 1
+                    while end < len(lines) and lines[end].strip().startswith('|'):
+                        end += 1
+                    tables.append('\n'.join(lines[i:end]))
+                if re.match(r'<!--\s*图表', line):
+                    requests.append((path, i+1, line, lines[i+1].strip() if i+1<len(lines) else ''))
+                elif re.fullmatch(r'!\[[^\]]*\]\([^()]*\.(?:csv|xlsx)\)', line, re.I):
+                    if not i or not wc_chart._MARKER.fullmatch(lines[i-1].strip()):
+                        self.report(path, i+1, 'chart', '数据单图须在上一行声明图表列、轴标题、模式和样式')
+        context = '\n\n'.join(tables)
+        folder = self.draft.parent
+        for path, line, marker, image in requests:
+            try:
+                target = rebase(image, source_base(self.man, path), folder, folder)
+                spec, = wc_chart.chart_specs(marker+'\n'+target+'\n\n'+context, folder).values()
+                warnings = wc_chart.zero_warnings(spec)
+            except BAD + (TypeError, KeyError, IndexError, ArithmeticError):
+                self.report(path, line, 'chart', '请核对图表标记、文件、工作表、列名、数值及变化率基准')
+                continue
+            for kind, label in [('category', '分类'), ('series', '系列')]:
+                ids = [str(w['index']) for w in warnings if w['kind']==kind]
+                if ids:
+                    positions = '、'.join(ids[:8]) + (f'等共{len(ids)}' if len(ids)>8 else '')
+                    self.report(path, line, 'chart-zero-'+kind,
+                                f'图表可见{label}第{positions}项在绘图精度下全为零，请核对是否有比较意义。有效零值会保留。', True)
 
     def templates(self, cfg, text):
         tpl = cfg['template']

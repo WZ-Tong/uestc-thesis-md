@@ -333,6 +333,100 @@ class CheckpointTests(unittest.TestCase):
         self.commit()
         self.cli("--assemble-only", ok=False)
 
+    def setup_local_word(self):
+        config = self.root / "word_config.json"
+        cfg = wc.load(config)
+        cfg["paths"].update(template_dir="source/templates", docx="build/{title}.docx")
+        folder = self.root / cfg["paths"]["template_dir"]
+        folder.mkdir(parents=True)
+        for name in cfg["template"]["sha256"]:
+            data = name.encode()
+            (folder / name).write_bytes(data)
+            cfg["template"]["sha256"][name] = cp.digest(data)
+        config.write_bytes(cp.encode(cfg))
+        (self.root / ".gitignore").write_bytes(b"/profile.json\n/build/*\n")
+        self.git("add", ".gitignore", "word_config.json")
+        self.commit()
+        self.local = self.root / "profile.json"
+        self.local.write_bytes(cp.encode(dict(title_zh=CANARY, cover=dict(author=CANARY))))
+        self.public = "待填中文题名.docx"
+        self.original_export = cp.export
+        self.cfg = cfg
+
+    def local_word(self, stage, edition, assemble_only):
+        self.assertFalse(assemble_only)
+        config = wc.load(stage / "word_config.json")
+        title = (stage / "frontmatter/title.md").read_text("utf8")
+        self.assertIn("## English Title", title)
+        if config["cover"]["author"]:
+            self.assertEqual(config["title_break_before"], dict(zh="auto", en="auto"))
+            self.assertEqual(config["cover"]["author"], CANARY)
+            self.assertIn("# " + CANARY, title)
+            self.assertEqual(config["paths"]["docx"], "build/" + self.public)
+        else:
+            self.assertNotIn(CANARY, title)
+        result = self.original_export(stage, edition, True)
+        docx = stage / "build" / self.public
+        docx.parent.mkdir(exist_ok=True)
+        docx.write_bytes(title.encode())
+        return dict(result, draft_sha256=result["sha256"], docx_sha256=cp.digest(docx.read_bytes()))
+
+    def test_local_cover_preserves_public_draft_and_commit(self):
+        self.setup_local_word()
+        before = (self.root / "frontmatter/title.md").read_bytes()
+        with patch.object(cp, "load_cover", side_effect=AssertionError):
+            cp.checkpoint(self.root, True)
+        draft = (self.dest / "draft.md").read_bytes()
+        with patch.object(cp, "export", self.local_word), patch.object(cp, "print_inventory", return_value={}):
+            result = cp.checkpoint(self.root)
+        self.assertEqual((result["status"], result["local_cover"]), ("upgraded", True))
+        self.assertEqual(result["stub_count"], len(self.cfg["cover"]) - 1)
+        self.assertNotIn(CANARY, json.dumps(result))
+        self.assertEqual((self.root / "frontmatter/title.md").read_bytes(), before)
+        self.assertEqual(wc.load(self.root / "word_config.json"), self.cfg)
+        self.assertEqual((self.dest / "draft.md").read_bytes(), draft)
+        self.assertIn(CANARY.encode(), (self.dest / self.public).read_bytes())
+        for file in self.dest.iterdir():
+            if file.name != self.public:
+                self.assertNotIn(CANARY.encode(), file.read_bytes())
+        self.assertEqual(self.cli()["status"], "reused")
+        self.local.write_bytes(self.local.read_bytes() + b" ")
+        self.assertIn("--preview", self.cli(ok=False)["error"])
+        self.assertIn("--preview", self.cli("--public-cover", ok=False)["error"])
+        self.assertFalse(self.cli("--public-cover", "--assemble-only", ok=False)["ok"])
+
+    def test_local_cover_preview_identity_and_public_option(self):
+        self.setup_local_word()
+        with patch.object(cp, "export", self.local_word), patch.object(cp, "print_inventory", return_value={}):
+            first = cp.checkpoint(self.root, preview=True)
+            self.assertEqual(cp.checkpoint(self.root, preview=True)["status"], "reused")
+            self.local.write_bytes(self.local.read_bytes() + b"\n")
+            second = cp.checkpoint(self.root, preview=True)
+            with patch.object(cp, "load_cover", side_effect=AssertionError):
+                public = cp.checkpoint(self.root, preview=True, public_cover=True)
+        self.assertFalse(public["local_cover"])
+        self.assertEqual(len({r["snapshot"] for r in (first, second, public)}), 3)
+        self.assertNotIn(CANARY.encode(), (self.root / public["directory"] / self.public).read_bytes())
+
+    def test_local_cover_rejects_unsafe_paths_and_mid_export_change(self):
+        self.setup_local_word()
+        self.git("add", "-f", "profile.json")
+        with patch("local_cover.load", side_effect=AssertionError), self.assertRaises(cp.Refusal):
+            cp.checkpoint(self.root)
+        self.git("restore", "--staged", "profile.json")
+        ignore = self.root / ".gitignore"
+        ignore.write_bytes(b"/profile.json\n")
+        with self.assertRaisesRegex(cp.Refusal, "Word"):
+            cp.checkpoint(self.root)
+        ignore.write_bytes(b"/profile.json\n/build/*\n")
+        def change(*args):
+            report = self.local_word(*args)
+            self.local.write_bytes(self.local.read_bytes() + b"\n")
+            return report
+        with patch.object(cp, "export", change), self.assertRaisesRegex(cp.Refusal, "已变化"):
+            cp.checkpoint(self.root)
+        self.assertFalse(self.dest.exists())
+
     def test_upgrade_uses_verified_inputs(self):
         cfg_file = self.root / "word_config.json"
         cfg = wc.load(cfg_file)

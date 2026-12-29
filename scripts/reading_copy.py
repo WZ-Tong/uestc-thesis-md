@@ -232,7 +232,8 @@ CHART_PART = re.compile(r'word/(?:charts/(?:chart[1-9][0-9]*\.xml|_rels/chart[1-
 
 def verified_charts(archive, doc):
     """Only keep self-contained chart triples reproducible by this exporter."""
-    from word_chart import CHART, DRAW, SHEET, MONO, REL, chart_parts
+    from word_chart import CHART, DRAW, SHEET, MONO, LINE_MONO, REL, chart_parts
+    from media_audit import chart_layout, chart_ranges
     chart, draw, sheet = ('{'+ns+'}' for ns in (CHART, DRAW, SHEET))
     parts = {name for name in archive.namelist() if name.startswith(CHART_DIR)}
     links = [r for r in parse(archive.read(RELS)) if r.get('Type','').endswith('/chart')]
@@ -261,10 +262,13 @@ def verified_charts(archive, doc):
               ['application/vnd.openxmlformats-package.relationships+xml'])
         # Never follow relationship targets or evaluate supplied spreadsheet formulas.
         plot = parse(archive.read(main))
-        n = len(list(plot.iter(chart+'ser')))
-        check(1<=n<=255)
+        kind, entries = chart_layout(plot)
+        n = len(entries)
         title = plot.findtext('.//'+chart+'valAx/'+chart+'title//'+draw+'t')
-        color = plot.find('.//'+chart+'ser/'+chart+'spPr/'+draw+'solidFill/'+draw+'srgbClr')
+        # Lines use the stroke, whereas bars and columns use the shape's fill.
+        stroke = draw+'ln/' if kind=='line' else ''
+        mono = LINE_MONO if kind=='line' else MONO
+        color = entries[0].find(chart+'spPr/'+stroke+draw+'solidFill/'+draw+'srgbClr')
         check(title and color is not None)
         with ZipFile(BytesIO(archive.read(workbook))) as book:
             check(len(book.infolist())==6 and sum(i.file_size for i in book.infolist())<=64*1024**2)
@@ -285,7 +289,9 @@ def verified_charts(archive, doc):
             series.append(dict(name=name,values=values))
         spec = dict(categories=cats,series=series,axis_title=title,
                     mode='values' if len(headers)==n+1 else 'relative_percent',
-                    style='mono' if color.get('val')==MONO[0] else 'print')
+                    kind=kind, style='mono' if color.get('val')==mono[0] else 'print')
+        # Categories come from the full worksheet. A relative chart omits its baseline only in the plot.
+        chart_ranges(plot,data,spec)
         expected = chart_parts(spec,ident)
         check(set(expected)=={main, workbook, link})
         check(all(archive.read(path)==contents for path,contents in expected.items()))

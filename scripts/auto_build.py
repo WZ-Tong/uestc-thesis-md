@@ -145,6 +145,8 @@ def post(root, git_bin, mode):
             index = publish(root)
             print(index["viewer"]["message"], file=sys.stderr)
         print("提交已完成，自动构建", result["mode"], result["directory"], "build/index.html", file=sys.stderr)
+        if result.get("cover_notice"):
+            print(result["cover_notice"], file=sys.stderr)
         if result["hidden_sections"]:
             print("默认稿已隐藏" + "、".join(result["hidden_sections"])
                   + "。如需完整稿，请用 checkpoint.py --complete 另存。", file=sys.stderr)

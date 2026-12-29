@@ -1,4 +1,4 @@
-"""Build an isolated anonymized commit or explicit on-disk preview. Never run Office."""
+"""Build an isolated commit or disk preview with optional project-local Word cover. Never run Office."""
 import argparse
 from hashlib import sha256
 import io
@@ -18,7 +18,7 @@ import word_config as wc
 import build_scope
 from private_export import (Refusal, TEMPLATE_KEYS, decode, encode, explicit, ordinary,
                             read, relative, require, selected_profiles, write)
-from project import SKILL, git, repository
+from project import SKILL, git, profile_protection, repository
 from word_media import image_path
 
 SUMMARY = "checkpoint.json"
@@ -375,7 +375,69 @@ def preview_target(root):
             "请确保 build/preview/ 已被 Git 忽略且未跟踪。")
 
 
-def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
+def load_cover(root, cfg):
+    """Never open an unprotected project profile, even to test whether it parses."""
+    if ordinary(root / "profile.json", missing=True) is None:
+        return None
+    protection = profile_protection(root)
+    require(protection["state"] == "protected", protection["message"] + " 可用 --public-cover 导出公开稿。")
+    from local_cover import load
+    profile = load(root, cfg)
+    require(profile is not None, "本机封面资料已变化，请重试。")
+    return profile
+
+
+def cover_target(root, dest, spec):
+    """Both publication and temporary Word files must stay outside Git."""
+    name = (dest / Path(spec["docx"]).name).relative_to(root).as_posix()
+    literal = ":(top,icase,literal)" + name
+    rule = git(root, "-c", "core.excludesFile=" + os.devnull, "-c", "core.quotepath=false",
+               "check-ignore", "--verbose", "--no-index", "--", name, allowed=(0, 1))
+    require(re.fullmatch(r"\.gitignore:[0-9]+:(?!\!)[^\n]+\t" + re.escape(name) + r"\r?\n?", rule)
+            and not git(root, "ls-files", "--cached", "-z", "--", literal)
+            and not git(root, "diff", "--cached", "--name-only", "--no-ext-diff",
+                        "--no-textconv", "--no-renames", "-z", "--", literal),
+            "本机封面仅可写入由项目 .gitignore 忽略且未跟踪、未暂存的 Word 位置。")
+
+
+def stage_cover(stage, cfg, edition, spec, profile):
+    """Called only after public checks and reading aids have been completed."""
+    from assemble_md import split_source_notes
+    manifest = stage / "manifest.json"
+    source = decode(read(manifest, private=True))
+    title = stage / public_path(source["title"])
+    raw = read(title, private=True).decode("utf-8-sig").replace("\r\n", "\n")
+    visible = strip_overview(split_source_notes(raw)[0], source["title"]).strip()
+    match = re.fullmatch(r"# ([^\n]+)\n\n## ([^\n]+)", visible)
+    require(match, "请核对公开稿的中英文题名。")
+    titles = tuple(value or fallback for value, fallback in zip(profile["titles"], match.groups()))
+    # Freeze all {title} filenames while the public title is still in place.
+    profiles = selected_profiles(source, cfg, None, True, root=stage)
+    require(profiles[edition]["docx"] == spec["docx"])
+    for key, output in profiles.items():
+        source["editions"][key]["docx"] = output["docx"]
+    manifest.write_bytes(encode(source))
+    local = dict(cfg, cover=profile["cover"], title_break_before={"zh":"auto", "en":"auto"},
+                 paths=dict(cfg["paths"], docx=spec["docx"]))
+    (stage / public_path(source["config"])).write_bytes(encode(local))
+    new = "# %s\n\n## %s" % titles
+    title.write_bytes((new + "\n").encode("utf-8"))
+    return visible.encode("utf-8"), new.encode("utf-8")
+
+
+def public_draft_hash(stage, spec, report, titles):
+    """Only the bilingual title may differ when upgrading an immutable public draft."""
+    if titles is None:
+        return report["draft_sha256"]
+    public, local = titles
+    draft = read(stage / spec["draft"], private=True)
+    require(digest(draft) == report["draft_sha256"] and draft.startswith(local + b"\n"),
+            "本机中英文题名与隔离合稿不一致，未发布。")
+    return digest(public + draft[len(local):])
+
+
+def checkpoint(value, assemble_only=False, *, complete=False, preview=False, public_cover=False):
+    require(not (assemble_only and public_cover), "--public-cover 仅用于 Word，合稿不会读取本机封面。")
     root = explicit(str(value))
     ordinary(root)
     root = root.resolve(strict=True)
@@ -398,8 +460,12 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         cfg, edition, spec, hashes = snapshot(root, stage, commit, complete=complete,
                                               source_manifest=source_manifest)
         tool = tool_version()
+        use_local = not (assemble_only or public_cover)
+        profile = load_cover(root, cfg) if use_local else None
         if preview:
             sealed = dict(inputs=dict(sorted(hashes.items())), tool=tool, complete=complete)
+            if profile:
+                sealed["cover"] = profile["fingerprint"]
             identity = digest(encode(sealed))
             binding = dict(snapshot=identity)
             schema = "thesis-preview/1"
@@ -411,6 +477,23 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         result = dict(ok=True, **binding, directory=dest.relative_to(root).as_posix(), complete=complete)
         manifest = dict(schema=schema, **binding, edition=edition, inputs=hashes, tool=tool,
                         complete=complete, editorial_scope="selected")
+
+        cover = dict(local_cover=bool(profile), stub_count=profile["stub_count"] if profile else 0)
+        if profile:
+            cover_target(root, dest, spec)
+            manifest["cover_sha256"] = digest(encode([identity, profile["fingerprint"]]))
+            notice = "已使用本机封面，Word 含本机资料，请勿公开分发。"
+            if cover["stub_count"]:
+                notice += f"其中 {cover['stub_count']} 项使用示例值，定稿前请核对。"
+        else:
+            notice = "仅合稿，未读取本机封面。" if assemble_only else "使用公开稿题名及空白封面。"
+        result.update(**cover, cover_notice=notice)
+
+        def verify_cover():
+            if use_local:
+                require(load_cover(root, cfg) == profile, "生成期间本机封面资料已变化，未发布。")
+            if profile:
+                cover_target(root, dest, spec)
 
         def verify_disk():
             preview_target(root)
@@ -430,7 +513,12 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         files = {}
         if old is not None:
             previous = decode(old)
-            require(all(previous.get(k) == v for k, v in manifest.items()),
+            if previous["mode"] == "word" and not assemble_only:
+                require(previous.get("local_cover", False) == bool(profile)
+                        and previous.get("cover_sha256") == manifest.get("cover_sha256"),
+                        "本机封面资料或封面选项已变化，原提交交付保持不变。请用 --preview 另存预览。")
+            require(all(previous.get(k) == v for k, v in manifest.items()
+                        if k != "cover_sha256"),
                     "本次输入或技能版本与已有交付不一致，未覆盖。")
             files = previous["outputs"]
             hidden = previous["hidden_sections"]
@@ -442,6 +530,10 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
                 if preview:
                     verify_disk()
                     require(saved() == old, "已有预览发生变化，请保留修改。")
+                verify_cover()
+                if assemble_only and previous.get("local_cover"):
+                    result.update(local_cover=True, stub_count=previous["stub_count"],
+                                  cover_notice="已有 Word 含本机封面，本次仅复用交付，未读取本机档案。")
                 return dict(result, status="reused", mode=previous["mode"])
             require(Path(spec["draft"]).name in files)
         templates = {} if assemble_only else stage_templates(root, stage, cfg)
@@ -460,7 +552,11 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         hidden = [] if complete else list(build_scope.HIDDEN)
         require(not old or hidden == result["hidden_sections"], "两次构建的隐藏项不同，未追加。")
         result["hidden_sections"] = manifest["hidden_sections"] = hidden
+        manifest.update(cover)
+        verify_cover()
+        titles = stage_cover(stage, cfg, edition, spec, profile) if profile else None
         report = export(stage, edition, assemble_only)
+        verify_cover()
         if report.get("reference_warnings"):
             manifest["reference_warnings"] = result["reference_warnings"] = report["reference_warnings"]
         stats = {f: read(stage / STATS_DIR / f, private=True) for f in STATS}
@@ -468,17 +564,21 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         content = read(stage / spec[key], private=True)
         require(digest(content) == report["sha256" if assemble_only else "docx_sha256"])
         mode = manifest["mode"]
+        draft_sha = report["sha256"] if assemble_only else public_draft_hash(stage, spec, report, titles)
         if old:
-            require(files[Path(spec["draft"]).name] == report["draft_sha256"]
+            require(files[Path(spec["draft"]).name] == draft_sha
                     and all(files[f] == digest(data) for f, data in stats.items()),
                     "新旧统计、提纲、概览、图件说明或合稿不一致，未追加。")
         files.update({f: digest(data) for f, data in stats.items()})
         files[name] = digest(content)
         manifest.update(templates=templates, outputs=files, abstracts=report["abstracts"],
                         counts=decode(stats["chapters.json"])["summary"][edition],
-                        draft_sha256=report["sha256" if assemble_only else "draft_sha256"],
+                        draft_sha256=draft_sha,
                         scope="仅离线装配与统计，未生成 Word。" if assemble_only else
                               "离线 Word 结构、图件和字数核对，未渲染、分页或刷新域。")
+        if profile:
+            manifest.update(word_draft_sha256=report["draft_sha256"])
+            manifest["scope"] += notice
         if hidden:
             manifest["scope"] += "已隐藏" + "、".join(hidden) + "。检查、统计、提纲、笔记和图件说明仅覆盖本版内容。"
         else:
@@ -502,6 +602,8 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
         pending = build / (".checkpoint-" + uuid4().hex)
         pending.mkdir()
         try:
+            if profile and not old:
+                cover_target(root, pending, spec)
             write(pending / SUMMARY, encode(manifest))
             for filename, data in diagnostics.items():
                 write(pending / filename, data)
@@ -511,6 +613,7 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False):
             if preview:
                 verify_disk()
                 require(saved() == old, "预览目录有变化，未发布。")
+            verify_cover()
             if old:
                 upgrade(dest, pending, old, name, content, diagnostics)
             else:
@@ -540,11 +643,13 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", required=True)
     parser.add_argument("--assemble-only", action="store_true")
+    parser.add_argument("--public-cover", action="store_true", help="仅 Word，使用公开题名和空白封面，不读取本机档案")
     parser.add_argument("--complete", action="store_true", help="不隐藏图表目录、符号表、缩略词表和附录")
     parser.add_argument("--preview", action="store_true", help="预览磁盘稿至 build/preview/<快照前12位>，不更新版本索引")
     args = parser.parse_args(argv)
     try:
-        result = checkpoint(args.root, args.assemble_only, complete=args.complete, preview=args.preview)
+        result = checkpoint(args.root, args.assemble_only, complete=args.complete, preview=args.preview,
+                            public_cover=args.public_cover)
         if not args.preview:
             result["index"] = publish_index(args.root)
     except Refusal as err:

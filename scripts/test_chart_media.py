@@ -43,7 +43,7 @@ class NativeChartTests(unittest.TestCase):
         self.config = dict(image_max_mm=[150, 130])
         self.parts = self.fixture((None,"svg"))
 
-    def fixture(self, assets):
+    def fixture(self, assets, mode='relative_percent', chart_kind=None, style='print'):
         pkg = Package("示例")
         doc = ET.Element(W+'document')
         body = child(doc, 'body')
@@ -52,7 +52,9 @@ class NativeChartTests(unittest.TestCase):
         for i,kind in enumerate(assets, 1):
             path = self.root/f'figure{i}.{kind or "svg"}'
             filenames.append(path)
-            marker = MARKER
+            marker = MARKER.replace('relative_percent',mode).replace('"print"',f'"{style}"')
+            if chart_kind:
+                marker = marker.replace('"style":',f'"kind":"{chart_kind}","style":')
             if kind == 'csv':
                 path.write_text('类别,长度,面积\n起点,100,80\n方案甲,90,78\n', encoding='utf8')
             elif kind == 'xlsx':
@@ -100,6 +102,39 @@ class NativeChartTests(unittest.TestCase):
         self.assertFalse(any(n.startswith('word/media/figure2') for n in self.parts))
         self.assertEqual(self.parts[BOOK][:2], b'PK')
 
+    def test_relative_chart_range_retains_workbook_baseline(self):
+        from io import BytesIO
+        from media_audit import chart_ranges
+        spec = chart_specs(self.md,base=self.root)['1-2']
+        plot = ET.fromstring(self.parts[MAIN])
+        with ZipFile(BytesIO(self.parts[BOOK])) as book:
+            sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+        counts = chart_ranges(plot,sheet,spec)
+        self.assertEqual(counts,dict(workbook_data_rows=3,chart_first_row=3,chart_points_per_series=2))
+        native = self.inspect(self.parts)['images'][1]
+        for k,v in counts.items():
+            self.assertEqual(native[k],v)
+        self.assertIn(b'Data!$A$3:$A$4',self.parts[MAIN])
+        self.assertIn(b'Data!$D$3:$D$4',self.parts[MAIN])
+        for old,new in [(b'Data!$A$3',b'Data!$A$2'),(b'Data!$D$3',b'Data!$D$2'),
+                        (b'<c:ptCount val="2"',b'<c:ptCount val="3"')]:
+            changed=self.parts[MAIN].replace(old,new)
+            with self.assertRaises(ValueError):
+                chart_ranges(ET.fromstring(changed),sheet,spec)
+        self.assertEqual(sheet.find(".//{*}c[@r='B2']/{*}v").text,'100')
+        baseline=sheet.find(".//{*}c[@r='D2']")
+        baseline.remove(baseline.find('{*}f'))
+        with self.assertRaises(ValueError):
+            chart_ranges(plot,sheet,spec)
+
+    def test_absolute_chart_keeps_first_category(self):
+        parts=self.fixture(('svg',),mode='values')
+        report=self.inspect(parts)
+        self.assertEqual(report['errors'],[])
+        native=report['images'][0]
+        self.assertEqual(native['chart_first_row'],2)
+        self.assertEqual(native['chart_points_per_series'],3)
+
     def test_native_only_and_missing_object(self):
         parts = self.fixture(('svg','svg'))
         result = self.inspect(parts)
@@ -139,6 +174,15 @@ class NativeChartTests(unittest.TestCase):
                 chart_specs(f'<!-- 分图 F1-1 rows=1,1 -->\n![（a）甲](a.{ext})\n![（b）乙](b.svg)\n**图1-1　比较**')
 
     def test_reading_copy_chart_dependency_scope(self):
+        for kind in ('column','line','bar'):
+            for mode in ('relative_percent','values'):
+                for style in ('mono','print'):
+                    with self.subTest(kind=kind,mode=mode,style=style):
+                        source = self.fixture((None,'svg'),mode,kind,style)
+                        self.assertEqual(self.inspect(source)['errors'],[])
+                        self.check_chart_copy(source,kind,mode)
+
+    def check_chart_copy(self, source, kind, mode):
         from io import BytesIO
         from reading_copy import transform, ReadingError, CONTENT, xml, parse, text as visible
         from test_reading_copy import fixture
@@ -146,19 +190,19 @@ class NativeChartTests(unittest.TestCase):
             parts = {n:z.read(n) for n in z.namelist()}
         doc = parse(parts[DOC])
         target = next(p for p in doc.iter(W+'p') if visible(p).startswith('ChapterOnly'))
-        native = parse(self.parts[DOC])
+        native = parse(source[DOC])
         drawing = list(native.iter(W+'drawing'))[-1]
         child(target,'r').append(drawing)
         parts[DOC] = xml(doc)
         refs = parse(parts[RELS])
-        refs.extend(r for r in parse(self.parts[RELS]) if r.get('Id')=='rChart2')
+        refs.extend(r for r in parse(source[RELS]) if r.get('Id')=='rChart2')
         parts[RELS] = xml(refs)
         types = parse(parts[CONTENT])
-        types.extend(r for r in parse(self.parts[CONTENT]) if r.get('Extension')=='rels' or
+        types.extend(r for r in parse(source[CONTENT]) if r.get('Extension')=='rels' or
                      r.get('PartName') in ('/'+MAIN,'/'+BOOK))
         parts[CONTENT] = xml(types)
         for n in (MAIN, BOOK, LINK):
-            parts[n] = self.parts[n]
+            parts[n] = source[n]
 
         def archive(mapping):
             out = BytesIO()
@@ -176,11 +220,39 @@ class NativeChartTests(unittest.TestCase):
                         self.assertEqual(z.read(key),parts[key])
                 self.assertEqual(b'rChart2' in z.read(RELS),retained)
                 self.assertEqual(BOOK.encode() in z.read(CONTENT),retained)
-        for key,data in [(BOOK,parts[BOOK]+b' '),(MAIN,parts[MAIN]+b' '),
+        if kind=='line':
+            altered=parts[MAIN].replace(b'<c:smooth val="0"', b'<c:smooth val="1"')
+        else:
+            before,after=(b'col',b'bar') if kind=='column' else (b'bar',b'col')
+            altered=parts[MAIN].replace(b'<c:barDir val="'+before+b'"',b'<c:barDir val="'+after+b'"')
+        self.assertNotEqual(altered,parts[MAIN])
+        self.assertTrue(self.inspect({**source,MAIN:altered})['errors'])
+        first,wrong=(b'3',b'2') if mode=='relative_percent' else (b'2',b'3')
+        for key,data in [(BOOK,parts[BOOK]+b' '),(MAIN,parts[MAIN]+b' '),(MAIN,altered),
+                         (MAIN,parts[MAIN].replace(b'Data!$A$'+first,b'Data!$A$'+wrong)),
                          (LINK,parts[LINK].replace(b'Target=',b'TargetMode="External" Target=')),
                          ('word/embeddings/data20.xlsx',parts[BOOK])]:
             with self.assertRaises(ReadingError):
                 transform(archive({**parts,key:data}),['appendices'])
+
+    def test_chart_type_and_direction_are_source_bound(self):
+        from io import BytesIO
+        from media_audit import chart_ranges
+        for kind in ('column','bar','line'):
+            parts=self.fixture(('csv','xlsx'),mode='values',chart_kind=kind)
+            self.assertEqual(self.inspect(parts)['errors'],[])
+            spec=chart_specs(self.md,base=self.root)['1-2']
+            self.assertEqual(spec['kind'],kind)
+            with ZipFile(BytesIO(parts[BOOK])) as book:
+                sheet=ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+            plot=ET.fromstring(parts[MAIN])
+            for other in {'column','bar','line'}-{kind}:
+                with self.assertRaises(ValueError):
+                    chart_ranges(plot,sheet,dict(spec,kind=other))
+            area=plot.find('.//{*}plotArea')
+            ET.SubElement(area,'{'+CHART+'}lineChart')
+            with self.assertRaises(ValueError):
+                chart_ranges(plot,sheet,spec)
 
     def test_without_charts(self):
         report = self.inspect(self.fixture((None,)))

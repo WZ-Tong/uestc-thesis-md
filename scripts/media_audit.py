@@ -1,6 +1,7 @@
 """Read-only inspection of caption ownership, layout, image parts and EMF records."""
 from collections import Counter
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -146,6 +147,66 @@ def check_grid(grid,expected,limit):
         require(ix==len(cols),'分图网格未填满')
     return slots
 
+def chart_layout(plot):
+    """Column and horizontal bar share an OOXML tag. Reject mixed plots."""
+    c='{'+CHART+'}'
+    areas=plot.findall(c+'chart/'+c+'plotArea')
+    require(len(areas)==1,'原生图表绘图区不唯一')
+    nodes=[node for node in areas[0] if node.tag.endswith('Chart')]
+    require(len(nodes)==1 and nodes[0].tag in (c+'barChart',c+'lineChart'),'原生图表类型不支持')
+    node=nodes[0]
+    dirs=node.findall(c+'barDir')
+    if node.tag==c+'lineChart':
+        require(not dirs,'折线图含无效方向')
+        kind='line'
+    else:
+        require(len(dirs)==1 and dirs[0].get('val') in ('bar','col'),'原生图表方向无效')
+        kind='bar' if dirs[0].get('val')=='bar' else 'column'
+    series=node.findall(c+'ser')
+    require(1<=len(series)<=255 and series==list(plot.iter(c+'ser')),'原生图表系列缺失或重复')
+    return kind,series
+
+def chart_ranges(plot,sheet,spec):
+    """Cross-check series against actual worksheet rows, including the unplotted baseline."""
+    c='{'+CHART+'}'
+    x='{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+    rows=sheet.findall(x+'sheetData/'+x+'row')
+    kind,series=chart_layout(plot)
+    require(kind==spec.get('kind','column'),'原生图表类型或方向与源稿不一致')
+    n=len(spec['series'])
+    relative=spec['mode']=='relative_percent'
+    first=3 if relative else 2
+    last=len(spec['categories'])+1
+    require(first<=last==len(rows) and len(series)==n and
+            all(len(row)==1+n*(1+relative) for row in rows),'原生图表与数据表行列数不符')
+    categories=[row[0].findtext(x+'is/'+x+'t') for row in rows[1:]]
+    require(categories==spec['categories'],'工作簿中的基准或分类与源数据不符')
+
+    def verify(ref,kind,column,values):
+        expected=f'Data!${column}${first}:${column}${last}'
+        require(ref is not None and ref.findtext(c+'f')==expected,'原生图表引用了错误的工作表范围')
+        cache=ref.find(c+kind+'Cache')
+        require(cache is not None and cache.find(c+'ptCount') is not None,'图表缓存缺失')
+        points=cache.findall(c+'pt')
+        require(cache.find(c+'ptCount').get('val')==str(len(values)) and
+                [(p.get('idx'),p.findtext(c+'v')) for p in points]==
+                [(str(i),v) for i,v in enumerate(values)],'图表缓存点数、下标或数值与工作簿不符')
+
+    for j,entry in enumerate(series,1):
+        col=j+n if relative else j
+        name=rows[0][col].get('r','').removesuffix('1')
+        require(re.fullmatch('[A-Z]+',name),'图表工作簿列标无效')
+        require([row[j].findtext(x+'v') for row in rows[1:]]==
+                [str(v) for v in spec['series'][j-1]['values']],'工作簿原值与图表数据源不符')
+        if relative:
+            require(all(row[col].find(x+'f') is not None for row in rows[1:]),
+                    '工作簿基准或相对变化率公式缺失')
+        verify(entry.find(c+'cat/'+c+'strRef'),'str','A',categories[first-2:])
+        verify(entry.find(c+'val/'+c+'numRef'),'num',name,
+               [row[col].findtext(x+'v') for row in rows[first-1:]])
+    return dict(workbook_data_rows=last-1,chart_first_row=first,chart_points_per_series=last-first+1)
+
+
 def inspect_media(docx,source,body,md,targets,config,specs=None):
     from word_media import image_path,dimensions,measured,CHART_FILES
     from word_chart import chart_parts,chart_specs
@@ -191,7 +252,10 @@ def inspect_media(docx,source,body,md,targets,config,specs=None):
                 checked_parts.add(part)
             require(inline.find(WP+'extent').attrib==dict(zip(('cx','cy'),(str(round(n*36000)) for n in expected_mm))),
                     '原生图表显示尺寸不符')
-            return dict(native_chart=True,chart_part=main,workbook=book,
+            with ZipFile(BytesIO(expected[book])) as embedded:
+                sheet=ET.fromstring(embedded.read('xl/worksheets/sheet1.xml'))
+            counts=chart_ranges(ET.fromstring(expected[main]),sheet,spec)
+            return dict(native_chart=True,chart_part=main,workbook=book,**counts,
                         workbook_sha256=sha256(expected[book]).hexdigest())
 
         def read_part(rid,kind):
