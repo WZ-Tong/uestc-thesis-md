@@ -17,10 +17,17 @@ REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 PACKAGE = 'http://schemas.openxmlformats.org/package/2006/relationships'
 TYPES = 'http://schemas.openxmlformats.org/package/2006/content-types'
 MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.'
-PALETTE = ('214568', '438E86', 'F1C578')
+PALETTE = ('287CD8', 'F26A59', 'F8CB43')
+_ACCENTS = ('6BD692', '653F77', 'CBEAF4')
+_AREA_PALETTE = (PALETTE[0], PALETTE[2], 'F76E5C')
+_AREA_ALPHA = 67000
 MONO = ('323232', '868686', 'D8D8D8')
 LINE_MONO = ('202020', '5C5C5C', '999999')
-LINE_PALETTE = ('214568', '177866', 'C28413')
+LINE_PALETTE = ('2278D7', 'EA5D4B', 'DBA512')
+# Reproduce archived native charts without sampling any of their rendered colors.
+_OLD_FILL = ('214568', '438E86', 'F1C578')
+_OLD_LINE = ('214568', '177866', 'C28413')
+_OLD_ACCENTS = ('A885C4', 'A84A23', 'DCE7EC')
 
 
 SECTORS = ('pie', 'doughnut')
@@ -37,10 +44,13 @@ def palette(kind, style):
     """Return shape colors in series order, or category order for sectors."""
     if kind in ('line', 'scatter'):
         colors = LINE_MONO if style == 'mono' else LINE_PALETTE
+    elif kind == 'area' and style == 'print':
+        # Put the lightest color second so it stays visible over the blue.
+        colors = _AREA_PALETTE
     else:
         colors = MONO if style == 'mono' else PALETTE
     return colors + (('595959', 'B8B8B8', '111111') if style == 'mono'
-                     else ('A885C4', 'A84A23', 'DCE7EC'))
+                     else _ACCENTS)
 
 
 # The extension stores only author-selected appearance options, never data.
@@ -90,10 +100,14 @@ def _appearance(options, kind, count):
     return result
 
 
-def _extension(spec):
+def _extension(spec, legacy):
+    # The first exporter had no palette attribute. Only auto-colored print
+    # charts change. User palettes and monochrome charts keep identical XML.
+    default_color = spec.get('style', 'print') == 'print' and 'colors' not in spec
+    version = ' palette="2"' if default_color and not legacy else ''
     options = json.dumps(_appearance(spec, spec.get('kind', 'column'), None),
                          sort_keys=True, separators=(',', ':'))
-    return (f'<c:extLst><c:ext uri="{_GUID}"><wc:appearance xmlns:wc="{_OPTS}">'
+    return (f'<c:extLst><c:ext uri="{_GUID}"><wc:appearance xmlns:wc="{_OPTS}"{version}>'
             f'{options}</wc:appearance></c:ext></c:extLst>')
 
 
@@ -103,7 +117,7 @@ def read_options(plot):
     ext = plot.findall(c+'extLst/'+c+'ext')
     if (len(plot.findall(c+'extLst')) != 1 or len(ext) != 1 or len(ext[0]) != 1
             or ext[0].get('uri') != _GUID or ext[0][0].tag != '{'+_OPTS+'}appearance'
-            or len(ext[0][0]) or ext[0][0].attrib):
+            or len(ext[0][0]) or ext[0][0].attrib not in ({}, {'palette': '2'})):
         raise ValueError('缺少唯一的图表样式声明')
     try:
         options = json.loads(ext[0][0].text or '', object_pairs_hook=_object)
@@ -112,6 +126,8 @@ def read_options(plot):
     if (not isinstance(options, dict) or 'style' not in options
             or set(options) - {'style', 'colors', 'patterns'}):
         raise ValueError('图表样式声明字段错误')
+    if ext[0][0].attrib and (options['style'] != 'print' or 'colors' in options):
+        raise ValueError('只有默认彩色图表可声明色板版本')
     area = plot.find(c+'chart/'+c+'plotArea')
     graphs = [] if area is None else [el for el in area if el.tag.endswith('Chart')]
     if len(graphs) != 1:
@@ -126,7 +142,7 @@ def read_options(plot):
     return _appearance(options, kind, count)
 
 
-def _colors(spec):
+def _colors(spec, legacy=False):
     kind = spec.get('kind', 'column')
     count = len(spec['categories']) if kind in SECTORS else len(spec['series'])
     if 'colors' in spec:
@@ -134,7 +150,11 @@ def _colors(spec):
     if spec.get('style') == 'mono' and kind not in _MARKED:
         # Dark hatch foreground on white paper. Pattern identity carries the key.
         return tuple(f'{32 + 2*i:02X}' * 3 for i in range(count))
-    colors = list(palette(kind, spec.get('style', 'print'))[:count])
+    if legacy and spec.get('style', 'print') == 'print':
+        defaults = (_OLD_LINE if kind in _MARKED else _OLD_FILL) + _OLD_ACCENTS
+    else:
+        defaults = palette(kind, spec.get('style', 'print'))
+    colors = list(defaults[:count])
     if len(colors) < count:
         if spec.get('style') == 'mono':
             colors.extend(('484848', '747474', 'A6A6A6')[:count-len(colors)])
@@ -153,6 +173,12 @@ def _colors(spec):
     return tuple(colors)
 
 
+def _area_alpha(spec, legacy=False):
+    if spec.get('kind') != 'area' or _patterned(spec, 'area'):
+        return 100000
+    return 49000 if legacy or 'colors' in spec else _AREA_ALPHA
+
+
 def color_warnings(spec):
     """Check foreground luminance (0 is paper). Report positions only.
 
@@ -161,12 +187,15 @@ def color_warnings(spec):
     """
     _check(spec)
     kind = spec.get('kind', 'column')
-    opacity = 0.49 if kind == 'area' and not _patterned(spec, kind) else 1.0
+    opacity = _area_alpha(spec) / 100000
     gray = [255]
+    layers = [255]
     for color in _colors(spec):
         rgb = bytes.fromhex(color)
         y = sum(a*b for a, b in zip(rgb, (0.299, 0.587, 0.114)))
         gray.append(round(255 + opacity*(y-255)))
+        if opacity < 1:
+            layers.append(layers[-1] + opacity*(y-layers[-1]))
     warnings = []
     # Check the white paper first. For solid colors, keep the most recent
     # position at each gray level, favoring neighbors over distant pairs.
@@ -182,6 +211,11 @@ def color_warnings(spec):
                     break
                 warnings.append(dict(first=i, second=j, gap=abs(gray[i]-shade)))
             recent[shade] = j
+            # Compare adjacent outlines of overlapping translucent areas too.
+            if opacity < 1 and j > 1 and len(warnings) < 32:
+                gap = abs(round(layers[j])-round(layers[j-1]))
+                if gap < 25 and abs(gray[j]-gray[j-1]) >= 25:
+                    warnings.append(dict(first=j-1, second=j, gap=gap))
         if len(warnings) == 32:
             break
     return warnings
@@ -570,15 +604,15 @@ def _solid(color, alpha=100000):
     return f'<a:solidFill><a:srgbClr val="{color}">{opacity}</a:srgbClr></a:solidFill>'
 
 
-def _paint(colors, index, textured, area=False):
+def _paint(colors, index, textured, alpha=100000):
     if not textured:
-        return _solid(colors[index], 49000 if area else 100000)
+        return _solid(colors[index], alpha)
     return (f'<a:pattFill prst="{_PATTERNS[index]}">'
             f'<a:fgClr><a:srgbClr val="{colors[index]}"/></a:fgClr>'
             '<a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>')
 
 
-def _style(kind, index, colors, count, textured):
+def _style(kind, index, colors, count, textured, alpha):
     color = colors[index]
     if kind in _MARKED:
         marker, dash = _MARKS[index % len(_MARKS)]
@@ -595,13 +629,16 @@ def _style(kind, index, colors, count, textured):
             f'<a:ln w="12700">{_solid(edge)}</a:ln></c:spPr></c:dPt>'
             for i in range(count))
     if kind == 'area':
-        return (f'<c:spPr>{_paint(colors, index, textured, area=True)}'
-                f'<a:ln w="17780">{_solid(color)}</a:ln></c:spPr>')
+        edge = color
+        if alpha == _AREA_ALPHA:
+            edge = ''.join(f'{round(v * 0.72):02X}' for v in bytes.fromhex(color))
+        return (f'<c:spPr>{_paint(colors, index, textured, alpha)}'
+                f'<a:ln w="17780">{_solid(edge)}</a:ln></c:spPr>')
     return (f'<c:spPr>{_paint(colors, index, textured)}<a:ln w="7620">{_solid(outline)}</a:ln></c:spPr>'
             '<c:invertIfNegative val="0"/>')
 
 
-def _series(index, item, cats, rates, colors, kind, textured):
+def _series(index, item, cats, rates, colors, kind, textured, alpha):
     # Keep the baseline in the workbook while omitting it from references and caches.
     skip = 1 if rates else 0
 
@@ -621,7 +658,7 @@ def _series(index, item, cats, rates, colors, kind, textured):
     if kind in ('line', 'scatter'):
         coords += '<c:smooth val="0"/>'
     return (f'<c:ser><c:idx val="{index}"/><c:order val="{index}"/><c:tx>{name}</c:tx>'
-            f'{_style(kind, index, colors, len(values), textured)}{coords}</c:ser>')
+            f'{_style(kind, index, colors, len(values), textured, alpha)}{coords}</c:ser>')
 
 
 def _plot(kind, series):
@@ -680,11 +717,12 @@ def _axes(kind, spec, count):
             + _value_axis(2, spec['axis_title'], val_pos, crossing, between))
 
 
-def _chart(spec, rates):
+def _chart(spec, rates, legacy):
     kind = spec.get('kind', 'column')
-    colors = _colors(spec)
+    colors = _colors(spec, legacy)
     textured = _patterned(spec, kind)
-    series = ''.join(_series(i, item, spec['categories'], rates, colors, kind, textured)
+    alpha = _area_alpha(spec, legacy)
+    series = ''.join(_series(i, item, spec['categories'], rates, colors, kind, textured, alpha)
                      for i, item in enumerate(spec['series']))
     title = (_title(spec['axis_title']) + '<c:autoTitleDeleted val="0"/>'
              if kind in SECTORS else '<c:autoTitleDeleted val="1"/>')
@@ -695,7 +733,7 @@ def _chart(spec, rates):
         f'<c:plotArea><c:layout/>{_plot(kind, series)}{axes}{NO_BORDER}</c:plotArea>'
         '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
         f'<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>{NO_BORDER}'
-        f'<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>{_extension(spec)}</c:chartSpace>')
+        f'<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>{_extension(spec, legacy)}</c:chartSpace>')
 
 
 def zero_warnings(spec):
@@ -711,6 +749,17 @@ def zero_warnings(spec):
 
 def chart_parts(spec, ident):
     """Return the three OPC parts. All embedded targets use package-relative paths."""
+    return _parts(spec, ident, legacy=False)
+
+
+def archived_chart_parts(spec, ident, plot):
+    """Rebuild using only a recognized declaration. The caller must compare all bytes."""
+    read_options(plot)
+    declaration = plot.find(f'{{{CHART}}}extLst/{{{CHART}}}ext/{{{_OPTS}}}appearance')
+    return _parts(spec, ident, legacy='palette' not in declaration.attrib)
+
+
+def _parts(spec, ident, legacy):
     if type(ident) is not int or ident < 1:
         raise ValueError('图表编号须为正整数')
     _check(spec)
@@ -718,7 +767,7 @@ def chart_parts(spec, ident):
     if spec['mode'] == 'relative_percent':
         rates = [_percentages(item['values']) for item in spec['series']]
     return {
-        f'word/charts/chart{ident}.xml': _chart(spec, rates),
+        f'word/charts/chart{ident}.xml': _chart(spec, rates, legacy),
         f'word/charts/_rels/chart{ident}.xml.rels': _rels(
             ('package', f'../embeddings/data{ident}.xlsx')),
         f'word/embeddings/data{ident}.xlsx': _workbook(spec, rates),

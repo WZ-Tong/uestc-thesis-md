@@ -232,7 +232,7 @@ CHART_PART = re.compile(r'word/(?:charts/(?:chart[1-9][0-9]*\.xml|_rels/chart[1-
 
 def verified_charts(archive, doc):
     """Only keep self-contained chart triples reproducible by this exporter."""
-    from word_chart import CHART, SHEET, REL, chart_parts, read_options
+    from word_chart import CHART, SHEET, REL, archived_chart_parts, read_options
     from media_audit import chart_layout, chart_ranges, chart_titles
     chart, sheet = ('{'+ns+'}' for ns in (CHART, SHEET))
     parts = {name for name in archive.namelist() if name.startswith(CHART_DIR)}
@@ -295,7 +295,7 @@ def verified_charts(archive, doc):
             spec['x_title'] = x_title
         # Categories come from the full worksheet. A relative chart omits its baseline only in the plot.
         chart_ranges(plot,data,spec)
-        expected = chart_parts(spec,ident)
+        expected = archived_chart_parts(spec,ident,plot)
         check(set(expected)=={main, workbook, link})
         check(all(archive.read(path)==contents for path,contents in expected.items()))
         result[rid] = set(expected)

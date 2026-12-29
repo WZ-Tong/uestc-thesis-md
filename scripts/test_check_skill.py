@@ -1,9 +1,10 @@
-"""Run against synthetic distributions only. No Word, network, or real profile."""
+"""Check synthetic distributions and the shipped README. No Word, network, or real profile."""
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 import json
 import word_config as wc
 from pathlib import Path
+import re
 import struct
 from tempfile import TemporaryDirectory
 import unittest
@@ -20,6 +21,55 @@ def png(width=1):
     return (b"\x89PNG\r\n\x1a\n"
             + block(b"IHDR", struct.pack(">II5B", width, 1, 8, 0, 0, 0, 0))
             + block(b"IDAT", zlib.compress(b"\0\xff")) + block(b"IEND", b""))
+
+
+class ReadmeLayoutTest(unittest.TestCase):
+    def test_gallery_and_collapsed_guides(self):
+        """Check the distributed homepage without a renderer or a fixed gallery size."""
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "README.md").read_text("utf-8-sig")
+        lines = ["", *source.splitlines(), ""]
+        groups = {}
+        owner = None
+        # A blank line after the summary ends GFM's raw HTML block before Markdown resumes.
+        for i, line in enumerate(lines):
+            if re.search(r"</?details\b", line, re.I):
+                if line == "</details>":
+                    self.assertIsNotNone(owner, i)
+                    groups[owner] = (start, i)
+                    owner = None
+                    continue
+                self.assertEqual(line, "<details>", i)  # No open attribute, even open="false".
+                self.assertIsNone(owner, i)
+                summary = re.fullmatch(r"<summary>(.+)</summary>", lines[i + 1])
+                self.assertIsNotNone(summary, i)
+                owner = re.sub(r"</?strong>", "", summary[1]).split(" · ")[0]
+                self.assertNotIn(owner, groups)
+                self.assertEqual(lines[i + 2], "")
+                start = i + 2
+        self.assertIsNone(owner)
+        self.assertTrue({"操作说明", "对话示例", "统一查看器", "写作概览", "分版与统计", "检查记录"} <= groups.keys())
+        start, end = groups["统一查看器"]
+        self.assertIn("build/index.html", "\n".join(lines[start:end]))
+
+        auxiliary = {"outline.png": "写作概览", "directory.png": "写作概览", "captions.png": "写作概览",
+                     "chapter-stats.png": "分版与统计", "body-stats.png": "检查记录", "word-audit.png": "检查记录"}
+        shots = {p.name for p in (root / check_skill.GALLERY).glob("*.png")}
+        self.assertTrue(auxiliary.keys() < shots)
+        seen = []
+        for i, target, image in check_skill.markdown(source)[1]:
+            if not image or not target.startswith(check_skill.GALLERY):
+                continue
+            name = Path(target).name
+            seen.append(name)
+            with self.subTest(screenshot=name, line=i):
+                # A single linked image in its own paragraph, never a table cell.
+                path = re.escape(target)
+                self.assertRegex(lines[i], rf"^\[!\[[^\]]+\]\({path}\)\]\({path}\)$")
+                self.assertEqual((lines[i-1], lines[i+1]), ("", ""))
+                group = next((key for key, (a, b) in groups.items() if a < i < b), None)
+                self.assertEqual(group, auxiliary.get(name))
+        self.assertCountEqual(seen, shots)
 
 
 class SkillTest(unittest.TestCase):

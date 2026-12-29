@@ -132,6 +132,47 @@ class TestWordChart(unittest.TestCase):
                 for color in custom['colors']:
                     self.assertIsNotNone(chart.find(f'.//a:srgbClr[@val="{color[1:]}"]', ns))
 
+    def test_default_palette_and_version(self):
+        for kind, expected in [('column', ['287CD8', 'F26A59', 'F8CB43']),
+                               ('line', ['2278D7', 'EA5D4B', 'DBA512']),
+                               ('scatter', ['2278D7', 'EA5D4B', 'DBA512'])]:
+            spec = dict(example(), kind=kind, categories=['1', '2', '3'], mode='values')
+            if kind == 'scatter':
+                spec['x_title'] = '室外温度（℃）'
+            chart = chart_parts(spec, 1)['word/charts/chart1.xml']
+            self.assertIn(b' palette="2"', chart)
+            for color in expected:
+                self.assertIn(color.encode(), chart)
+            for override in (dict(style='mono'), dict(colors=['#111111', '#888888', '#CCCCCC'])):
+                stable = chart_parts(dict(spec, **override), 1)['word/charts/chart1.xml']
+                self.assertNotIn(b' palette=', stable)
+        spec = dict(example(), kind='area', series=example()['series'][:2])
+        self.assertEqual(color_warnings(spec), [])
+        for kind in ('pie', 'doughnut'):
+            spec = dict(example(), kind=kind, mode='values', categories=list('abcdef'),
+                        series=[dict(name='册数', values=[3, 2, 4, 1, 5, 2])])
+            self.assertEqual(color_warnings(spec), [])
+
+    def test_area_overlap_on_paper(self):
+        spec = dict(example(), kind='area', series=example()['series'][:2])
+        root = ET.fromstring(chart_parts(spec, 1)['word/charts/chart1.xml'])
+        ns = {'c': CHART, 'a': DRAW}
+        layers = [255]
+        for ser in root.findall('.//c:ser', ns):
+            fill = ser.find('c:spPr/a:solidFill/a:srgbClr', ns)
+            edge = ser.find('c:spPr/a:ln/a:solidFill/a:srgbClr', ns)
+            self.assertNotEqual(fill.get('val'), edge.get('val'))
+            rgb = bytes.fromhex(fill.get('val'))
+            y = sum(v*w for v, w in zip(rgb, (0.299, 0.587, 0.114)))
+            alpha = int(fill.find('a:alpha', ns).get('val')) / 100000
+            self.assertEqual(alpha, 0.67)
+            layers.append(layers[-1] + (y-layers[-1])*alpha)
+        self.assertGreaterEqual(abs(layers[2] - layers[1]), 25)
+        # Individually distinct against paper, but too similar where they overlap.
+        custom = dict(spec, colors=['#304D6B','#E7AA88'])
+        self.assertIn(b'<a:alpha val="49000"', chart_parts(custom, 1)['word/charts/chart1.xml'])
+        self.assertEqual(color_warnings(custom), [dict(first=1, second=2, gap=10)])
+
     def test_color_checks_and_warning_limits(self):
         for opts in [dict(style='mono', patterns=False), dict(kind='line', patterns=True),
                      dict(colors=['#00ffff', '#00FFFF', '#111111']), dict(patterns=1),

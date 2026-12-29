@@ -271,6 +271,25 @@ class NativeChartTests(unittest.TestCase):
             with self.assertRaises(ReadingError):
                 transform(archive({**parts,key:data}),['appendices'])
 
+    def test_reading_copy_accepts_only_exact_legacy_palette(self):
+        version = b' palette="2"'
+        for kind in ('column','line','pie','scatter'):
+            with self.subTest(kind=kind):
+                source = self.fixture(('svg','svg'),'values',kind)
+                current = source[MAIN]
+                self.assertIn(version, current)
+                # Encode the known prior fixture independently of the current renderer.
+                colors = ((b'2278D7', b'214568'), (b'EA5D4B', b'177866')) if kind in ('line','scatter') else (
+                    (b'287CD8', b'214568'), (b'F26A59', b'438E86'), (b'F8CB43', b'F1C578'))
+                prior = current.replace(version,b'')
+                for new, old in colors:
+                    prior = prior.replace(new,old)
+                self.assertNotIn(version, prior)
+                edits = [prior.replace(b'214568',b'224568'), current.replace(version,b''),
+                         current.replace(version,b' palette="3"'),
+                         current.replace(colors[0][0],colors[0][1])]
+                self.check_chart_copy({**source,MAIN:prior},kind,'values',edits)
+
     def test_visual_styles_remain_bound_to_chart_and_workbook(self):
         from word_chart import read_options
         for kind in KINDS:
