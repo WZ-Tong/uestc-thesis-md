@@ -10,7 +10,7 @@
     "author": "【示例】范小样",
     "supervisor_name": "【示例】顾知行",
     "supervisor_title": "【示例】教授",
-    "school": "【示例】微电子与集成电路学院",
+    "college_zh": "【示例】微电子与集成电路学院",
     "date_submit": "【示例】2030年4月10日",
     "date_defense": "【示例】2030年5月18日",
     "date_award": "【示例】2030年6月25日",
@@ -20,6 +20,6 @@
     "discipline_en_2": "【示例】and Technology",
     "author_en": "【示例】Xiaoyang Fan",
     "supervisor_en": "【示例】Prof. Zhixing Gu",
-    "school_en": "【示例】School of Microelectronics and Integrated Circuits"
+    "college_en": "【示例】School of Microelectronics and Integrated Circuits"
   }
 }

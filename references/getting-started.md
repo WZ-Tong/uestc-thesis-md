@@ -142,6 +142,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
    ├─ index.html               跨版本查阅入口，随 Git 保存
    ├─ index.json               本机机器索引
    ├─ data.js                  离线查阅数据，不提交
+   ├─ overview/                 按需生成的工作稿提纲与概述
    ├─ profile.example.json     本机虚构示例，不填写、不提交
    └─ <提交号前12位>/           每次提交独立保留
 ~~~

@@ -136,6 +136,87 @@ class ProjectTest(unittest.TestCase):
             main(["--manifest", str(self.file), *args])
         return out.getvalue()
 
+    def build_fixture(self):
+        for row in self.data["body"]:
+            if row["kind"] in ("chapter", "appendix"):
+                parent = "chapters" if row["kind"] == "chapter" else "appendices"
+                file = self.root / row["file"]
+                row["file"] = f"source/{parent}/{file.name}"
+                new = self.root / row["file"]
+                new.parent.mkdir(parents=True, exist_ok=True)
+                file.rename(new)
+        self.chapter = self.root / self.data["body"][0]["file"]
+        self.data["outline"] = {"front":[dict(heading="# 题名", summary="公开概述", plan=["待确认"])]}
+        self.save()
+
+    def test_build_working_overview_reuse_and_uncommitted_changes(self):
+        self.build_fixture()
+        build = self.root / "build"
+        prior = build/"0123456789ab"
+        prior.mkdir(parents=True)
+        (prior/"outline.md").write_bytes(b"older")
+        (build/"index.html").write_bytes(b"custom")
+        first = json.loads(self.cli("--build"))
+        self.assertEqual(first["status"], "created")
+        self.assertRegex(first["outline"], r"^build/overview/[0-9a-f]{12}/outline[.]md$")
+        outline_path = self.root/first["outline"]
+        self.assertEqual(outline_path.read_bytes(), outline(self.file).encode())
+        notes = json.loads((self.root/first["notes"]).read_bytes())
+        self.assertEqual(notes["schema"], "thesis-notes/1")
+        self.assertEqual(len(notes["sections"]), first["sections"])
+        self.assertEqual(notes["sections"][0]["plan"], ["待确认"])
+        self.assertEqual(notes["sections"][2]["start"], 3)
+        self.assertEqual(notes["sections"][2]["overview"], ["模型介绍","适用条件"])
+        self.assertIn("ABC", notes["sections"][2]["plan"][0])
+        self.assertNotIn("ABC", outline_path.read_text("utf8"))
+        self.assertEqual(json.loads(self.cli("--build", "--json")), dict(first, status="reused"))
+        self.chapter.write_text(CHAPTER.replace("ABC","XYZ"),"utf8")
+        later = json.loads(self.cli("--build"))
+        self.assertNotEqual(first["notes"], later["notes"])
+        self.assertIn("XYZ", (self.root/later["notes"]).read_text("utf8"))
+        self.assertIn("ABC", (self.root/first["notes"]).read_text("utf8"))
+        self.assertEqual((prior/"outline.md").read_bytes(), b"older")
+        self.assertEqual((build/"index.html").read_bytes(), b"custom")
+        self.assertEqual({p.name for p in build.iterdir()}, {prior.name, "index.html", "overview"})
+
+    def test_build_preserves_edits_and_incomplete_snapshots(self):
+        self.build_fixture()
+        first = json.loads(self.cli("--build"))
+        file = self.root/first["outline"]
+        file.write_bytes(b"manual")
+        with self.assertRaises(SystemExit):
+            self.cli("--build")
+        self.assertEqual(file.read_bytes(), b"manual")
+        file.unlink()
+        with self.assertRaises(SystemExit):
+            self.cli("--build")
+        self.assertFalse(file.exists())
+
+    def test_build_rejects_options_escape_and_link(self):
+        self.build_fixture()
+        for arg in ("--section","--query","--output"):
+            with self.assertRaises(SystemExit):
+                self.cli("--build",arg,"x")
+        name = self.data["body"][0]["file"]
+        self.data["body"][0]["file"] = "../outside.md"
+        self.save()
+        with self.assertRaises(SystemExit):
+            self.cli("--build")
+        self.data["body"][0]["file"] = name
+        self.save()
+        outside = self.root.parent/"outside"
+        outside.mkdir()
+        try:
+            (self.root/"build").symlink_to(outside, target_is_directory=True)
+        except OSError:
+            if os.name != "nt":
+                self.skipTest("No links available")
+            import _winapi
+            _winapi.CreateJunction(str(outside), str(self.root/"build"))
+        with self.assertRaises(SystemExit):
+            self.cli("--build")
+        self.assertEqual(list(outside.iterdir()), [])
+
     def test_manifest_is_explicit_even_in_existing_project(self):
         child = self.root / "child"
         child.mkdir()

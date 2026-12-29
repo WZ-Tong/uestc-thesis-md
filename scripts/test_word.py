@@ -299,7 +299,7 @@ def main():
         r=run('--strict-cover')
         check('short_title_single',r['cover_layout']['zh_title_lines']==[short_title])
         capacity={key:min(int(f['capacity_em']) for f in r['cover_layout']['fields'] if f['key']==key)
-                  for key in ("title_zh","author","school","discipline_en_1","school_en")}
+                  for key in ("title_zh","author","college_zh","discipline_en_1","college_en")}
         count=capacity["title_zh"]-2
         two=unit*count+cases["split_token"]+unit*(count-3)
         source.write_text(short.replace('# '+short_title+'\n','# '+two+'\n',1),encoding='utf8')

@@ -58,7 +58,7 @@
       "author": true,
       "supervisor_name": true,
       "supervisor_title": true,
-      "school": true,
+      "college_zh": true,
       "date_submit": true,
       "date_defense": true,
       "date_award": true,
@@ -68,7 +68,7 @@
       "discipline_en_2": false,
       "author_en": true,
       "supervisor_en": true,
-      "school_en": true
+      "college_en": true
     },
     "computed": {
       "supervisor_full": "{supervisor_name}　{supervisor_title}",
@@ -124,7 +124,7 @@
         "row": 12,
         "cell": 3,
         "paragraph": 1,
-        "key": "school"
+        "key": "college_zh"
       },
       {
         "page": 2,
@@ -285,7 +285,7 @@
         "row": 9,
         "cell": 2,
         "paragraph": 1,
-        "key": "school_en"
+        "key": "college_en"
       }
     ]
   }

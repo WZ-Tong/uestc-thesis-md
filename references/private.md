@@ -63,7 +63,9 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 在本机文本编辑器中打开 `profile.json`，用 UTF-8 保存。保留全部键及 JSON 层级，逐项替换双引号内包含【示例】的整个值。仅删除前缀会保留虚构内容。姓名、学号等示范值原样保留时也会被拒绝。若不需要英文专业第二行，将 `discipline_en_2` 改为 `""`。旧版空档案可对照上方示例填写，无需覆盖已有信息。学号等数字也用字符串，保留前导零。每项只填一行，不插制表符，不用「待填」「待补」代替必填信息。
 
-**题名**　填最外层的 `title_zh` 和 `title_en`，两项都必填，直接写题名，不加 Markdown 标题符。定稿改题时更新这两项即可。导出时在临时副本替换公开题名文件里的中英文题名，自动分行。公开稿保留旧题名或占位，摘要和正文中手写的旧题名不会随之替换，需另行核对。
+**题名**　填最外层的 `title_zh` 和 `title_en`，两项都必填，直接写题名，不加 Markdown 标题符。个人导出以这两项为准。若普通构建也要采用新题名，同步更新清单指定的题名分章和引用题名的提纲条目。导出时在临时副本替换公开题名文件里的中英文题名，自动分行。公开稿保留旧题名或占位，摘要和正文中手写的旧题名不会随之替换，需另行核对。
+
+**学院名称**　大学中英文校名已在模板中固定。按本人的培养单位填写学院正式名称，英文名称沿用学院官方写法，即使名称以 School 开头也填在 `college_en`。旧版档案只需在 `cover` 内把 `school` 改为 `college_zh`，把 `school_en` 改为 `college_en`。如新旧字段同时存在，先核对内容再保留新字段，切勿用示例覆盖实填信息。
 
 **封面与扉页**　展开 `cover`。按[模板字段](../assets/word/template.json)的 `cover_fields`，以下 19 项仅 `discipline_en_2` 可留空。其他工程以自己的 `template.required_fields` 和 `template.unfilled_tokens` 为准。按校方核定的内容和格式填写，未确认的项目请先核实。
 
@@ -73,7 +75,7 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 | 学号、作者姓名、英文姓名 | `student_id`、`author`、`author_en` |
 | 导师姓名、职称、英文栏 | `supervisor_name`、`supervisor_title`、`supervisor_en` |
 | 学科专业与英文专业 | `discipline`、`discipline_en_1`、`discipline_en_2`。可将完整英文名填在第一行，第二行留 `""` 以自动分行。 |
-| 培养单位中英文名称 | `school`、`school_en` |
+| 学院中文名、英文名 | `college_zh`、`college_en` |
 | 提交、答辩、授予日期 | `date_submit`、`date_defense`、`date_award` |
 | 答辩委员会主席、评阅人 | `chair`、`reviewers` |
 

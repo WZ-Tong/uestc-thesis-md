@@ -24,7 +24,7 @@ PROFILE = "profile.json"
 EXAMPLE = Path("build/profile.example.json")
 EXAMPLE_SOURCE = SCRIPTS.parent / "assets" / EXAMPLE.name
 MARK = "【示例】"
-# Common values (dates, school names, disciplines, titles and classifications) can be real.
+# Common values (dates, college names, disciplines, titles and classifications) can be real.
 DISTINCTIVE = {"title_zh", "title_en", "author", "author_en", "student_id",
                "supervisor_name", "supervisor_en", "chair", "reviewers"}
 USER_DIR = ".uestc"

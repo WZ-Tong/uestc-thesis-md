@@ -1,3 +1,10 @@
+# 23.0.0 学院名称与工作稿概述
+
+- 查最新概述或论文目录时，先用 [overview.py --build](references/overview.md#先构建再阅读) 生成或复用工作稿提纲与结构化概述，无需导出 Word。
+- 学院中文名和英文名分别使用 `cover.college_zh`、`cover.college_en`。大学校名由校方模板提供。
+- 已有档案需将 `cover.school` 改名为 `cover.college_zh`，将 `cover.school_en` 改名为 `cover.college_en`。只改键名，保留学院名称。详见[填写说明](references/private.md#2-填写题名和封面)。
+- 普通构建沿用公开题名，个人导出使用所选档案的中英文题名。
+
 # 22.1.0 自动列宽、作者示例与分主题写作指导
 
 - 默认自动分配列宽，优先保留数字和单位的完整性，尝试让短表保持在同页。可只给例外表格指定权重。章节检查也只按需启用。

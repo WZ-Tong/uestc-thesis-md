@@ -33,16 +33,46 @@ class WordConfigTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(encoded(obj))
 
-    def test_starter_reconstructs_original_field_values_and_order(self):
-        # Canonical serialization of the 21.7 public starter before preset extraction.
+    def test_starter_reconstructs_canonical_field_values_and_order(self):
+        # Canonical expanded preset including the two college fields.
         self.assertEqual(sha256(encoded(self.cfg)).hexdigest(),
-                         "a95dbfda08d48ebc057c1a6baff5ed74b42e6167a70d658e698f58db1df1781d")
+                         "ae86ce4b5336731383d3780a9896387674c8d3475a35313e5413ff047797d6c6")
         self.assertEqual(wc.split(self.cfg), {"word_config.json": self.raw})
         self.assertEqual(wc.dependencies(self.raw), [])
         self.assertEqual(len(self.cfg["cover"]), 19)
         self.assertFalse(any(self.cfg["cover"].values()))
         self.cfg["paths"].clear()
         self.assertTrue(wc.load(STARTER)["paths"])
+
+    def test_colleges_fill_the_two_template_cells_only(self):
+        from xml.etree import ElementTree as ET
+        from word_cover import W, fill_cover
+
+        colleges = {"college_zh": "合成学院", "college_en": "Sample College"}
+        tpl = self.cfg["template"]
+        self.assertLessEqual(colleges.keys(), set(tpl["required_fields"]))
+        self.assertEqual({s["key"]: (s["page"], s["row"], s["cell"], s["paragraph"])
+                          for s in tpl["slots"] if s["key"] in colleges},
+                         {"college_zh": (1, 12, 3, 1), "college_en": (3, 9, 2, 1)})
+        # Synthetic native tables exercise the actual writer without a Word template or renderer.
+        tables = [ET.Element(W + "tbl") for _ in range(3)]
+        values = {}
+        for page, table in enumerate(tables, 1):
+            for row in range(1, 21):
+                tr = ET.SubElement(table, W + "tr")
+                for cell in range(1, 5):
+                    tc = ET.SubElement(tr, W + "tc")
+                    ET.SubElement(ET.SubElement(tc, W + "tcPr"), W + "tcW", {W + "w": "14000"})
+                    for paragraph in (1, 2):
+                        p = ET.SubElement(tc, W + "p")
+                        ET.SubElement(p, W + "pPr")
+                        values[page, row, cell, paragraph] = ET.SubElement(ET.SubElement(p, W + "r"), W + "t")
+        values[1, 1, 1, 1].text = "电子科技大学"
+        self.cfg["cover"].update(colleges)
+        fill_cover(tables, self.cfg, "测试题名", "Sample Title")
+        self.assertEqual(values[1, 12, 3, 1].text, colleges["college_zh"])
+        self.assertEqual(values[3, 9, 2, 1].text, colleges["college_en"])
+        self.assertEqual(values[1, 1, 1, 1].text, "电子科技大学")
 
     def test_overrides_and_sidecars_restore_in_order(self):
         cfg = self.cfg

@@ -234,6 +234,54 @@ def markdown(rows):
     return "\n".join(lines)
 
 
+def build_overview(manifest):
+    """Snapshot public notes from the working files, independent of Git and the Word build."""
+    from hashlib import sha256
+    from private_export import Refusal, encode, explicit, ordinary, read, require, write
+    from section_notes import collect
+
+    try:
+        path = explicit(str(Path(manifest).expanduser()))
+        require(path.name == "manifest.json", "请指定工程根目录的 manifest.json。")
+        root = path.parent
+        # collect validates public source folders and rejects links before reading.
+        model = collect(root)
+        text = outline(path)
+        require(model == collect(root), "读取期间概述有变化，请重试。")
+        files = {"outline.md": text.encode("utf8"), "notes.json": encode(model)}
+        digest = sha256()
+        for name, data in files.items():
+            digest.update(name.encode())
+            digest.update(sha256(data).digest())
+        folder = root / "build" / "overview" / digest.hexdigest()[:12]
+        for parent in (root / "build", folder.parent):
+            if ordinary(parent, missing=True) is None:
+                parent.mkdir()
+            ordinary(parent)
+            require(parent.is_dir(), "概览输出目录被占用。")
+        if ordinary(folder, missing=True) is None:
+            folder.mkdir()
+            for name, data in files.items():
+                ordinary(folder)
+                write(folder / name, data)
+            status = "created"
+        else:
+            status = "reused"
+        message = ("已有概览被修改、目录不完整或含其他文件。请先另存并移走该目录再重试，"
+                   "也可去掉 --build 直接查阅。")
+        try:
+            ordinary(folder)
+            require(folder.is_dir() and {p.name for p in folder.iterdir()} == set(files)
+                    and all(read(folder / name, private=True) == data for name, data in files.items()), message)
+        except (Refusal, OSError):
+            raise ValueError(message) from None
+        dest = folder.relative_to(root).as_posix()
+        return dict(ok=True, status=status, sections=len(model["sections"]),
+                    outline=dest+"/outline.md", notes=dest+"/notes.json")
+    except Refusal as exc:
+        raise ValueError(str(exc)) from None
+
+
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--manifest", type=Path, required=True, help="显式指定当前稿件的清单路径")
@@ -241,8 +289,14 @@ def main(argv=None):
     cli.add_argument("--query", help="在标题、概述与写作提示中检索")
     cli.add_argument("--output", type=Path, help="稿件目录内的新文件，默认输出至终端")
     cli.add_argument("--json", action="store_true", help="输出带原文行号的 JSON 数组")
+    cli.add_argument("--build", action="store_true", help="从工作稿生成公开提纲和可检索的概述快照")
     args = cli.parse_args(argv)
+    if args.build and any(x is not None for x in (args.output, args.section, args.query)):
+        cli.error("--build 不能与 --section、--query 或 --output 同用")
     try:
+        if args.build:
+            print(json.dumps(build_overview(args.manifest), ensure_ascii=False))
+            return
         manifest = args.manifest.expanduser().resolve()
         root = manifest.parent
         paths, reserved = _sources(manifest)
@@ -261,7 +315,7 @@ def main(argv=None):
             out.parent.mkdir(parents=True, exist_ok=True)
             with out.open("x", encoding="utf-8", newline="\n") as stream:
                 stream.write(result)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
         cli.error(str(exc))
 
 

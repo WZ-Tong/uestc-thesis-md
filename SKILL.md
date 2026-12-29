@@ -9,6 +9,13 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 
 只使用 Harness 在上下文中直接给出的相邻两条用户消息时间或间隔。**超过24小时**、技能是可信的独立 Git 安装且允许联网更新时，按[本机技能更新](references/maintenance.md#本机技能更新)尝试快进更新。先读变更，再核对本地稿件适配，最后继续原任务。没有时间信息、时间不可靠或间隔不超过24小时就跳过。禁止为判断间隔读取系统时钟、运行取时命令、查询消息历史、查看文件时间或另存时间戳。
 
+## 最新概述、提纲和文章目录结构
+
+当用户说“检查最新 overview”“看 outline”“看看文章目录结构”时，默认指**磁盘工作稿**，包括已保存但未提交的修改。先按下节检查状态。获准查阅正文和附录时，在技能目录执行 `python -B -X utf8 scripts/overview.py --manifest "<论文根>/manifest.json" --build`，再按返回路径读提纲或结构化概述。无需先导出 Word 或提交。不要用 sed、awk、正则抓取标题或按文件名排序代替清单装配。
+
+- 具体操作见[先构建再阅读](references/overview.md#先构建再阅读)。指定提交或“最近一次构建”时查该版本快照。仅限只读或局部时按授权范围缩小操作。
+- 区分“论文目录结构”和“项目文件夹结构”。后者查工作目录和清单即可。
+
 ## 查阅构建与修改意见
 
 接手整个项目或准备改稿时，先运行 `python -B -X utf8 scripts/status.py --root "<论文根>" --json`，核对未暂存、暂存、未跟踪、冲突、近期标记意见和 `build_changes`。**Git 工作树干净也可能有人改过本机成品。** 先提示差异或未核实项，保护手改，再按[核对成品改动](references/intents.md#核对成品改动)处理。日常查状态不启动 Word，也不强制重建。只获准读局部时按限定范围处理。
@@ -37,6 +44,7 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 | --- | --- |
 | 只发技能名、给路径或“下一步呢” | 读接手入口，按现状推荐最值得做的一至三件事，说明理由。 |
 | `status`、现在啥情况、上次改到哪了 | 用 `scripts/status.py --root "<仓库根>" --json` 只读核对。区分最新提交、未提交稿与最近成品，不把缓存当远端实时状态。 |
+| 看最新概述、outline、论文目录或章节安排 | 先[生成当前提纲](references/overview.md#先构建再阅读)，再按层级和概述核对。给出工作稿或提交号、提纲路径和结论。 |
 | 把旧论文或已有仓库迁入 | 先[预览迁移](references/migration.md)，报告可映射内容、未识别部分和目标。只在授权后写入新目录，保持原稿。 |
 | 按分章计划或交接意见修改 | 核实要求，逐节修订正文、概述、计划与交接。 |
 | `build`、生成 Word、给我看现在的稿 | 在授权范围内[按目标版本编译](references/intents.md#生成稿件)，交付 Word、统计和核验摘要的实际绝对路径。 |
@@ -103,7 +111,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 - **文献与原件**　按[文献库](references/library.md)添加来源，使用 `[^ref-作者年份主题]` 复引。只让用到的条目参与当前版本的排序。附件只用于核查。题录尚未核实时用[显式文献占位](references/library.md#暂时无法核实的来源)。未知引用键需纠正。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
 - **版式与检查**　[按修改目标选择文件](references/word-config.md)。`word_config.json` 选择预设并记录本稿例外。默认自动分配列宽。只为例外表格保存权重。用概述核对结构，仅在要求自动检查指定标题时添加章节规则。不要把展开的默认值写回项目。
-- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。封面字段由技能预设定义，个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
+- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。大学校名由模板提供，学院使用 `cover.college_zh` 和 `cover.college_en`。个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
 - **协作与归档**　按[跨稿归档](references/iterations.md#跨稿共享与归档)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
 - **维护技能**　用[技能自检](references/maintenance.md)核对分发文件，无需打开论文。
 

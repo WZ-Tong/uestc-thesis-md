@@ -129,7 +129,8 @@ class PrivateTest(unittest.TestCase):
         data.update(title_zh="虚构测试题名", title_en="Synthetic Thesis")
         data["cover"] = dict.fromkeys(data["cover"], "X")
         data["cover"].update(author=SECRET if scope == "project" else OTHER,
-                             student_id="虚构学号", discipline_en_2="")
+                             student_id="虚构学号", discipline_en_2="",
+                             college_zh="合成学院", college_en="Sample College")
         write_json(path, data)
 
     def pin(self):
@@ -588,7 +589,8 @@ class PrivateTest(unittest.TestCase):
                 (alternate, "用户级", OTHER, SECRET, ("--out-dir", str(alternate)))):
             title, text, _ = self.checked_word(folder, label, args)
             self.assertEqual(title, "虚构测试题名")
-            for term in (author, "虚构学号", "虚构感谢。", "虚构成果。", title, "Synthetic Thesis"):
+            for term in (author, "虚构学号", "虚构感谢。", "虚构成果。", title, "Synthetic Thesis",
+                         "合成学院", "Sample College"):
                 self.assertIn(term, text)
             self.assertNotIn(excluded, text)
             self.assertNotIn(self.config["template"]["placeholder"], text)

@@ -2,6 +2,40 @@
 
 想查某节写到了哪里、有哪些待办时，用 `overview.py`。须获准读取**全部脱敏正文和附录**，因为它先读取这些文件，再筛选结果。只获准读一章时，直接打开指定分章或用[选章审读](review.md#选范围)。前后置材料只参与清单路径检查，不读其正文。
 
+## 先构建再阅读
+
+问“最新”默认看已保存的工作稿。无需先提交，也无需模板、个人档案或 Word。先按[状态检查](intents.md#只问进展)确认选对论文仓库，区分磁盘稿、暂存区、HEAD 和最近成品。工作稿构建使用工程根的 `manifest.json`，正文和附录放在 `source/chapters/`、`source/appendices/` 或清单同级的 `chapters/`、`appendices/`。单篇稿件或非标准分章目录先确认实际范围，不能直接套用这条命令。以下命令在技能安装目录运行。
+
+~~~powershell
+$root = (Resolve-Path -LiteralPath (Read-Host '论文仓库根的绝对路径')).Path
+$manifest = Join-Path $root 'manifest.json'
+$view = python -B -X utf8 scripts/overview.py --manifest $manifest --build | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $view.ok) { throw '请先检查清单、分章和现有概述目录。' }
+$outline = Join-Path $root $view.outline
+$notes = Join-Path $root $view.notes
+Get-Content -LiteralPath $outline -Encoding utf8
+~~~
+
+只查层级、范围或写作计划时，可把最后一行换成读取 `$notes`。以下例子在同一终端筛出正文的一、二级标题，保留清单顺序。
+
+~~~powershell
+$report = Get-Content -LiteralPath $notes -Encoding utf8 -Raw | ConvertFrom-Json
+$report.sections | Where-Object { $_.kind -eq 'chapter' -and $_.level -le 2 } |
+    Select-Object level,title,source,start,end
+~~~
+
+| 用户要看 | 读取与回答 |
+| --- | --- |
+| 最新提纲、outline | 读 `outline.md`。看版本差异、前置说明、各级标题与概述，不含内部计划。 |
+| 最新概述、overview、哪里待改 | 读 `notes.json` 的 `sections`，区分 `overview` 和 `plan`。按 `source`、`start`、`end` 回到获准分章核对。 |
+| 目录树、章节安排 | 顺序遍历 `sections`，用 `kind` 和 `level` 选择范围和层级。单独说明前后置和附录是否计入。概述中的前后置标题来自清单，不能据此断言实际分章或 Word 目录一定相同。 |
+| 检查结构是否合理 | 对照[标题与组织](writing/structure.md)核对研究问题、相邻标题、重复和遗漏。先核实项目要求保留的结构性栏目。概述缺失或滞后时回看相关段落，不从标题推断证据。 |
+| 指定提交、上一次构建 | 读下文的提交快照。不要用工作稿覆盖指定版本。需要比较时同时列出两份来源。 |
+
+**如何定位本次结果**　命令打印 JSON，`outline` 和 `notes` 相对清单目录，`sections` 为条目数。`created` 表示新建，`reused` 表示已有内容一致。每次查询都应重新运行，按返回路径读取，不要靠目录时间或名字猜最新。分章有新改动后同样重跑。输出位于 `build/overview/<内容摘要前12位>/`，该目录名不是 Git 提交号。这里只保存两份本机文件，不向版本首页登记交付。
+
+**边界**　若用户明确禁止写入，去掉 `--build`，用 `--json` 在终端查阅正文和附录，前后置概述另查清单。仅获准读个别章时不可用全稿命令。遇到手改、缺件或失败，保留现场并说明缺口，不能回退到旧快照冒充最新稿。引用结构或提出改动意见时说明所用版本，区分已有文本和计划。工作稿查询不改源、不提交、不启动 Office。
+
 ## 查阅已构建的版本
 
 打开本机 `build/index.html` 选择提交。Agent 可读取对应的 `build/index.json`。每个已构建版本的文件保存在 `build/<提交号前12位>/`。

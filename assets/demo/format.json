@@ -8,7 +8,7 @@
     "author": "示例作者",
     "supervisor_name": "示例导师",
     "supervisor_title": "示例职称",
-    "school": "示例学院",
+    "college_zh": "示例学院",
     "date_submit": "示例日期",
     "date_defense": "示例日期",
     "date_award": "示例日期",
@@ -18,7 +18,7 @@
     "discipline_en_2": "",
     "author_en": "Sample Author",
     "supervisor_en": "Sample Advisor",
-    "school_en": "Sample School"
+    "college_en": "Sample School"
   },
   "column_widths": {
     "表{样品分组与检测结果}": [
