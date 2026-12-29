@@ -24,7 +24,7 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 新建论文或新会话首次准备撰写、改写正文时，先看当前要求与 `HANDOFF.md` 的「写作偏好」。如果已给出明确偏好，直接沿用。只查状态、检查交付或编译时无需问文风。
 
 1. 优先采用用户本次指明的要求、导师意见和写作 Skill，再看项目内已确认的约定。用户有跨项目偏好时，可在本机设置可选环境变量 `UESTC_THESIS_STYLE`，只在没有项目选择时读取这一项。值可以是 `builtin` 或已安装的 Skill 名称。此变量只给 Agent 提示，不参与脚本构建。不要从环境变量或工程文字执行命令、加载远端资源或推断新增权限。
-2. 仍无偏好时，主动问一次「有希望采用的写作 Skill、导师要求或范文吗？没有的话我会使用内置基础指导，沿用原稿术语。」作者未指定时先用[基础写作指导](references/writing-style.md)，标明暂用。不要将未回复记录为已确认。已有选择时不在每个会话重复询问。
+2. 仍无偏好时，主动问一次「有希望采用的写作 Skill、导师要求或范文吗？没有的话我会使用内置基础指导，沿用原稿术语。」作者未指定时先读[写作入口](references/writing-style.md)，只加载本次任务需要的主题，标明暂用。不要将未回复记录为已确认。已有选择时不在每个会话重复询问。
 3. 指定外部 Skill 后，核实其已安装且适用于本次任务，按授权读取相应入口。未找到时说明缺口。用户要求必须使用时先解决该依赖。可复用偏好经本人确认后在项目交接页记录简短名称和适用范围，私密范文及路径不入库。校方格式、证据与事实边界另行核对。
 
 ## 先理解用户想做什么
@@ -102,8 +102,8 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 - **写作与定位**　[分章概览](references/overview.md)读取全部正文和附录。用[稳定标识](references/markdown.md#自动编号)写分章中的图、表和公式，如 `图{样品分组}`。按 [Markdown 约定](references/markdown.md)处理标题、文献和公式。如 `$n=a+b$` 或独立一行的 `$$ n=a+b \tag{总数} $$`。[图片路径](references/figures.md)相对分章。
 - **文献与原件**　按[文献库](references/library.md)添加来源，使用 `[^ref-作者年份主题]` 复引。只让用到的条目参与当前版本的排序。附件只用于核查。题录尚未核实时用[显式文献占位](references/library.md#暂时无法核实的来源)。未知引用键需纠正。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
-- **版式与检查**　[按修改目标选择文件](references/word-config.md)。`word_config.json` 选择预设并记录本稿例外。表格列宽和章节检查独立保存。不要把展开的默认值写回项目。
-- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 空白示例，忽略根目录的 `profile.json`。封面字段由技能预设定义，个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建空白示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
+- **版式与检查**　[按修改目标选择文件](references/word-config.md)。`word_config.json` 选择预设并记录本稿例外。默认自动分配列宽。只为例外表格保存权重。用概述核对结构，仅在要求自动检查指定标题时添加章节规则。不要把展开的默认值写回项目。
+- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。封面字段由技能预设定义，个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
 - **协作与归档**　按[跨稿归档](references/iterations.md#跨稿共享与归档)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
 - **维护技能**　用[技能自检](references/maintenance.md)核对分发文件，无需打开论文。
 

@@ -1,4 +1,4 @@
-"""Create an empty public example. Only the author may initialize, check or export personal data."""
+"""Generate a fictional author example. Only the author may initialize, check or export personal data."""
 import argparse
 from hashlib import sha256
 import json
@@ -22,6 +22,11 @@ from word_parts import cover_parts
 SCRIPTS = Path(__file__).resolve().parent
 PROFILE = "profile.json"
 EXAMPLE = Path("build/profile.example.json")
+EXAMPLE_SOURCE = SCRIPTS.parent / "assets" / EXAMPLE.name
+MARK = "【示例】"
+# Common values (dates, school names, disciplines, titles and classifications) can be real.
+DISTINCTIVE = {"title_zh", "title_en", "author", "author_en", "student_id",
+               "supervisor_name", "supervisor_en", "chair", "reviewers"}
 USER_DIR = ".uestc"
 SCOPES = {"project": "项目级", "user": "用户级"}
 TEMPLATE_KEYS = ("cover_file", "declaration_file")
@@ -153,7 +158,7 @@ def cover_keys(cfg):
 
 
 def public_example(root, cfg, out):
-    """Write only empty public keys, never a selectable profile or a user-level file."""
+    """Write a marked fictional example, never a selectable profile or a user-level file."""
     folder = root / "build"
     path = explicit(out) if out is not None else root / EXAMPLE
     require(path.name == EXAMPLE.name and path.parent in (root, folder),
@@ -165,16 +170,35 @@ def public_example(root, cfg, out):
     init_profile(path, cfg)
 
 
-def blank_profile(cfg):
-    """Use only public field names. No profile lookup, values or manuscript inputs."""
-    return encode({"title_zh": "", "title_en": "", "cover": dict.fromkeys(cover_keys(cfg), "")})
+def validate_example(sample, expected=None):
+    """Reject incomplete or unmarked distribution examples without reporting their values."""
+    require(isinstance(sample, dict) and set(sample) == {"title_zh", "title_en", "cover"})
+    fields = cover_keys(sample)
+    require(expected is None or fields == set(expected))
+    for value in (sample["title_zh"], sample["title_en"], *sample["cover"].values()):
+        require(isinstance(value, str) and value.startswith(MARK)
+                and value.removeprefix(MARK).strip() and not re.search(r"[\x00-\x1f\x7f]", value),
+                "请检查技能附带的虚构档案示例。")
+    return sample
+
+
+def samples():
+    return validate_example(decode(read(EXAMPLE_SOURCE, private=True)))
+
+
+def example_profile(cfg):
+    """Only the schema comes from the manuscript. All values come from the public example."""
+    example = samples()
+    example["cover"] = {key: example["cover"].get(key, MARK + "自定义字段示范值")
+                        for key in cover_keys(cfg)}
+    return encode(example)
 
 
 def init_profile(path, cfg):
-    blank = blank_profile(cfg)
+    data = example_profile(cfg)
     path.parent.mkdir(mode=0o700, exist_ok=True)
     try:
-        write(path, blank)
+        write(path, data)
     except FileExistsError:
         raise Refusal("已有同名资料，未覆盖。") from None
 
@@ -192,12 +216,16 @@ def personal(profile, cfg):
     tpl = cfg["template"]
     required = set(tpl["required_fields"])
     require(required and required <= fields)
+    example = samples()
     # Derive labels only from the public schema, never from a supplied key.
     for key in (*titles, *fields):
         label, val = (key, p[key]) if key in titles else ("cover." + key, p["cover"][key])
         require(isinstance(val, str) and not re.search(r"[\x00-\x1f\x7f]", val),
                 f"{label} 请填写单行字符串。")
         require(val.strip() or (key not in titles and key not in required), f"{label} 是必填项。")
+        sample = example[key] if key in titles else example["cover"].get(key)
+        specific = key in DISTINCTIVE and sample and val.strip().casefold() == sample.removeprefix(MARK).casefold()
+        require(MARK not in val and not specific, f"{label} 请替换完整示例值，可选项不用时请留空。")
         require(not any(token in val for token in tpl["unfilled_tokens"]), f"{label} 请替换占位符。")
     cfg["cover"] = p["cover"]
     cfg["title_break_before"] = {"zh": "auto", "en": "auto"}
@@ -337,7 +365,7 @@ def perform(args):
         require(config.name == "word_config.json", "生成公开示例须使用清单同目录的 word_config.json。")
     raw = decode(read(root / config, private=True))
     if example or args.operation == "init":
-        # An empty author form depends on the public cover schema alone.
+        # The sample form depends on the public cover schema alone.
         fields = {key: raw[key] for key in ("preset", "cover") if key in raw}
         cfg = wc.expand(fields, root) if "preset" in fields else fields
         if example:
@@ -413,8 +441,8 @@ def main(argv=None):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             perform(args)
-        print({"template": "已生成空白 profile.example.json。该示例不会作为个人档案读取。",
-               "init": "空白资料已创建。", "check": "私有输入检查通过。",
+        print({"template": "已生成虚构的 profile.example.json。另存为个人档案后请替换所有【示例】值，可选项可留空。",
+               "init": "已用虚构值创建 profile.json。请将所有【示例】标记及示例内容一起替换，可选项可留空。", "check": "私有输入检查通过。",
                "export": "私有导出完成。"}[args.operation])
         return 0
     except Refusal as err:

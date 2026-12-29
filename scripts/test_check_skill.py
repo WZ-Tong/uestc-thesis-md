@@ -54,6 +54,24 @@ class SkillTest(unittest.TestCase):
                                                screenshots=1, embedded=1))
         self.assertEqual(before, snapshot())
 
+    def test_distribution_requires_marked_nonempty_profile_examples(self):
+        name = "assets/profile.example.json"
+        self.write("assets/word/template.json", json.dumps({"template": {
+            "cover_fields": {"author": True, "discipline_en_2": False}}}))
+        expected = [(name, 1, "profile-example")]
+        self.assertEqual(self.errors(), expected)
+        fields = dict(author="【示例】虚构作者", discipline_en_2="【示例】and Technology")
+        valid = dict(title_zh="【示例】虚构题名", title_en="【示例】Sample", cover=fields)
+        self.write(name, json.dumps(valid))
+        self.assertEqual(self.errors(), [])
+        for bad in (dict(valid, title_zh=""), dict(valid, title_en="【示例】 "),
+                    dict(valid, cover=dict(fields, author="SyntheticPrivate")),
+                    dict(valid, cover=dict(author=fields["author"])),
+                    dict(valid, cover=dict(fields, extra="【示例】extra"))):
+            self.write(name, json.dumps(bad))
+            self.assertEqual(self.errors(), expected)
+            self.assertNotIn("SyntheticPrivate", str(check_skill.check(self.root)))
+
     def test_missing_preset_files(self):
         self.write("assets/starter/word_config.json", json.dumps({"preset": wc.PRESET}))
         self.assertEqual(self.errors(), [("assets/word/"+name, 1, "preset") for name in wc.PRESET_FILES])

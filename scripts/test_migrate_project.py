@@ -101,8 +101,12 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual({p.name for p in (self.dst / "build").iterdir()},
                          {"index.html", "index.json", "data.js", "profile.example.json"})
         self.assertNotIn("build/profile.example.json", result["inputs"])
-        self.assertEqual(decode((self.dst / "build/profile.example.json").read_bytes()),
-                         dict(title_zh="", title_en="", cover=dict.fromkeys(cfg["cover"], "")))
+        sample = decode((self.dst / "build/profile.example.json").read_bytes())
+        self.assertEqual(sample["cover"].keys(), cfg["cover"].keys())
+        self.assertTrue(all(value.startswith("【示例】") for value in
+                            (sample["title_zh"], sample["title_en"], *sample["cover"].values())))
+        self.assertTrue((self.dst / "build/profile.example.json").read_bytes()
+                        != (self.src / "build/profile.example.json").read_bytes())
         from build_index import viewer_template
         self.assertEqual((self.dst / pages["index"]).read_bytes(), viewer_template())
         self.assertEqual(self.git(self.dst, "check-ignore", "--", *pages.values()).splitlines(),

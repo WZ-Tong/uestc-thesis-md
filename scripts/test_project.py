@@ -86,6 +86,11 @@ class ProjectCLI(unittest.TestCase):
         meta = json.loads(manifest.read_bytes())
         config = wc.load(manifest.parent / meta["config"])
         self.assertFalse(any(config["cover"].values()))
+        sample = json.loads((self.root / "build/profile.example.json").read_bytes())
+        self.assertEqual(sample, json.loads((SCRIPTS.parent / "assets/profile.example.json").read_bytes()))
+        self.assertEqual(set(sample["cover"]), set(config["cover"]))
+        self.assertTrue(all(value.startswith("【示例】") for value in
+                            (sample["title_zh"], sample["title_en"], *sample["cover"].values())))
         self.assertEqual(config["paths"]["template_dir"], "source/templates")
         self.assertEqual(config["paths"]["draft"], "draft.md")
         self.assertEqual(meta["editions"], {"full": {"include_appendices": True}})

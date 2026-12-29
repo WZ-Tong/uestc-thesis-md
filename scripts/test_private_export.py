@@ -107,12 +107,25 @@ class PrivateTest(unittest.TestCase):
         self.assertFalse(any(self.base.rglob(".work-*")))
         return log
 
+    def assert_example(self, data):
+        sample = json.loads(private_export.EXAMPLE_SOURCE.read_bytes())
+        self.assertEqual(set(data), {"title_zh", "title_en", "cover"})
+        self.assertEqual(set(data["cover"]), set(self.config["cover"]))
+        for key in ("title_zh", "title_en"):
+            self.assertEqual(data[key], sample[key])
+        for key, value in data["cover"].items():
+            if key in sample["cover"]:
+                self.assertEqual(value, sample["cover"][key])
+        for value in (data["title_zh"], data["title_en"], *data["cover"].values()):
+            self.assertTrue(value.startswith("【示例】") and value.removeprefix("【示例】").strip())
+        self.assertNotIn(SECRET, str(data))
+        self.assertNotIn(OTHER, str(data))
+
     def fill(self, scope="project"):
         self.invoke("init", True, ("--scope", scope))
         path = self.profile if scope == "project" else self.user
         data = json.loads(path.read_bytes())
-        self.assertEqual(data, {"title_zh": "", "title_en": "",
-                                "cover": dict.fromkeys(self.config["cover"], "")})
+        self.assert_example(data)
         data.update(title_zh="虚构测试题名", title_en="Synthetic Thesis")
         data["cover"] = dict.fromkeys(data["cover"], "X")
         data["cover"].update(author=SECRET if scope == "project" else OTHER,
@@ -133,9 +146,10 @@ class PrivateTest(unittest.TestCase):
         with mock.patch.object(private_export, "identity", side_effect=AssertionError), \
              mock.patch.object(private_export, "read", wraps=private_export.read) as reads:
             self.assertEqual(private_export.main(["template", "--manifest", str(self.manifest)]), 0)
-            self.assertEqual([call.args[0] for call in reads.call_args_list], [self.manifest, self.cfg])
+            self.assertEqual([call.args[0] for call in reads.call_args_list],
+                             [self.manifest, self.cfg, private_export.EXAMPLE_SOURCE])
         example = json.loads((self.root / "build/profile.example.json").read_bytes())
-        self.assertEqual(example["cover"], self.config["cover"])
+        self.assert_example(example)
 
     def test_public_example_is_exclusive_and_never_resolves_identity(self):
         self.config["cover"]["author"] = SECRET
@@ -148,10 +162,11 @@ class PrivateTest(unittest.TestCase):
         with mock.patch.object(private_export, "identity", side_effect=AssertionError), \
              mock.patch.object(private_export, "read", wraps=private_export.read) as reads:
             self.assertEqual(private_export.main(["template", "--manifest", str(self.manifest)]), 0)
-            self.assertEqual([call.args[0] for call in reads.call_args_list], [self.manifest, self.cfg])
+            self.assertEqual([call.args[0] for call in reads.call_args_list],
+                             [self.manifest, self.cfg, private_export.EXAMPLE_SOURCE])
         dst = self.root / "build/profile.example.json"
-        expected = {"title_zh":"", "title_en":"", "cover":dict.fromkeys(self.config["cover"], "")}
-        self.assertEqual(json.loads(dst.read_bytes()), expected)
+        expected = json.loads(dst.read_bytes())
+        self.assert_example(expected)
         self.assertEqual(self.profile.read_bytes(), b"invalid")
         self.assertEqual(self.user.read_bytes(), b"invalid")
         dst.write_bytes(b"custom")
@@ -162,15 +177,14 @@ class PrivateTest(unittest.TestCase):
         self.assertEqual(json.loads(other.read_bytes()), expected)
 
     @unittest.skipUnless(shutil.which("git"), "Git required")
-    def test_project_init_supplies_only_ignored_empty_example(self):
+    def test_project_init_supplies_only_ignored_fictional_example(self):
         import project
         self.fill("user")
         new = self.base / "public"
         with mock.patch.object(private_export, "identity", side_effect=AssertionError):
             project.initialize(new)
         example = new / "build/profile.example.json"
-        expected = dict(title_zh="", title_en="", cover=dict.fromkeys(self.config["cover"], ""))
-        self.assertEqual(json.loads(example.read_bytes()), expected)
+        self.assert_example(json.loads(example.read_bytes()))
         self.assertEqual(project.git(new, "check-ignore", "--", "build/profile.example.json").strip(),
                          "build/profile.example.json")
         self.assertFalse((new / "profile.json").exists())
@@ -255,6 +269,45 @@ class PrivateTest(unittest.TestCase):
         (self.home / ".git").write_text("gitdir: not-followed", encoding="ascii")
         self.invoke("init", extra=("--scope", "user"))
         self.assertFalse(self.user.exists())
+
+    def test_reject_sample_profile_before_template_or_export_access(self):
+        notice = self.invoke("init", True, ("--scope", "project"))
+        self.assertIn("【示例】", notice)
+        self.assertIn("可选", notice)
+        self.assert_example(json.loads(self.profile.read_bytes()))
+        for action in ("check", "export"):
+            message = self.invoke(action)
+            self.assertIn("title_zh", message)
+            self.assertIn("示例", message)
+        self.assertFalse(self.exports.exists())
+
+    def test_residual_examples_and_common_values(self):
+        self.fill()
+        good = json.loads(self.profile.read_bytes())
+        sample = json.loads(private_export.EXAMPLE_SOURCE.read_bytes())
+        for key, value in sample["cover"].items():
+            if key not in private_export.DISTINCTIVE:
+                good["cover"][key] = value.removeprefix("【示例】")
+        for key in (*sample["cover"], "title_zh", "title_en"):
+            for remove_marker in (False, True):
+                if remove_marker and key not in private_export.DISTINCTIVE:
+                    continue
+                with self.subTest(key=key, remove_marker=remove_marker):
+                    data = dict(good, cover=dict(good["cover"]))
+                    cover = key in sample["cover"]
+                    values = data["cover"] if cover else data
+                    example = sample["cover"][key] if cover else sample[key]
+                    values[key] = example.removeprefix("【示例】") if remove_marker else example
+                    write_json(self.profile, data)
+                    with self.assertRaises(private_export.Refusal) as caught:
+                        private_export.personal(self.profile, self.config)
+                    self.assertIn(key, str(caught.exception))
+                    self.assertNotIn(values[key], str(caught.exception))
+        for optional in ("", good["cover"]["discipline_en_2"]):
+            good["cover"]["discipline_en_2"] = optional
+            write_json(self.profile, good)
+            private_export.personal(self.profile, self.config)
+            self.assertEqual(self.config["cover"], good["cover"])
 
     def test_private_field_errors(self):
         self.fill()

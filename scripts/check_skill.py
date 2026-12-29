@@ -10,6 +10,7 @@ from urllib.parse import unquote
 
 from markdown_paths import DESTINATION, PROTECTED
 from word_media import dimensions
+from private_export import Refusal, decode, validate_example
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -157,6 +158,16 @@ def check(root):
                     error(name, 1, "cover", "起步配置的 cover 字段应全部留空")
             except (ValueError, KeyError, TypeError):
                 error(name, 1, "cover", "无法核对起步配置的 cover 字段")
+
+    example, template = "assets/profile.example.json", "assets/word/template.json"
+    if template in files or example in files or "scripts/private_export.py" in files:
+        try:
+            expected = decode(files[template].read_bytes())["template"]["cover_fields"]
+            if not isinstance(expected, dict):
+                raise ValueError
+            validate_example(decode(files[example].read_bytes()), expected)
+        except (OSError, ValueError, KeyError, TypeError, Refusal, RecursionError):
+            error(example, 1, "profile-example", "请核对虚构题名与模板全部封面字段，每个值均须以【示例】开头并填写内容")
 
     for name, (_, links) in docs.items():
         for line, target, image in links:

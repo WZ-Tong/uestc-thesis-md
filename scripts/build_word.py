@@ -5,6 +5,7 @@ from collections import Counter
 from hashlib import sha256
 import json
 import word_config as wc
+import table_widths
 import os
 from pathlib import Path
 import posixpath
@@ -76,7 +77,7 @@ def parse_table(lines):
     return cells[:1]+cells[2:]
 
 
-def widths(rows,custom,width_twips):
+def widths(rows,custom,width_twips,layout=None):
     def width(token):
         t=re.sub(CITATIONS,"[1]",token)
         t=re.sub(r'[\x60{}_$]','',t)
@@ -93,7 +94,7 @@ def widths(rows,custom,width_twips):
     values=[round(width_twips*n/sum(weights)) for n in weights]
     values[-1]+=width_twips-sum(values)
     if min(values)<336: raise ValueError(f"表格列宽小于一字及边距，请检查比例 {rows[0]}")
-    return values
+    return values if custom is not None else table_widths.fit(rows,values,layout or {})
 
 
 def foot_properties(parent,global_settings=False):
@@ -305,7 +306,7 @@ class Builder:
 
 
     def table(self,rows,key):
-        sizes=widths(rows,self.config["column_widths"].get(key),self.width)
+        sizes=widths(rows,self.config["column_widths"].get(key),self.width,self.layout)
         self.colspec[key]=sizes
         tbl=child(self.body,"tbl")
         pr=child(tbl,"tblPr")
@@ -321,11 +322,7 @@ class Builder:
             child(margin,edge,w=48 if edge in ("left","right") else 12,type="dxa")
         grid=child(tbl,"tblGrid")
         for size in sizes: child(grid,"gridCol",w=size)
-        from word_cover import em_width
-        import math
-        # Breakable tables repeat their header. Do not force large blocks to a new page.
-        estimated=sum(max(self.layout["min_row_height"], max(math.ceil(em_width(c)*225/(size-96)) for c,size in zip(row,sizes))*265+24)
-                      for row in rows)
+        estimated=table_widths.estimate(rows,sizes,self.layout["min_row_height"])
         self.table_heights[key]=estimated
         # Reserve 760 twips for the caption and avoid forcing a block larger than one quarter-page.
         small=estimated<=self.layout["small_table_twips"] and len(rows)<=self.layout["small_table_rows"]

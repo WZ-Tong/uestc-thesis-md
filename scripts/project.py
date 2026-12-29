@@ -172,9 +172,9 @@ def starter():
     options = wc.load(STARTER / config)
     options["paths"]["docx"] = "build/{title}.docx"
     options["paths"]["template_dir"] = "source/templates"
-    from private_export import EXAMPLE, blank_profile
+    from private_export import EXAMPLE, example_profile
     files = {relative(name): encode(value) for name, value in wc.split(options).items()}
-    files[EXAMPLE] = blank_profile(options)
+    files[EXAMPLE] = example_profile(options)
     inputs = [manifest["title"]]
     inputs.extend(item["file"] for item in manifest["front"].values() if "file" in item)
     inputs.extend(item["file"] for item in manifest["body"])
@@ -258,7 +258,7 @@ def initialize(root, *, auto_build=False):
             from auto_build import enable
             enable(root)
         cleanup.pop_all()
-    return layout(root, "已在 Git 仓库根创建公开示例和接手说明。首次写作前请替换示例内容。", MANIFEST)
+    return layout(root, "已在 Git 仓库根创建公开示例和接手说明。build/profile.example.json 仅含虚构值。填写个人档案时请替换所有【示例】值，可选项可留空。", MANIFEST)
 
 
 def main(argv=None):

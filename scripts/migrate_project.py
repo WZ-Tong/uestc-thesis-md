@@ -10,7 +10,7 @@ from urllib.parse import quote
 import word_config as wc
 from check_project import Check
 from markdown_paths import PROTECTED, TOKENS
-from private_export import (EXAMPLE, Refusal, blank_profile, decode, encode, explicit,
+from private_export import (EXAMPLE, Refusal, example_profile, decode, encode, explicit,
                             ordinary, read, relative, require, write)
 from project import SKILL, git, repository, starter
 from word_media import dimensions
@@ -238,7 +238,8 @@ class Import:
         for name, value in wc.split(self.options).items():
             self.files[safe(name)] = encode(value)
         # The imported public configuration can have its own cover field names.
-        self.files[EXAMPLE] = blank_profile(self.options)
+        self.files[EXAMPLE] = example_profile(self.options)
+        self.notice("build/profile.example.json 仅含虚构值。填写个人档案时请替换所有【示例】值，可选项可留空。")
         self.files[Path("README.md")] = (
             "# 论文工作区\n\n## 接手\n\n[下一步](HANDOFF.md#下一步) · [迁移记录](MIGRATION.json) · "
             "[分章清单](manifest.json) · [题名](" + quote(manifest["title"]) + ") · "

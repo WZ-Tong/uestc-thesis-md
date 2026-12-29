@@ -1,0 +1,25 @@
+{
+  "title_zh": "【示例】低功耗传感器接口电路设计",
+  "title_en": "【示例】Design of Low-Power Sensor Interface Circuits",
+  "cover": {
+    "classification": "【示例】TN79",
+    "security": "【示例】公开",
+    "udc": "【示例】621.3",
+    "student_id": "【示例】000012345678",
+    "discipline": "【示例】电子科学与技术",
+    "author": "【示例】范小样",
+    "supervisor_name": "【示例】顾知行",
+    "supervisor_title": "【示例】教授",
+    "school": "【示例】微电子与集成电路学院",
+    "date_submit": "【示例】2030年4月10日",
+    "date_defense": "【示例】2030年5月18日",
+    "date_award": "【示例】2030年6月25日",
+    "chair": "【示例】林远舟",
+    "reviewers": "【示例】叶明川、杜清禾",
+    "discipline_en_1": "【示例】Electronic Science",
+    "discipline_en_2": "【示例】and Technology",
+    "author_en": "【示例】Xiaoyang Fan",
+    "supervisor_en": "【示例】Prof. Zhixing Gu",
+    "school_en": "【示例】School of Microelectronics and Integrated Circuits"
+  }
+}
