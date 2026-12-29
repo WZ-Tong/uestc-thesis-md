@@ -1,4 +1,4 @@
 interface:
-  display_name: "电子科技大学硕士论文（学术学位及专业学位）"
-  short_description: "接手论文、推荐下一步、落实修改意见，核查文献与图件并编译 Word"
+  display_name: "电子科技大学硕士论文写作与排版 Skill"
+  short_description: "学硕与专硕论文构思、Markdown写作、Word生成和格式校验"
   default_prompt: '$uestc-thesis-md'

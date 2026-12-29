@@ -24,10 +24,25 @@ def png(width=1):
 
 
 class ReadmeLayoutTest(unittest.TestCase):
+    def test_entry_routes_agents_to_workflows(self):
+        root = Path(__file__).resolve().parents[1]
+        entry = (root / "SKILL.md").read_text("utf-8-sig")
+        links = {dest.partition("#")[0] for _, dest, _ in check_skill.markdown(entry)[1]}
+        for name in ("agent-start", "agent-writing", "agent-delivery", "word-config",
+                     "overview", "migration", "private", "evidence", "iterations"):
+            self.assertIn(f"references/{name}.md", links)
+        for marker in ("word_config.json", "HANDOFF.md", "status.py", "hidden_sections",
+                       "review.py", "--preview", "check_project.py", "24小时"):
+            self.assertIn(marker, entry)
+
     def test_gallery_and_collapsed_guides(self):
         """Check the distributed homepage without a renderer or a fixed gallery size."""
         root = Path(__file__).resolve().parents[1]
         source = (root / "README.md").read_text("utf-8-sig")
+        intro = source.split("## 操作说明", 1)[0]
+        self.assertIn("Skill", intro.splitlines()[0])
+        for keyword in ("UESTC", "学硕", "专硕", "Markdown", "Word", "assets/templates/README.md"):
+            self.assertIn(keyword, intro)
         lines = ["", *source.splitlines(), ""]
         groups = {}
         owner = None
