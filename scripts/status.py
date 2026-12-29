@@ -10,7 +10,7 @@ if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from private_export import Refusal, decode, explicit, ordinary, read, relative, require
-from project import git, last_version, repository, version_notice
+from project import git, last_version, profile_protection, repository, version_notice
 
 
 RELATIONS = {"unborn": "尚无提交", "detached": "分离 HEAD", "no_upstream": "未配置上游",
@@ -185,7 +185,10 @@ def status(value):
     from build_index import viewer_status
     viewer = viewer_status(root)
     checkpoint = receipt(root, head)
+    protection = profile_protection(root)
     advice = []
+    if protection["state"] != "protected":
+        advice.append(protection["message"])
     if build_changes["state"] != "clean":
         advice.append("请先保留并核对构建产物。差异可能含修改建议，确认前勿覆盖或写回正文。")
     if counts["conflicts"]:
@@ -204,7 +207,7 @@ def status(value):
     return dict(ok=True, build_changes=build_changes, changes=counts, change_paths=paths, advice=advice,
                 branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
                 relation=relation, ahead=ahead, behind=behind, last_version=version,
-                viewer=viewer, checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
+                profile_protection=protection, viewer=viewer, checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
                 more_local=more_local, more_incoming=more_incoming))
 
 
@@ -229,6 +232,8 @@ def describe(row):
             rest = [f"另有 {hidden} 项仅计数"] if hidden else []
             lines.append(f"  {label}　" + "、".join(files + rest))
     lines.extend(row["advice"])
+    if row["profile_protection"]["state"] == "protected":
+        lines.append(row["profile_protection"]["message"])
     lines.append(f"当前分支 {row['branch'] or '分离 HEAD'}  {(row['head'] or '')[:12]}")
     lines.append(f"上游 {row['upstream'] or '无'}  {RELATIONS[row['relation']]}")
     if row["ahead"] is not None:

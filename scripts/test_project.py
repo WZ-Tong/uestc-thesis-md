@@ -124,7 +124,7 @@ class ProjectCLI(unittest.TestCase):
         starter = SCRIPTS.parent / "assets/starter"
         self.assertFalse((self.root / "figures/index.json").exists())
         self.assertFalse(any((self.root / "source").glob("*.md")))
-        self.assertEqual({p.name for p in (self.root / "build").iterdir()}, {"index.html", "index.json", "data.js"})
+        self.assertEqual({p.name for p in (self.root / "build").iterdir()}, {"index.html", "index.json", "data.js", "profile.example.json"})
         data = json.loads((self.root / "build/index.json").read_bytes())
         self.assertEqual(data["entries"], [])
         self.assertEqual(set(data), {"entries", "schema", "sha256"})
@@ -184,6 +184,7 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(info["mode"], "git")
         self.assertEqual(info["entry"], "README.md")
         self.assertEqual(info["handoff"], "HANDOFF.md")
+        self.assertEqual(info["profile_protection"]["state"], "protected")
         self.assertEqual(info["manifest"], "manifest.json")
         self.assertTrue((self.root / ".git").is_dir())
         self.assertEqual(self.git("for-each-ref"), "")
@@ -356,6 +357,37 @@ class ProjectCLI(unittest.TestCase):
         oid = self.git("commit-tree", self.tree, *args, "-m", message)
         self.git("update-ref", ref, oid)
         return oid
+
+    def test_root_profile_protection_uses_repository_metadata_only(self):
+        self.history()
+        path = self.root / "profile.json"
+        path.write_bytes(CANARY.encode())
+        ignore = self.root / ".gitignore"
+        hidden = self.root / ".git/info/exclude"
+        hidden.parent.mkdir(exist_ok=True)
+        hidden.write_text("/profile.json\n")
+        self.assertEqual(self.cli("inspect")["profile_protection"]["state"], "not_ignored")
+        hidden.write_bytes(b"")
+        global_file = self.base / "global-ignore"
+        global_file.write_text("/profile.json\n")
+        self.git("config", "core.excludesFile", global_file.as_posix())
+        self.assertEqual(self.cli("inspect")["profile_protection"]["state"], "not_ignored")
+        ignore.write_text("/profile.json\n!/profile.json\n")
+        self.assertFalse(self.cli("inspect")["profile_protection"]["ignored"])
+        ignore.write_text("/profile.json\n")
+        self.assertEqual(self.cli("inspect")["profile_protection"]["state"], "protected")
+        self.git("add", "-f", "profile.json")
+        protection = self.cli("inspect")["profile_protection"]
+        self.assertTrue(protection["ignored"] and protection["staged"] and protection["tracked"])
+        self.assertEqual(protection["state"], "tracked")
+        self.tree = self.git("write-tree")
+        self.revision("synthetic")
+        protection = self.cli("inspect")["profile_protection"]
+        self.assertTrue(protection["tracked"])
+        self.assertFalse(protection["staged"])
+        self.git("rm", "--cached", "profile.json")
+        self.assertEqual(self.cli("inspect")["profile_protection"]["state"], "removal")
+        self.assertEqual(path.read_bytes(), CANARY.encode())
 
     def test_plain_commits_and_unrelated_labels(self):
         self.history()

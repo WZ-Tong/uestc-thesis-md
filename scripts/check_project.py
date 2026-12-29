@@ -59,6 +59,7 @@ class Check:
         self.art = {}
         self.counts = Counter()
         self.outputs = {}
+        self.protection = None
 
     def report(self, path, line, code, message, warning=False):
         self.issues.append(dict(file=path.relative_to(self.root).as_posix(), line=line,
@@ -66,6 +67,9 @@ class Check:
                                 code=code, message=message))
 
     def load(self, path):
+        if path.name.casefold() == "profile.json":
+            self.report(path, 1, "private-path", "公开清单和配置不能指向个人档案。")
+            return None, ""
         try:
             text = read(path).decode('utf-8-sig')
             data = json.loads(text, object_pairs_hook=figures.unique)
@@ -87,6 +91,9 @@ class Check:
         if cfg is None:
             return
         self.inputs.add(self.config)
+        if self.protection and isinstance(cfg.get("cover"), dict) and any(cfg["cover"].values()):
+            self.report(self.config, line_at(cfgtext, '"cover"'), "public-cover",
+                        "Git 稿封面字段未留空。请先核对脱敏范围，将个人信息留在作者本机档案中。", True)
         if cfg['paths'].get('project_root', '.') not in ('.','./'):
             self.report(self.config,line_at(cfgtext,'project_root'),'project-root',
                         '工程根须为配置所在目录，请检查 paths.project_root')
@@ -448,6 +455,17 @@ class Check:
                 self.report(path,n,'target',f'{label}版未找到编号 {key}')
 
     def result(self, strict):
+        if (self.root / ".git").exists():
+            from project import profile_protection, repository
+            try:
+                repository(self.root, empty=False)
+            except BAD:
+                pass
+            else:
+                self.protection = profile_protection(self.root)
+                if self.protection["state"] != "protected":
+                    self.report(self.root / ".gitignore", 1, "profile-protection",
+                                self.protection["message"], True)
         try:
             self.run()
         except labels.LabelError as exc:
@@ -461,6 +479,8 @@ class Check:
         if (self.root / ".git").exists():
             from build_index import viewer_status
             result["viewer"] = viewer_status(self.root)
+        if self.protection:
+            result["profile_protection"] = self.protection
         return result
 
 

@@ -93,7 +93,9 @@ class StatusTests(unittest.TestCase):
                                                      untracked=["source/chapters/ch02.md"], conflicts=[]))
         report = status.describe(result)
         self.assertIn("另有 2 项仅计数", report)
-        self.assertNotIn("profile.json", report + str(result))
+        self.assertNotIn("profile.json", str(result["change_paths"]))
+        self.assertEqual(result["profile_protection"]["state"], "not_ignored")
+        self.assertIn("/profile.json", report)
         self.assertIn("修改建议", report)
         self.assertLess(report.index("请核对 Git 改动"), report.index("当前分支"))
 
@@ -141,6 +143,17 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(summary["unverified"], [prefix])
         self.assertEqual(summary["unknown_count"], 1)
         self.assertEqual(before, {p: p.read_bytes() for p in folder.iterdir()})
+
+    def test_profile_warning_for_staged_file_even_when_ignored(self):
+        (self.root / ".gitignore").write_text("/profile.json\n")
+        (self.root / "profile.json").write_bytes(CANARY.encode())
+        self.assertEqual(self.inspect()["profile_protection"]["state"], "protected")
+        self.git("add", "-f", "profile.json")
+        row = self.inspect()
+        self.assertEqual(row["profile_protection"]["state"], "tracked")
+        self.assertTrue(row["profile_protection"]["staged"])
+        self.assertIn("暂停提交", status.describe(row))
+        self.assertEqual(row["change_paths"]["staged"], [])
 
     def test_local_refs_and_requests(self):
         base = self.commit("base", "thesis-request: earlier")

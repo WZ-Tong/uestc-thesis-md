@@ -28,6 +28,8 @@
 
 按[分章清单](manifest.json)编辑。现有文字、图位和题录都是公开示例，使用前先替换并核实。分章按类型放在 `source/` 下。插图用 `../../figures/` 引用根目录 `figures/` 下的文件。另存原始图件与来源凭证，保留颜色信息，黑白打印前复查灰度、留白和细线。
 
-[文献库](references/metadata.json)记录稳定键与题录。PDF 附件在本机以 `references/<引用键>.pdf` 保存。提交或分享前检查致谢、科研成果及其他材料是否已脱敏。个人资料、模板、附件和导出件留在本机。
+[文献库](references/metadata.json)记录稳定键与题录。PDF 附件在本机以 `references/<引用键>.pdf` 保存。校方模板、附件和导出件留在本机。
+
+致谢和科研成果分章受 Git 跟踪，普通 Word 会包含这两章。提交或分享前先脱敏。`word_config.json` 的 `cover` 只保留空值。作者可将 `build/profile.example.json` 另存为项目根的 `profile.json` 或 `~/.uestc/profile.json`，仅在另存的档案中填写。使用项目档案前用 `status` 核对 Git 保护。作者导出优先使用项目档案，缺失时才查用户档案。普通构建不读取档案。
 
 用 `$uestc-thesis-md status` 查看进展，用 `$uestc-thesis-md build` 试编当前稿。需要同步并落实修改意见时可说「立即更新当前文件」。

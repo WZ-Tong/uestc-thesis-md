@@ -9,7 +9,8 @@ from urllib.parse import quote
 
 from check_project import Check
 from markdown_paths import PROTECTED, TOKENS
-from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require, write
+from private_export import (EXAMPLE, Refusal, blank_profile, decode, encode, explicit,
+                            ordinary, read, relative, require, write)
 from project import SKILL, git, repository, starter
 from word_media import dimensions
 
@@ -233,6 +234,8 @@ class Import:
             safe(manifest[field])
         self.files[Path("manifest.json")] = encode(manifest)
         self.files[Path("word_config.json")] = encode(self.options)
+        # The imported public configuration can have its own cover field names.
+        self.files[EXAMPLE] = blank_profile(self.options)
         self.files[Path("README.md")] = (
             "# 论文工作区\n\n## 接手\n\n[下一步](HANDOFF.md#下一步) · [迁移记录](MIGRATION.json) · "
             "[分章清单](manifest.json) · [题名](" + quote(manifest["title"]) + ") · "

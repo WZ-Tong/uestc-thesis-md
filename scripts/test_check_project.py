@@ -72,6 +72,39 @@ class ProjectTests(unittest.TestCase):
         page.write_bytes(viewer_template())
         self.assertEqual(self.check()["viewer"]["state"], "current")
 
+    @unittest.skipUnless(shutil.which("git"), "requires Git")
+    def test_only_git_worktree_reports_public_cover_and_profile_metadata(self):
+        import project
+        secret = "OnlySyntheticDoNotPrint"
+        cfg = self.root / "word_config.json"
+        options = json.loads(cfg.read_bytes())
+        options["cover"]["author"] = secret
+        cfg.write_text(json.dumps(options, ensure_ascii=False), "utf8")
+        self.assertNotIn("public-cover", str(self.check()))
+        project.git(self.root, "init", "--quiet", "--template=", ".")
+        (self.root / "profile.json").write_bytes(secret.encode())
+        report = self.check()
+        self.assertNotIn(secret, str(report))
+        self.assertEqual(report["profile_protection"]["state"], "not_ignored")
+        alerts = [i for i in report["issues"] if i["code"] in ("profile-protection", "public-cover")]
+        self.assertEqual(len(alerts), 2)
+        self.assertEqual({i["level"] for i in alerts}, {"warning"})
+        self.assertTrue(report["ok"])
+        (self.root / ".gitignore").write_text("/profile.json\n")
+        self.assertEqual(self.check()["profile_protection"]["state"], "protected")
+        project.git(self.root, "add", "-f", "--", "profile.json")
+        self.assertEqual(self.check()["profile_protection"]["state"], "tracked")
+
+    def test_config_cannot_be_an_author_profile(self):
+        from unittest.mock import patch
+        import check_project
+        m = json.loads(self.man.read_bytes())
+        m["config"] = "profile.json"
+        self.man.write_text(json.dumps(m), "utf8")
+        with patch.object(check_project, "read", wraps=check_project.read) as reads:
+            self.issue("private-path")
+        self.assertNotIn(self.root / "profile.json", [call.args[0] for call in reads.call_args_list])
+
     def test_cli_read_only_strict(self):
         before = snapshot(self.root)
         for strict in [False, True]:

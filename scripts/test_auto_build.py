@@ -80,7 +80,7 @@ class HookTests(unittest.TestCase):
         self.assertEqual(json.loads(receipt.read_bytes())["commit"], oid)
         self.assertEqual({p: p.read_bytes() for p in source.rglob("*.md")}, before)
         self.assertEqual({p.name for p in (self.root / "build").iterdir()},
-                         {"index.html", "index.json", "data.js", oid[:12]})
+                         {"index.html", "index.json", "data.js", "profile.example.json", oid[:12]})
         self.assertEqual(page.read_bytes(), b"manual")
         self.assertIn("--replace-viewer", p.stderr)
         data = (self.root / "build/data.js").read_text(encoding="utf8")

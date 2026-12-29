@@ -140,6 +140,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
    ├─ index.html               跨版本查阅入口，随 Git 保存
    ├─ index.json               本机机器索引
    ├─ data.js                  离线查阅数据，不提交
+   ├─ profile.example.json     本机空白示例，不填写、不提交
    └─ <提交号前12位>/           每次提交独立保留
 ~~~
 
@@ -149,7 +150,9 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 
 ## 私有资料由作者在本机合入
 
-真实题名和封面由[作者本人填写](private.md)。致谢和科研成果在清单指定的分章中，普通合稿和 Word 也会带入。交给 Agent 前先脱敏相关分章和衍生文件，不提供个人档案或实名成品。初始 `.gitignore` 已覆盖个人档案、模板与常用导出路径。提交前仍须核对实际文件，Word、个人档案和未脱敏材料不提交到公开仓库。
+新建和迁入工程生成 `build/profile.example.json`，自动忽略 `/profile.json`，不会创建真实档案。`word_config.json` 的 `cover` 只保留字段和空值。作者按[本机填写步骤](private.md)另存档案。作者检查和导出优先用项目根的 `profile.json`，仅在缺失时回退到 `~/.uestc/profile.json`。普通构建不读取档案。
+
+`status.py`、`project.py inspect` 和整稿预检会核对项目档案的 Git 保护。致谢和科研成果分章受 Git 跟踪，普通合稿和 Word 也会带入。提交、共享或交给 Agent 前先脱敏分章和衍生文件，个人档案和实名成品留在本机。
 
 ## 安装技能
 

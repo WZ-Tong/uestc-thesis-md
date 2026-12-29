@@ -21,6 +21,7 @@ from word_parts import cover_parts
 
 SCRIPTS = Path(__file__).resolve().parent
 PROFILE = "profile.json"
+EXAMPLE = Path("build/profile.example.json")
 USER_DIR = ".uestc"
 SCOPES = {"project": "项目级", "user": "用户级"}
 TEMPLATE_KEYS = ("cover_file", "declaration_file")
@@ -154,8 +155,8 @@ def cover_keys(cfg):
 def public_example(root, cfg, out):
     """Write only empty public keys, never a selectable profile or a user-level file."""
     folder = root / "build"
-    path = explicit(out) if out is not None else folder / "profile.example.json"
-    require(path.name == "profile.example.json" and path.parent in (root, folder),
+    path = explicit(out) if out is not None else root / EXAMPLE
+    require(path.name == EXAMPLE.name and path.parent in (root, folder),
             "公开示例只允许放在清单目录或其 build 子目录，文件名为 profile.example.json。")
     if ordinary(path.parent, missing=True) is None:
         path.parent.mkdir()
@@ -164,11 +165,16 @@ def public_example(root, cfg, out):
     init_profile(path, cfg)
 
 
+def blank_profile(cfg):
+    """Use only public field names. No profile lookup, values or manuscript inputs."""
+    return encode({"title_zh": "", "title_en": "", "cover": dict.fromkeys(cover_keys(cfg), "")})
+
+
 def init_profile(path, cfg):
-    blank = {"title_zh": "", "title_en": "", "cover": dict.fromkeys(cover_keys(cfg), "")}
+    blank = blank_profile(cfg)
     path.parent.mkdir(mode=0o700, exist_ok=True)
     try:
-        write(path, encode(blank))
+        write(path, blank)
     except FileExistsError:
         raise Refusal("已有同名资料，未覆盖。") from None
 

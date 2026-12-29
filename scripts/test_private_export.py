@@ -149,6 +149,25 @@ class PrivateTest(unittest.TestCase):
         self.invoke("template", True, ("--out", str(other)))
         self.assertEqual(json.loads(other.read_bytes()), expected)
 
+    @unittest.skipUnless(shutil.which("git"), "Git required")
+    def test_project_init_supplies_only_ignored_empty_example(self):
+        import project
+        self.fill("user")
+        new = self.base / "public"
+        with mock.patch.object(private_export, "identity", side_effect=AssertionError):
+            project.initialize(new)
+        example = new / "build/profile.example.json"
+        expected = dict(title_zh="", title_en="", cover=dict.fromkeys(self.config["cover"], ""))
+        self.assertEqual(json.loads(example.read_bytes()), expected)
+        self.assertEqual(project.git(new, "check-ignore", "--", "build/profile.example.json").strip(),
+                         "build/profile.example.json")
+        self.assertFalse((new / "profile.json").exists())
+        self.assertEqual(private_export.identity(new, [new]), self.user)
+        example.write_bytes(b"keep this")
+        with self.assertRaises(private_export.Refusal):
+            project.initialize(new)
+        self.assertEqual(example.read_bytes(), b"keep this")
+
     def test_public_example_does_not_shadow_user_profile(self):
         self.fill("user")
         dst = self.root / "build/profile.example.json"

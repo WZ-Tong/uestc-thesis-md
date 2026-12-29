@@ -51,6 +51,9 @@ class MigrationTests(unittest.TestCase):
         report = migrate(self.draft, self.dst, True)
         self.assertTrue(report["written"])
         self.assertEqual(report["images"], 1)
+        self.assertEqual(self.git(self.dst, "check-ignore", "build/profile.example.json"),
+                         "build/profile.example.json")
+        self.assertFalse((self.dst / "profile.json").exists())
         self.assertIn("errors", report["preflight"])
         self.assertEqual(image.read_bytes(), (self.dst / "figures/diagrams/sample.svg").read_bytes())
         source = self.dst / "source/chapters/ch01.md"
@@ -75,6 +78,12 @@ class MigrationTests(unittest.TestCase):
         origin = self.src / "chapters/ch01.md"
         origin.write_bytes(origin.read_bytes() + "\n修订。\n".encode())
         (self.src / "profile.json").write_text("never import this")
+        (self.src / "build").mkdir()
+        (self.src / "build/profile.example.json").write_bytes(b"do not copy existing examples")
+        config = self.src / "word_config.json"
+        cfg = decode(config.read_bytes())
+        cfg["cover"]["additional_field"] = ""
+        config.write_bytes(encode(cfg))
         before = snapshot(self.src)
         result = migrate(self.src, self.dst, True)
         self.assertEqual(before, snapshot(self.src))
@@ -85,7 +94,11 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(result["local_pages"], pages)
         self.assertEqual(decode((self.dst / "MIGRATION.json").read_bytes())["local_pages"], pages)
         self.assertFalse(any((self.dst / "source").glob("*.md")))
-        self.assertEqual({p.name for p in (self.dst / "build").iterdir()}, {"index.html", "index.json", "data.js"})
+        self.assertEqual({p.name for p in (self.dst / "build").iterdir()},
+                         {"index.html", "index.json", "data.js", "profile.example.json"})
+        self.assertNotIn("build/profile.example.json", result["inputs"])
+        self.assertEqual(decode((self.dst / "build/profile.example.json").read_bytes()),
+                         dict(title_zh="", title_en="", cover=dict.fromkeys(cfg["cover"], "")))
         from build_index import viewer_template
         self.assertEqual((self.dst / pages["index"]).read_bytes(), viewer_template())
         self.assertEqual(self.git(self.dst, "check-ignore", "--", *pages.values()).splitlines(),

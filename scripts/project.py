@@ -73,6 +73,39 @@ def repository(root, *, empty):
 VERSION_TAG = re.compile(r"(?:0|[1-9][0-9]{0,3})(?:\.[0-9]{1,4}){0,2}[a-zA-Z]?")
 
 
+def profile_protection(root):
+    """Probe one fixed repository path via metadata only, without locating or opening profiles."""
+    try:
+        name = "profile.json"
+        pathspec = ":(top,icase,literal)" + name
+        tracked = bool(git(root, "ls-files", "--cached", "-z", "--", pathspec))
+        staged = bool(git(root, "diff", "--cached", "--name-only", "--no-ext-diff",
+                          "--no-textconv", "--no-renames", "-z", "--", pathspec))
+        rule = git(root, "-c", "core.excludesFile=" + os.devnull, "check-ignore", "--verbose",
+                   "--no-index", "--", name, allowed=(0, 1))
+        # Verbose check-ignore also returns negations. A local info/exclude is not portable.
+        ignored = bool(re.fullmatch(r"\.gitignore:[0-9]+:(?!\!)[^\n]+\tprofile\.json\r?\n?", rule))
+    except (OSError, Refusal, ValueError):
+        return dict(state="unverified", ignored=None, tracked=None, staged=None,
+                    message="无法核对 profile.json 的项目忽略和跟踪状态，请在提交前手动核查。")
+    if tracked:
+        state = "tracked"
+        action = "已暂存" if staged else "已跟踪"
+        message = f"profile.json {action}。请暂停提交和推送，保留本机资料，核对索引与历史并解除跟踪。"
+    elif staged:
+        state = "removal"
+        message = "已暂存移除 profile.json。请核对本机资料是否保留，并检查历史中是否含个人信息。"
+    elif ignored:
+        state = "protected"
+        message = "根目录 .gitignore 已忽略 profile.json，当前未跟踪。"
+    else:
+        state = "not_ignored"
+        message = "项目缺少有效的档案忽略规则。"
+    if not ignored:
+        message += "请在仓库根 .gitignore 中加入 /profile.json，核对生效后再存放项目级资料。"
+    return dict(state=state, ignored=ignored, tracked=tracked, staged=staged, message=message)
+
+
 def version_tags(root):
     """Group short local version labels by target without reading their annotations."""
     by_commit = {}
@@ -138,7 +171,8 @@ def starter():
     options = decode(read(STARTER / config, private=True))
     options["paths"]["docx"] = "build/{title}.docx"
     options["paths"]["template_dir"] = "source/templates"
-    files = {config: encode(options)}
+    from private_export import EXAMPLE, blank_profile
+    files = {config: encode(options), EXAMPLE: blank_profile(options)}
     inputs = [manifest["title"]]
     inputs.extend(item["file"] for item in manifest["front"].values() if "file" in item)
     inputs.extend(item["file"] for item in manifest["body"])
@@ -250,6 +284,7 @@ def main(argv=None):
         report.update(initialize(root, auto_build=args.auto_build) if creating else detect(root))
         from build_index import viewer_status
         report["viewer"] = viewer_status(root)
+        report["profile_protection"] = profile_protection(root)
         report["auto_build"] = hook_state(root)
         report["ok"] = True
     except Refusal as exc:
@@ -263,6 +298,8 @@ def main(argv=None):
         print(f'{label[report["mode"]]}（{report["mode"]}）', report["reason"])
         if creating and report["ok"]:
             print("版本首页 build/index.html　数据 build/index.json")
+        if "profile_protection" in report:
+            print(report["profile_protection"]["message"])
         if "viewer" in report:
             print(report["viewer"]["message"])
         if "auto_build" in report:
