@@ -185,7 +185,7 @@ def analyze(folder, row, args):
     name = relative(row["file"])
     if name.parts[0] == folder.name or name.parts[0] == "figures":
         name = Path(*name.parts[1:])
-    require(name.suffix.lower() in (".svg", ".png", ".jpg", ".jpeg"))
+    require(name.suffix.lower() in (".svg", ".png", ".jpg", ".jpeg", ".csv", ".xlsx"))
     file = folder / name
     info = ordinary(file)
     require(stat.S_ISREG(info.st_mode) and info.st_size <= 50*1024*1024)
@@ -194,6 +194,10 @@ def analyze(folder, row, args):
         return dict(error="fingerprint_mismatch")
     mm = row["width_mm"], row["height_mm"]
     require(all(type(n) in (int, float) and .01 <= n <= 2000 for n in mm))
+    if row.get("native_chart") is True:
+        return dict(native_chart=True, format=name.suffix.lower()[1:], issues=[],
+                    width_mm=mm[0], height_mm=mm[1], dpi=None)
+    require(name.suffix.lower() not in (".csv", ".xlsx"))
     crop = row.get("crop") or {}
     check = vector if name.suffix.lower() == ".svg" else raster
     metrics = check(data, mm, crop, args)
@@ -221,7 +225,7 @@ def check(args):
     require(ordinary(audit).st_size <= 100*1024*1024)
     report = decode(read(audit, private=True))
     art = report["artwork"]
-    if report.get("schema") == "thesis-checkpoint/1":
+    if report.get("schema") in ("thesis-checkpoint/1", "thesis-preview/1"):
         require(report["mode"] == "word")
         chapters = art["chapters"]
     else:
@@ -238,7 +242,7 @@ def check(args):
         source = None
         try:
             path = relative(row["file"])
-            require(path.suffix.lower() in (".svg", ".png", ".jpg", ".jpeg"))
+            require(path.suffix.lower() in (".svg", ".png", ".jpg", ".jpeg", ".csv", ".xlsx"))
             source = path.as_posix()
             metrics = analyze(folder, row, args)
         except ImportError:
@@ -246,7 +250,8 @@ def check(args):
         except (OSError, Refusal, ValueError, TypeError, AttributeError, KeyError, OverflowError):
             metrics = dict(error="missing_invalid_or_unsupported")
         issues = metrics.get("issues", [])
-        group = ("unavailable" if "error" in metrics else "unflagged" if not issues else
+        group = ("unavailable" if "error" in metrics else "chart" if metrics.get("native_chart")
+                 else "unflagged" if not issues else
                  "fine_only" if issues == ["fine_lines"] else "priority")
         items.append(dict(item=label, file=source, group=group, **metrics))
     totals = Counter(flag for m in items for flag in m.get("issues", ()))
@@ -264,10 +269,13 @@ def check(args):
 
 ORDER = ("low_gray_contrast", "low_dpi", "uniform", "margin", "fine_lines")
 GROUPS = (("priority", "优先复核"), ("unavailable", "无法检查"),
+          ("chart", "内嵌图表（仅核对来源指纹与尺寸）"),
           ("fine_only", "仅细线提示，建议抽查"), ("unflagged", "未触发阈值"))
 
 
 def evidence(item, limits):
+    if item.get("native_chart"):
+        return "图例、标尺与灰阶效果需在Word中复核"
     if "error" in item:
         return {"fingerprint_mismatch": "原图指纹与回执不符",
                 "install_pillow_and_numpy": "缺少 Pillow 或 NumPy"}.get(item["error"], "原图缺失、路径异常或格式不支持")
@@ -332,7 +340,7 @@ def describe(report, markdown=False):
             detail = evidence(item, limits)
             dimensions = "—"
             if "error" not in item:
-                color = "彩色" if item["color"] == "color" else "近单色"
+                color = "原生图表" if item.get("native_chart") else "彩色" if item["color"] == "color" else "近单色"
                 dimensions = f"{color} {item['width_mm']:g} × {item['height_mm']:g} mm"
                 if item["dpi"] is not None:
                     dimensions += f"  {item['dpi']:g} DPI"

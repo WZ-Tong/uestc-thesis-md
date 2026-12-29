@@ -22,9 +22,12 @@ from media_audit import sources
 
 def copy_referenced_images(md,folder,destination):
     """Copy only explicitly referenced local images. Count actual uses, including repeated paths."""
+    from word_chart import chart_parts,chart_specs
+    specs=chart_specs(md,base=folder)
     originals=Counter()
+    charts=Counter()
     unique={}
-    for figure in sources(without_notes(md)[0]).values():
+    for number,figure in sources(without_notes(md)[0]).items():
         for _,addr in figure['assets']:
             if not addr: continue
             path=image_path(folder,addr)
@@ -35,8 +38,12 @@ def copy_referenced_images(md,folder,destination):
                 data=path.read_bytes()
                 with target.open('xb') as stream: stream.write(data)
                 unique[target]=sha256(data).hexdigest()
-            originals[unique[target]]+=1
-    return originals
+            if number in specs:
+                main=chart_parts(specs[number],1)['word/charts/chart1.xml']
+                charts[sha256(main).hexdigest()]+=1
+            else:
+                originals[unique[target]]+=1
+    return originals,charts
 
 
 def style_of(p):
@@ -167,7 +174,7 @@ def main():
         scratch=d/'manuscript'
         scratch.mkdir()
         source=scratch/a.from_draft.name
-        originals=copy_referenced_images(md,a.from_draft.parent,scratch)
+        originals,charts=copy_referenced_images(md,a.from_draft.parent,scratch)
         out=d/paths["docx"].name
         report=d/paths["build_report"].name
         optional_cache=None
@@ -220,7 +227,11 @@ def main():
         check("native_material_with_and_without_hint",not any('素材 F' in n for n in doc.itertext()) and
               r['figure_notes']==len(without_notes(md)[1])+2)
         baseline=digest(out)
-        source.write_text(without_notes(changed)[0],encoding="utf8")
+        # Keep chart directives when testing removal of unrelated material notes.
+        from figure_notes import scan
+        lines,pending,notes=scan(changed)
+        plain=''.join(line for i,line in enumerate(lines) if pending.get(i) not in notes)
+        source.write_text(plain,encoding="utf8")
         check("material_does_not_affect_word",run()["figure_notes"]==0 and digest(out)==baseline)
         source.write_text(changed,encoding="utf8")
         check("directory_text_only",r["pagination"]["status"]=="disabled" and not r["fields"].get("PAGEREF") and not r["pagination"]["warnings"])
@@ -244,6 +255,10 @@ def main():
             names=[n for n in z.namelist() if n.startswith("word/media/figure") and not n.endswith('.emf')]
             embedded=Counter(sha256(z.read(n)).hexdigest() for n in names)
             check("byte_exact",embedded==originals+Counter([sha256(logo).hexdigest()]))
+            if charts:
+                actual=Counter(sha256(z.read(n)).hexdigest() for n in z.namelist()
+                               if re.fullmatch(r'word/charts/chart[0-9]+[.]xml',n))
+                check("editable_charts",charts==actual)
             check("svg_fallbacks",sum(n.endswith('.svg') for n in names)==
                   sum(n.endswith('.emf') for n in z.namelist()))
             doc=ET.fromstring(z.read("word/document.xml"))
@@ -374,7 +389,7 @@ def main():
             cache.write_text(json.dumps(wrong),encoding="utf8")
             check("cache_corruption_fallback",run()["pagination"]["status"]=="fallback")
     a.json.parent.mkdir(exist_ok=True,parents=True)
-    a.json.write_text(json.dumps(dict(ok=True,markdown_sha256=digest(a.from_draft),original_images=sum(originals.values()),tests=results,
+    a.json.write_text(json.dumps(dict(ok=True,markdown_sha256=digest(a.from_draft),original_images=sum(originals.values())+sum(charts.values()),tests=results,
         emblem_sha256=sha256(logo).hexdigest()),indent=2)+"\n",encoding='utf8')
     print("PASS",len(results),"tests")
 

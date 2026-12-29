@@ -226,7 +226,74 @@ def prune_notes(doc, notes, kind):
     check(set(remaining)==set(wanted) and len(remaining)==len(wanted),"脚注或尾注没有对应的正文标记。")
 
 
-def package(archive, doc):
+CHART_DIR = ('word/charts/', 'word/embeddings/')
+CHART_PART = re.compile(r'word/(?:charts/(?:chart[1-9][0-9]*\.xml|_rels/chart[1-9][0-9]*\.xml\.rels)|embeddings/data[1-9][0-9]*\.xlsx)')
+
+
+def verified_charts(archive, doc):
+    """Only keep self-contained chart triples reproducible by this exporter."""
+    from word_chart import CHART, DRAW, SHEET, MONO, REL, chart_parts
+    chart, draw, sheet = ('{'+ns+'}' for ns in (CHART, DRAW, SHEET))
+    parts = {name for name in archive.namelist() if name.startswith(CHART_DIR)}
+    links = [r for r in parse(archive.read(RELS)) if r.get('Type','').endswith('/chart')]
+    references = list(doc.iter(chart+'chart'))
+    if not (parts or links or references):
+        return {}
+    check(len(parts)==3*len(links) and len(links)==len(references))
+    types = parse(archive.read(CONTENT))
+    result = {}
+    for rel in links:
+        match = re.fullmatch(r'charts/chart([1-9][0-9]*)\.xml', rel.get('Target',''))
+        check(match and rel.get('Type')==REL+'/chart' and rel.get('TargetMode') is None)
+        rid = rel.get('Id')
+        ident = int(match[1])
+        check(rid==f'rChart{ident}' and rid not in result)
+        check(sum(node.get(R+'id')==rid for node in references)==1)
+        check(sum(v==rid for node in doc.iter() for k,v in node.attrib.items() if k.startswith(R))==1)
+        main = 'word/'+match[0]
+        workbook = f'word/embeddings/data{ident}.xlsx'
+        link = f'word/charts/_rels/chart{ident}.xml.rels'
+        check({main, workbook, link}<=parts)
+        for path, kind in ((main, 'drawingml.chart+xml'), (workbook, 'spreadsheetml.sheet')):
+            check([t.get('ContentType') for t in types if t.get('PartName')=='/'+path]==
+                  ['application/vnd.openxmlformats-officedocument.'+kind])
+        check([t.get('ContentType') for t in types if t.get('Extension')=='rels']==
+              ['application/vnd.openxmlformats-package.relationships+xml'])
+        # Never follow relationship targets or evaluate supplied spreadsheet formulas.
+        plot = parse(archive.read(main))
+        n = len(list(plot.iter(chart+'ser')))
+        check(1<=n<=255)
+        title = plot.findtext('.//'+chart+'valAx/'+chart+'title//'+draw+'t')
+        color = plot.find('.//'+chart+'ser/'+chart+'spPr/'+draw+'solidFill/'+draw+'srgbClr')
+        check(title and color is not None)
+        with ZipFile(BytesIO(archive.read(workbook))) as book:
+            check(len(book.infolist())==6 and sum(i.file_size for i in book.infolist())<=64*1024**2)
+            data = parse(book.read('xl/worksheets/sheet1.xml'))
+        rows = data.findall(sheet+'sheetData/'+sheet+'row')
+        check(2<=len(rows)<=32001 and (len(rows)-1)*n<=100000)
+        headers = rows[0]
+        check(len(headers) in (n+1,2*n+1) and all(len(row)==len(headers) for row in rows))
+        names = [cell.findtext(sheet+'is/'+sheet+'t') for cell in headers[1:n+1]]
+        cats = [row[0].findtext(sheet+'is/'+sheet+'t') for row in rows[1:]]
+        series = []
+        for i,name in enumerate(names,1):
+            values = []
+            for row in rows[1:]:
+                raw = row[i].findtext(sheet+'v')
+                check(raw and len(raw)<=128)
+                values.append(int(raw) if re.fullmatch(r'-?\d+',raw) else float(raw))
+            series.append(dict(name=name,values=values))
+        spec = dict(categories=cats,series=series,axis_title=title,
+                    mode='values' if len(headers)==n+1 else 'relative_percent',
+                    style='mono' if color.get('val')==MONO[0] else 'print')
+        expected = chart_parts(spec,ident)
+        check(set(expected)=={main, workbook, link})
+        check(all(archive.read(path)==contents for path,contents in expected.items()))
+        result[rid] = set(expected)
+    return result
+
+
+def package(archive, doc, charts):
     parts = set(archive.namelist())
     rels = parse(archive.read(RELS))
     types = parse(archive.read(CONTENT))
@@ -242,7 +309,14 @@ def package(archive, doc):
         path = "word/"+target
         check(rid and rid not in active and path in parts and rel.get("TargetMode") is None)
         active.add(rid)
-        if kind in ("header","footer","image"):
+        if kind=="chart":
+            check(rid in charts)
+            if rid not in used:
+                rels.remove(rel)
+                removed_media += 1
+                continue
+            retained.update(charts[rid])
+        elif kind in ("header","footer","image"):
             check(re.fullmatch(r"media/[a-zA-Z0-9_-]+\.(?:png|jpg|jpeg|emf|svg)" if kind=="image"
                                else kind+r"\d+\.xml",target))
             if rid not in used:
@@ -288,7 +362,7 @@ def transform(docx, exclude):
             names = set(archive.namelist())
             check(FIXED<=names and len(names)==len(archive.infolist())
                   and sum(i.file_size for i in archive.infolist())<=512*1024*1024
-                  and all(n in FIXED or re.fullmatch(
+                  and all(n in FIXED or CHART_PART.fullmatch(n) or re.fullmatch(
                       r"word/(?:(?:header\d+|footer\d+|styles|settings|footnotes|endnotes)\.xml|media/[a-zA-Z0-9_.-]+)",n)
                           for n in names), "输入包包含额外部件或缺少核心部件，请使用已校验的原始 Word。")
             rootrels = parse(archive.read("_rels/.rels"))
@@ -297,12 +371,13 @@ def transform(docx, exclude):
             doc = parse(archive.read(DOCUMENT))
             body = doc.find(W+"body")
             check(body is not None and doc.tag==W+"document" and len(doc)==1)
+            charts = verified_charts(archive,doc)
             remove, count = select(body,exclude)
             frozen, orphaned = freeze(body,"references" in remove)
-            result, media = package(archive,doc)
+            result, media = package(archive,doc,charts)
     except ReadingError:
         raise
-    except (BadZipFile, OSError, KeyError, TypeError, ValueError, IndexError, RuntimeError, ET.ParseError):
+    except (BadZipFile, OSError, KeyError, TypeError, ValueError, IndexError, RuntimeError, ET.ParseError, ArithmeticError):
         raise ReadingError("原始 Word 包损坏或格式不受支持，未生成副本。") from None
     warnings = ["仅供节选阅读，已省略目录并固定编号。未核实分页，保留段落可能提及省略的内容。"]
     if orphaned:

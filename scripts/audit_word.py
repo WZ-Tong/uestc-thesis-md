@@ -159,6 +159,8 @@ class Audit:
         self.labels=labels=config['sections']
         self.indices={labels[k] for k in ('toc','figure_list','table_list') if k in labels['front_order']}
         original=source.read_text(encoding='utf-8-sig')
+        from word_chart import chart_specs
+        specs=chart_specs(original,base=source.parent)
         self.md,editorial=without_notes(original)
         self.logs = []
         self.data = dict(docx=docx.name, sha256=sha256(docx.read_bytes()).hexdigest(),
@@ -225,8 +227,9 @@ class Audit:
         self.tabs=[n for blocks,_ in self.secs[1:] for n in blocks if n.tag==W+'tbl'
                    and not val(n,'tblPr/tblCaption').startswith(PANEL_TABLE)]
         from media_audit import inspect_media
-        self.data['artwork']=inspect_media(docx,source,self.body,self.md,self.rids,config)
-        self.check('内嵌图片原始字节、关系、尺寸、分图布局、分题及矢量后备',
+        self.data['artwork']=inspect_media(docx,source,self.body,self.md,self.rids,config,specs)
+        chart_check='、原生图表与内嵌工作簿' if self.data['artwork'].get('native_charts') else ''
+        self.check('内嵌图片原始字节、关系、尺寸、分图布局、分题及矢量后备'+chart_check,
                    not self.data['artwork']['errors'],self.data['artwork']['errors'])
 
     def check(self, name, ok, detail=None):
@@ -866,6 +869,8 @@ class Audit:
         out.mkdir(exist_ok=True,parents=True)
         (out/'word_audit.json').write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
         t=d['title_counts']; tables=d['table_counts']; headers=d['header_counts']
+        charts=d['artwork'].get('native_charts',0)
+        objects=f'个图形对象，其中可编辑图表{charts}个' if charts else '个图片对象'
         rows=['# 学术硕士论文Word独立核验','',
               '仅进行离线结构和内容对照，尚未在Word中目视检查。'+
               f'共{len(self.logs)}项，其中{sum(r["passed"] for r in self.logs)}项通过。','',
@@ -875,7 +880,7 @@ class Audit:
               f'封面后共有{tables["total"]}张表，其中{tables["numbered"]}张带编号。前置部分另有{len(tables["front"])}张表（{"、".join(tables["front"])}）。','',
               f'主目录、图目录和表目录共{d["index_counts"]["links"]}个跳转链接。','',
               f'Markdown含{d["figure_notes"]}条图件素材说明。转换时保留图件、待绘要求与题注，独立检查另行核对编辑注释是否误入Word。','',
-              f'编号图共{d["labels"]["Fig"]}幅，其中分图组{d["artwork"]["groups"]}幅，含{d["artwork"]["panels"]}个分题。实际嵌入{d["artwork"]["embedded"]}个图片对象。无框布局表与兼容用EMF不另计作论文表格或插图。','',
+              f'编号图共{d["labels"]["Fig"]}幅，其中分图组{d["artwork"]["groups"]}幅，含{d["artwork"]["panels"]}个分题。实际嵌入{d["artwork"]["embedded"]}{objects}。无框布局表与兼容用EMF不另计作论文表格或插图。','',
               f'正文及附录中有{len(d["section_mentions"])}处文字形式的节号指代，已列出对应标题与上下文，供改动章节后核对。匹配编号不等同于语义一致。','',
               '校方规范所附示例中，目录第1至3级的左缩进与悬挂缩进分别为840/840、840/432、1464/600，单位为二十分之一磅。相减后首行分别距左边界0、20.4、43.2磅。第4级为预留样式。正文标题单独设零缩进。','',
               '## 编号的来源','',

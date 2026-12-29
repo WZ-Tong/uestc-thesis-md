@@ -12,6 +12,8 @@ R='{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
 A='{http://schemas.openxmlformats.org/drawingml/2006/main}'
 WP='{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}'
 SVG='{http://schemas.microsoft.com/office/drawing/2016/SVG/main}'
+CHART='http://schemas.openxmlformats.org/drawingml/2006/chart'
+CHART_REF='{'+CHART+'}chart'
 SVG_ID='{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
 
 def field(p,path,name='val'):
@@ -144,8 +146,10 @@ def check_grid(grid,expected,limit):
         require(ix==len(cols),'分图网格未填满')
     return slots
 
-def inspect_media(docx,source,body,md,targets,config):
-    from word_media import image_path,dimensions
+def inspect_media(docx,source,body,md,targets,config,specs=None):
+    from word_media import image_path,dimensions,measured,CHART_FILES
+    from word_chart import chart_parts,chart_specs
+    if specs is None: specs=chart_specs(md,base=source.parent)
     items=sources(md)
     groups=[k for k,v in items.items() if v['grid']]
     expected_media=set();rows=[];errors=[];seen=[]
@@ -157,6 +161,39 @@ def inspect_media(docx,source,body,md,targets,config):
         rels=ET.fromstring(archive.read('word/_rels/document.xml.rels'))
         images={r.get('Id') for r in rels if r.get('Type')==R[1:-1]+'/image'}
         regular={name for name in archive.namelist() if name.startswith('word/media/figure')}
+        packaged={n for n in archive.namelist() if n.startswith(('word/charts/','word/embeddings/'))}
+        chart_rels={r.get('Id') for r in rels if r.get('Type')==R[1:-1]+'/chart'}
+        checked_parts=set()
+        checked_rids=set()
+        def check_chart(inline,spec,expected_mm):
+            graphic=inline.find(A+'graphic/'+A+'graphicData')
+            require(graphic is not None and graphic.get('uri')==CHART and
+                    [child.tag for child in graphic]==[CHART_REF] and inline.find('.//'+A+'blip') is None,
+                    '原生图表对象缺失或被图片替代')
+            ident=int(inline.find(WP+'docPr').get('id'))
+            rid=graphic[0].get(R+'id')
+            main=f'word/charts/chart{ident}.xml'
+            relation=f'word/charts/_rels/chart{ident}.xml.rels'
+            book=f'word/embeddings/data{ident}.xlsx'
+            links=[r for r in rels if r.get('Id')==rid]
+            require(len(links)==1 and rid in chart_rels and rid not in checked_rids and
+                    targets.get(rid)==main and links[0].get('Target')==main[5:] and
+                    links[0].get('TargetMode','Internal')=='Internal','原生图表关系异常')
+            checked_rids.add(rid)
+            expected=chart_parts(spec,ident)
+            for part,mime in [(main,'application/vnd.openxmlformats-officedocument.drawingml.chart+xml'),
+                              (book,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'),
+                              (relation,'application/vnd.openxmlformats-package.relationships+xml')]:
+                require(part in packaged and part not in checked_parts and
+                        bypart.get(part,byext.get(part.rsplit('.',1)[1]))==mime,
+                        '原生图表部件或内容类型错误 '+part)
+                require(archive.read(part)==expected[part],'图表、关系或工作簿与源数据不符 '+part)
+                checked_parts.add(part)
+            require(inline.find(WP+'extent').attrib==dict(zip(('cx','cy'),(str(round(n*36000)) for n in expected_mm))),
+                    '原生图表显示尺寸不符')
+            return dict(native_chart=True,chart_part=main,workbook=book,
+                        workbook_sha256=sha256(expected[book]).hexdigest())
+
         def read_part(rid,kind):
             name=targets[rid]
             expected='image/'+{'svg':'svg+xml','emf':'x-emf','jpg':'jpeg'}.get(kind,kind)
@@ -181,28 +218,38 @@ def inspect_media(docx,source,body,md,targets,config):
                     label=key+(chr(97+j) if description['grid'] else '')
                     drawings=list(p.iter(W+'drawing'))
                     if not drawings:
-                        require(not addr or not regular,'缺少应嵌入的图片 '+label)
+                        require(not addr or not (regular or packaged),'缺少应嵌入的图片 '+label)
                         continue
                     require(len(drawings)==1 and addr,'未列入源稿的图片')
                     ext=Path(addr).suffix.lower()
                     local=image_path(source.parent,addr)
                     inline=drawings[0].find(WP+'inline')
                     require(inline is not None and inline.find(WP+'docPr').get('descr')==subtitle,'行内图描述不符')
-                    blip=inline.find('.//'+A+'blip')
-                    base=blip.get(R+'embed')
-                    svg=blip.find(A+'extLst/'+A+'ext/'+SVG+'svgBlip')
                     detail={'item':label,'file':addr,'format':ext[1:]}
-                    if ext=='.svg':
-                        require(svg is not None and blip.find(A+'extLst/'+A+'ext').get('uri')==SVG_ID,'SVG扩展缺失或无效')
-                        data=read_part(svg.get(R+'embed'),'svg')
-                        fallback=read_part(base,'emf')
-                        detail['emf']=emf_records(fallback,data)
-                    else:
-                        require(svg is None,'原图不应转成SVG')
-                        data=read_part(base,ext[1:])
-                    require(local is not None and data==local.read_bytes(),'插图与本地原件字节不同')
+                    require(local is not None,'插图原件不存在')
+                    data=local.read_bytes()
+                    spec=specs.get(key)
+                    require(ext not in CHART_FILES or spec is not None,'数据文件缺少原生图表标记')
                     size=inline.find(WP+'extent')
-                    require(inline.find('.//'+A+'xfrm/'+A+'ext').attrib==size.attrib,'外框与内框尺寸不同')
+                    if spec is not None:
+                        require(not description['grid'] and ext in ('.svg',*CHART_FILES),'原生图表须为单图')
+                        expected_mm=measured(local,(limit,max_h))[1]
+                        detail.update(check_chart(inline,spec,expected_mm))
+                    else:
+                        blip=inline.find('.//'+A+'blip')
+                        require(blip is not None and inline.find('.//'+CHART_REF) is None,'图片对象缺失或类型异常')
+                        base=blip.get(R+'embed')
+                        svg=blip.find(A+'extLst/'+A+'ext/'+SVG+'svgBlip')
+                        if ext=='.svg':
+                            require(svg is not None and blip.find(A+'extLst/'+A+'ext').get('uri')==SVG_ID,'SVG扩展缺失或无效')
+                            actual=read_part(svg.get(R+'embed'),'svg')
+                            fallback=read_part(base,'emf')
+                            detail['emf']=emf_records(fallback,actual)
+                        else:
+                            require(svg is None,'原图不应转成SVG')
+                            actual=read_part(base,ext[1:])
+                        require(data==actual,'插图与本地原件字节不同')
+                        require(inline.find('.//'+A+'xfrm/'+A+'ext').attrib==size.attrib,'外框与内框尺寸不同')
                     cx,cy=[int(size.get(k)) for k in ('cx','cy')]
                     w,h=dimensions(data,ext)
                     mask=config.get('figure_crops',{}).get(addr)
@@ -226,6 +273,8 @@ def inspect_media(docx,source,body,md,targets,config):
                     rows.append(detail)
             except (ValueError,TypeError,IndexError,KeyError,AttributeError,struct.error,OSError) as err:
                 errors.append(f'F{key} {err}')
+        if checked_parts!=packaged or checked_rids!=chart_rels or len(list(body.iter(CHART_REF)))!=len(checked_rids):
+            errors.append('图表、工作簿或关系未使用或重复')
         if expected_media!=regular: errors.append('额外或缺失图片部件 '+str(sorted(regular^expected_media)[:6]))
     if list(items)!=seen: errors.append('图题顺序或数量不符')
     if groups:
@@ -238,5 +287,6 @@ def inspect_media(docx,source,body,md,targets,config):
     return dict(figures=len(items),groups=len(groups),panels=sum(len(items[k]['assets']) for k in groups),
         embedded=len(rows),cropped=sum(r.get('cropped',False) for r in rows),
         limited=sum('max_width_mm' in r.get('crop',{}) for r in rows),
-        by_format=Counter(r['format'] for r in rows),images=rows,errors=errors)
+        by_format=Counter(r['format'] for r in rows),images=rows,errors=errors,
+        **({'native_charts':len(checked_rids)} if checked_rids else {}))
 

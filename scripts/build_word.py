@@ -147,7 +147,23 @@ class Package:
         self.parts['word/'+name]=obj if isinstance(obj,bytes) else serialize(obj)
         if name.endswith(('.svg','.emf')):
             self.override('word/'+name,'image/svg+xml' if name.endswith('.svg') else 'image/x-emf')
-        if kind!='image': self.override('word/'+name,f'application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml')
+        if kind=='chart':
+            self.override('word/'+name,'application/vnd.openxmlformats-officedocument.drawingml.chart+xml')
+        elif kind!='image': self.override('word/'+name,f'application/vnd.openxmlformats-officedocument.wordprocessingml.{kind}+xml')
+        return rid
+
+    def add_chart(self,spec,ident):
+        from word_chart import chart_parts
+        parts=chart_parts(spec,ident)
+        main=f"word/charts/chart{ident}.xml"
+        book=f"word/embeddings/data{ident}.xlsx"
+        rel=f"word/charts/_rels/chart{ident}.xml.rels"
+        if set(parts)!={main,book,rel} or self.parts.keys() & parts.keys():
+            raise ValueError("原生图表部件不完整或名称重复")
+        rid=self.add(main[5:],"chart",parts[main],f"rChart{ident}")
+        self.parts[rel]=parts[rel]
+        self.parts[book]=parts[book]
+        self.override(book,"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         return rid
 
     def save(self,path,document):
@@ -168,10 +184,12 @@ class FormulaError(ValueError):
 class Builder:
     def __init__(self,md,config,raw,image_dir=None):
         from figure_notes import without_notes
+        from word_chart import chart_specs
         try:
             validate_formulas(md, "合稿", labels=config["sections"])
         except ValueError as error:
             raise FormulaError(str(error)) from None
+        self.chart_specs=chart_specs(md,base=image_dir)
         md,self.figure_notes=without_notes(md)
         from editions import RESERVED
         if RESERVED.search(md):
@@ -468,10 +486,12 @@ class Builder:
                 if not label: raise ValueError("缺图题 "+number)
                 p=paragraph(self.body,"FigurePlaceholder")
                 local=image_path(self.image_dir,addr) if addr else None
+                if self.image_dir is not None and number in self.chart_specs and not local:
+                    raise ValueError('原生图表源文件缺失 '+number)
                 if local:
                     self.last_id+=1
                     self.single_layout[number]=insert_image(p,self.pkg,local,self.last_id,label,self.width_height,
-                                                           crop=self.crops.get(addr))
+                                                           crop=self.crops.get(addr),spec=self.chart_specs.get(number))
                     self.image_status[number]="embedded"
                 else:
                     self.inline(p,self.labels["figure_placeholder"]+(hint or label))
@@ -539,13 +559,15 @@ class Builder:
             pages,pagination,self.export_cache=load_pages(self.doc,self.pkg.parts,targets,cache_path,saved)
         self.populate_indices(pages)
         self.pkg.save(path,self.doc)
+        charts=sum(n.startswith("word/charts/chart") and n.endswith(".xml") for n in self.pkg.parts)
         return {"numbering":dict(self.numbering.counts),"figure_notes":len(self.figure_notes),"pagination":pagination,"templates":{p.name:digest(p) for p in self.templates},"headings":len(self.headings),
                 "endnote_mapping":self.notes.mapping,"uncompressed":self.notes.uncompressed,
                 "column_widths_twips":self.colspec,"long_tables":self.longtables,"image_status":self.image_status,
                 "panel_layout":self.panel_layout,"single_layout":self.single_layout,
                 "image_counts":{"captioned":len(self.entries["图"]),"groups":len(self.panel_layout),
                     "panels":sum(len(g["panels"]) for g in self.panel_layout.values()),
-                    "embedded":sum(n.startswith('word/media/figure') and not n.endswith('.emf') for n in self.pkg.parts),
+                    **({"native_charts":charts} if charts else {}),
+                    "embedded":charts+sum(n.startswith('word/media/figure') and not n.endswith('.emf') for n in self.pkg.parts),
                     "vector_fallbacks":sum(n.endswith('.emf') for n in self.pkg.parts)},
                 "table_height_estimates_twips":self.table_heights,
                 "unreferenced_labels":sorted(n for n in self.bookmarks if not n.startswith('_') and n not in self.uses)}

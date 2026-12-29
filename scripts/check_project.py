@@ -276,6 +276,8 @@ class Check:
         def mask(match):
             token = match[0]
             if token.startswith('<!--'):
+                if re.fullmatch(r'<!--\s*图表[：:]\s*\{[^\r\n]+\}\s*-->', token):
+                    return '\n' * token.count('\n')
                 if any(rx.fullmatch(token) for rx in (editions.MARK, figures.NOTES, figures.HINT,
                                                         panel_schema.START)):
                     return token

@@ -77,8 +77,9 @@ def scan(md):
 
 
 def without_notes(md):
-    """Strip only validated figure notes. Preserve image lines, hint comments and code."""
-    lines,pending,notes=scan(md)
+    """Remove chart instructions and figure notes, leaving captions and fenced code intact."""
+    from word_chart import strip_chart_markers
+    lines,pending,notes=scan(strip_chart_markers(md))
     removed={i for i,key in pending.items() if key in notes}
     return ''.join(raw for i,raw in enumerate(lines) if i not in removed),notes
 

@@ -81,7 +81,7 @@ def audit(value):
     def register(target, name, digest, private=False):
         path = relative(name)
         require(len(path.parts) >= 2 and path.parts[0] == "figures"
-                and path.suffix.lower() in ((".drawio",) if private else (".png", ".svg", ".jpg", ".jpeg")))
+                and path.suffix.lower() in ((".drawio",) if private else (".png", ".svg", ".jpg", ".jpeg", ".csv", ".xlsx")))
         require(re.fullmatch("[0-9a-f]{64}", digest))
         if name in target:
             require(private and target[name] == digest)

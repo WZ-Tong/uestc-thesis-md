@@ -50,6 +50,18 @@ class PrintCheckTests(unittest.TestCase):
         self.report.write_bytes(json.dumps(self.data).encode())
         return pc.check(self.args)
 
+    def test_chart_source_is_not_a_raster(self):
+        self.example(b"name,x\na,1\n", "csv")
+        self.assertFalse(self.run_check()["ok"])
+        self.row["native_chart"] = True
+        report = self.run_check()
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["items"][0]["group"], "chart")
+        self.assertEqual(report["colors"], {})
+        self.assertIn("内嵌图表", pc.describe(report))
+        self.row["sha256"] = "0"*64
+        self.assertFalse(self.run_check()["ok"])
+
     def test_vector_and_checkpoint(self):
         self.example(b"""<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"
           viewBox="0 0 100 100"><rect width="100%" height="100%" fill="#ffffff"/>
@@ -68,8 +80,14 @@ class PrintCheckTests(unittest.TestCase):
         text = pc.describe(audit, markdown=True)
         for term in ("图位索引", "[1-1a](#fig-1)", 'id="fig-1"', "#FF0000", "#008000", "figures/a.svg"):
             self.assertIn(term, text)
-        self.data = dict(schema="thesis-checkpoint/1", mode="word", artwork=dict(self.art, chapters=1))
-        self.assertEqual(self.run_check(), audit)
+        for schema in ("thesis-checkpoint/1", "thesis-preview/1"):
+            with self.subTest(schema=schema):
+                self.data = dict(schema=schema, mode="word", artwork=dict(self.art, chapters=1))
+                self.assertEqual(self.run_check(), audit)
+                self.data["mode"] = "markdown"
+                with self.assertRaises(pc.Refusal):
+                    self.run_check()
+                self.data["mode"] = "word"
         self.args.min_line_pt = .01
         self.assertNotIn("fine_lines", self.run_check()["flags"])
 

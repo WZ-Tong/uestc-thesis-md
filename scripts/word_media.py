@@ -15,6 +15,10 @@ ASVG="http://schemas.microsoft.com/office/drawing/2016/SVG/main"
 SVG_EXT="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"
 ET.register_namespace("asvg",ASVG)
 
+CHART="http://schemas.openxmlformats.org/drawingml/2006/chart"
+ET.register_namespace("c",CHART)
+
+CHART_FILES=(".csv",".xlsx")
 MAX_BYTES=50*1024*1024
 
 
@@ -32,7 +36,7 @@ def image_path(folder,addr):
         any(n in ("",".","..") or n.rstrip(". ")!=n or reserved_name(n) for n in parts)):
         raise ValueError("仅接受稿件目录中的本地相对图片路径 "+addr)
     ext=Path(addr).suffix.lower()
-    if ext not in (".png",".jpg",".jpeg",".svg"): raise ValueError("图片格式需SVG、PNG或JPEG "+addr)
+    if ext not in (".png",".jpg",".jpeg",".svg",*CHART_FILES): raise ValueError("插图格式需SVG、PNG、JPEG或带图表标记的CSV、XLSX "+addr)
     if folder is None: return None
     base=Path(folder).resolve()
     p=base
@@ -52,6 +56,7 @@ def image_path(folder,addr):
 
 
 def dimensions(data,ext):
+    if ext in CHART_FILES: return (150.,78.)  # direct data charts have no image dimensions
     if ext=='.svg': return parse(data)[0]  # physical mm, no raster sampling
     if ext=='.png':
         if data[:16]!=b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR' or len(data)<45: raise ValueError("PNG文件头错误")
@@ -134,22 +139,33 @@ def measured(image,max_mm,crop=None):
         height *= (100000-crop["t"]-crop["b"])/100000
         max_mm=(min(max_mm[0],crop.get("max_width_mm",max_mm[0])),max_mm[1])
     scale=min(max_mm[0]/width,max_mm[1]/height)
-    if ext!='.svg': scale=min(25.4/96,scale)
+    if ext in CHART_FILES: scale=min(1,scale)
+    elif ext!='.svg': scale=min(25.4/96,scale)
     elif not css_extent(data): scale=min(1,scale)
     return data,(width*scale,height*scale)
 
-def insert_image(p,package,image,ident,description,max_mm,prepared=None,*,crop=None):
+def insert_image(p,package,image,ident,description,max_mm,prepared=None,*,crop=None,spec=None):
     data,mm=prepared or measured(image,max_mm,crop)
     ext=image.suffix.lower()
     cx,cy=(str(round(n*36000)) for n in mm)
     if min(int(cx),int(cy))<1: raise ValueError("图片宽高比异常")
-    rid=package.add(f'media/figure{ident}{ext}','image',data,f'rFigure{ident}')
+    report=dict(width_mm=round(int(cx)/36000,4),height_mm=round(int(cy)/36000,4),kind=ext[1:])
+    if ext in CHART_FILES and spec is None:
+        raise ValueError('CSV、XLSX 仅可用于带图表标记的单图')
+    if spec is not None and (prepared is not None or ext not in ('.svg',*CHART_FILES) or crop):
+        raise ValueError('原生图表只支持单张 SVG 或数据文件')
     def el(node,ns,tag,**attrs):
         return ET.SubElement(node,'{'+ns+'}'+tag,attrs)
     obj=el(child(child(p,'r'),'drawing'),WP,'inline',distT='0',distB='0',distL='0',distR='0')
     el(obj,WP,"extent",cx=cx,cy=cy)
     el(obj,WP,"docPr",id=str(ident),name=f"Figure {ident}",descr=description)
     el(el(obj,WP,"cNvGraphicFramePr"),A,"graphicFrameLocks",noChangeAspect="1")
+    if spec is not None:
+        graphic=el(el(obj,A,"graphic"),A,"graphicData",uri=CHART)
+        el(graphic,CHART,"chart").set("{"+R+"}id",package.add_chart(spec,ident))
+        report["native_chart"]=True
+        return report
+    rid=package.add(f'media/figure{ident}{ext}','image',data,f'rFigure{ident}')
     graphic=el(el(obj,A,"graphic"),A,"graphicData",uri=PIC)
     pic=el(graphic,PIC,"pic")
     nonvisual=el(pic,PIC,"nvPicPr")
@@ -175,7 +191,6 @@ def insert_image(p,package,image,ident,description,max_mm,prepared=None,*,crop=N
     el(transform,A,"off",x='0',y='0')
     el(transform,A,"ext",cx=cx,cy=cy)
     el(el(shape,A,"prstGeom",prst="rect"),A,"avLst")
-    report=dict(width_mm=round(int(cx)/36000,4),height_mm=round(int(cy)/36000,4),kind=ext[1:])
     if crop: report["crop"]=crop
     return report
 

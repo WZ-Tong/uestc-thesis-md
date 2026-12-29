@@ -308,6 +308,8 @@ def print_inventory(stage, spec, docx_sha256):
     for picture in art["images"]:
         public_path(picture["file"])
         row = {k: picture[k] for k in ("item", "file", "format", "sha256", "width_mm", "height_mm")}
+        if picture.get("native_chart"):
+            row["native_chart"] = True
         if picture.get("crop"):
             row["crop"] = {side: picture["crop"][side] for side in "ltrb"}
         images.append(row)

@@ -2,7 +2,7 @@
 
 **从构思提纲、分章写作到生成和校验 Word，这款 Skill 帮助 AI Agent 按电子科技大学学术硕士论文规范与你协作。**
 
-用 Markdown 写作，图表编号和交叉引用由 Skill 处理。首次动笔时，Agent 会先确认你有没有指定的写作 Skill、导师要求或范文。也可直接采用[内置基础写作指导](references/writing-style.md)，再用[写后审读](references/review.md)检查结构和论据。
+用 Markdown 写作，图表编号和交叉引用由 Skill 处理。在分章里直接引用 CSV、XLSX 或正文表格，即可生成[带内嵌工作簿的可编辑 Word 图表](references/figures.md#word内嵌图表)。首次动笔时，Agent 会先确认你有没有指定的写作 Skill、导师要求或范文。也可直接采用[内置基础写作指导](references/writing-style.md)，再用[写后审读](references/review.md)检查结构和论据。
 
 在论文目录里，任选一句发给 Codex 等 AI Agent。
 
