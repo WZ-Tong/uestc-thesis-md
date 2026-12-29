@@ -2,11 +2,53 @@
 
 `$uestc-thesis-md` 是一款辅助 AI Agent 构思提纲、用 Markdown 分章写作的 Skill，可按电子科技大学学术硕士论文规范生成并核验 Word 文档。由个人维护，非校方发布。
 
+## 操作说明
+
+在论文目录里，任选一句发给 Codex 等 AI Agent。在其他目录对话时，附上论文根目录的绝对路径。
+
+```text
+$uestc-thesis-md
+$uestc-thesis-md status
+$uestc-thesis-md build
+$uestc-thesis-md 按第二章的计划和交接意见改正文，再同步概述
+```
+
+<a name="对话示例"></a>
+
+<details>
+<summary>更多对话示例</summary>
+
+```text
+$uestc-thesis-md 临时把全部原生图表切换为黑白，预览当前磁盘稿
+$uestc-thesis-md 只看前置页，生成一份节选 Word
+$uestc-thesis-md 给我一份省略附录和缩略词表的阅读稿
+$uestc-thesis-md 现在啥情况？先给我最值得做的两件事
+$uestc-thesis-md 核对 Git 和本机成品，看看有没有手改或待处理的意见，先别改稿
+$uestc-thesis-md 已授权整稿核对，请保留改过的成品，列出提纲和分章笔记的差异
+$uestc-thesis-md 检查本机是否适合提交后自动编译，条件满足就开启
+$uestc-thesis-md 立即更新当前文件
+$uestc-thesis-md 看看上游的新要求，先别改
+$uestc-thesis-md 比较最近两次提交，只说正文发生了什么变化
+$uestc-thesis-md 只审第二章，找出比较条件不一致的地方
+$uestc-thesis-md 预览旧论文迁移，先别写入
+$uestc-thesis-md 检查文献出处和缺少的原件
+$uestc-thesis-md 把尚未核实的引用登记为待核占位
+$uestc-thesis-md 缺图先留位，列出缺说明、待补数据和损坏的链接
+$uestc-thesis-md 预览我刚保存的改动，先别提交
+$uestc-thesis-md 列出各版 Word、正文统计和待核项
+$uestc-thesis-md 哪些图在黑白打印时最可能看不清？
+$uestc-thesis-md 新建论文 "D:/论文工作区"
+```
+
+</details>
+
+只发技能名会得到下一步建议。`status` 查看当前进度，`build` 生成 Word。说“生成 Word”时，Agent 会区分已提交版本与磁盘草稿，并给出文件位置。详见[对话入口与更新](references/intents.md)。
+
 **[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[版本记录](CHANGELOG.md)
 
 [封面与正文](#word-排版效果)　·　[九种原生图表](#可编辑的-word-图表)　·　[黑白打印](#黑白打印对照)　·　[扉页至附录](#从扉页到附录)
 
-**按需展开**　[操作说明](#操作说明)　·　[对话示例](#对话示例)　·　[统一查看器](#统一查看器)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[检查记录](#检查记录)
+**按需展开**　[写作与导出](#写作与导出)　·　[统一查看器](#统一查看器)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[检查记录](#检查记录)
 
 ## Word 排版效果
 
@@ -168,12 +210,10 @@
 
 ---
 
-<a name="操作说明"></a>
+<a name="写作与导出"></a>
 
 <details>
-<summary><strong>操作说明 · 写作、图表与 Word 导出</strong></summary>
-
-在论文目录里给 Codex 等 AI Agent 发送 `$uestc-thesis-md`，即可查看下一步建议。在其他目录对话时，附上论文根目录的绝对路径。说“生成 Word”时，Agent 会区分已提交版本与磁盘草稿，并给出文件位置。详见[对话入口与更新](references/intents.md)。
+<summary><strong>写作与导出 · 图表设置和个人资料</strong></summary>
 
 首次动笔时，Agent 会先确认你有没有指定的写作 Skill、导师要求或范文。也可采用[内置基础写作指导](references/writing-style.md)，再用[写后审读](references/review.md)检查结构和论据。
 
@@ -186,39 +226,6 @@
 只想看一次黑白效果时，在技能目录运行 `python -B -X utf8 scripts/checkpoint.py --root "<论文根>" --chart-style mono`。命令行优先于项目设置，并生成[独立预览](references/word-config.md#整篇图表样式)。
 
 交给 AI 前请先脱敏，真实资料由[作者在本机填写](references/private.md)。本机 Word 构建会使用项目的 `profile.json`，分享前请核对封面。
-
-</details>
-
-<a name="对话示例"></a>
-
-<details>
-<summary><strong>对话示例</strong></summary>
-
-```text
-$uestc-thesis-md
-$uestc-thesis-md status
-$uestc-thesis-md build
-$uestc-thesis-md 临时把全部原生图表切换为黑白，预览当前磁盘稿
-$uestc-thesis-md 按第二章的计划和交接意见改正文，再同步概述
-$uestc-thesis-md 只看前置页，生成一份节选 Word
-$uestc-thesis-md 给我一份省略附录和缩略词表的阅读稿
-$uestc-thesis-md 现在啥情况？先给我最值得做的两件事
-$uestc-thesis-md 核对 Git 和本机成品，看看有没有手改或待处理的意见，先别改稿
-$uestc-thesis-md 已授权整稿核对，请保留改过的成品，列出提纲和分章笔记的差异
-$uestc-thesis-md 检查本机是否适合提交后自动编译，条件满足就开启
-$uestc-thesis-md 立即更新当前文件
-$uestc-thesis-md 看看上游的新要求，先别改
-$uestc-thesis-md 比较最近两次提交，只说正文发生了什么变化
-$uestc-thesis-md 只审第二章，找出比较条件不一致的地方
-$uestc-thesis-md 预览旧论文迁移，先别写入
-$uestc-thesis-md 检查文献出处和缺少的原件
-$uestc-thesis-md 把尚未核实的引用登记为待核占位
-$uestc-thesis-md 缺图先留位，列出缺说明、待补数据和损坏的链接
-$uestc-thesis-md 预览我刚保存的改动，先别提交
-$uestc-thesis-md 列出各版 Word、正文统计和待核项
-$uestc-thesis-md 哪些图在黑白打印时最可能看不清？
-$uestc-thesis-md 新建论文 "D:/论文工作区"
-```
 
 </details>
 

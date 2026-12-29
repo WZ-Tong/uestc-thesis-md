@@ -48,7 +48,14 @@ class ReadmeLayoutTest(unittest.TestCase):
                 self.assertEqual(lines[i + 2], "")
                 start = i + 2
         self.assertIsNone(owner)
-        self.assertTrue({"操作说明", "对话示例", "统一查看器", "写作概览", "分版与统计", "检查记录"} <= groups.keys())
+        self.assertTrue({"写作与导出", "更多对话示例", "统一查看器", "写作概览", "分版与统计", "检查记录"} <= groups.keys())
+        start, end = groups["更多对话示例"]
+        intro = "\n".join(lines[:start]).split("## 操作说明\n", 1)[1]
+        prompts = [row for row in intro.splitlines() if row.startswith("$uestc-thesis-md")]
+        self.assertEqual(prompts[:3], ["$uestc-thesis-md", "$uestc-thesis-md status", "$uestc-thesis-md build"])
+        self.assertIn("按第二章", prompts[3])
+        self.assertIn("$uestc-thesis-md ", "\n".join(lines[start:end]))
+        self.assertLess(end, next(i for i, line in enumerate(lines) if "[使用入口" in line))
         start, end = groups["统一查看器"]
         self.assertIn("build/index.html", "\n".join(lines[start:end]))
 
