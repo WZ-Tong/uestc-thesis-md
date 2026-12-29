@@ -1,13 +1,14 @@
-# Author-only input and local Word output
+# Only the Skill's official template directory may contain Word sources.
+*.docx
+!/assets/templates/*.docx
+~$*.docx
+
+# Private profiles and local export workspaces
 profile.json
 .uestc/
 .work-*/
 export-*/
-*.docx
-!/assets/templates/uestc-master-cover.docx
-!/assets/templates/uestc-professional-master-cover.docx
-!/assets/templates/uestc-thesis-guidelines-zh.docx
 
-# Python cache
+# Python bytecode
 __pycache__/
 *.py[cod]
