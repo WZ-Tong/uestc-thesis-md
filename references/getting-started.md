@@ -29,7 +29,7 @@ $root = Read-Host '新论文根的绝对路径'
 python -B -X utf8 scripts/project.py init --root $root --json
 ~~~
 
-脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿安装项目 Git 应跟踪的静态 [查看器](iterations.md#如何查阅历次交付) `build/index.html`，本机另生成 `index.json` 和 `data.js`。尚未提交时版本列表为空。具体意见写进相应小节的 [`plan` 注释](overview.md#写概述与计划)，跨节问题记在 `HANDOFF.md`。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
+脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿安装项目 Git 应跟踪的静态 [查看器](iterations.md#如何查阅历次交付) `build/index.html`，本机另生成 `index.json` 和 `data.js`。尚未提交时版本列表为空。具体意见写进相应小节的 [`plan` 注释](overview.md#写概述与计划)，跨节问题记在 `HANDOFF.md`。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
 
 完成一次可复核的工作后按[提交与编译](iterations.md#每次提交的成品)留存。初始示例不算论文冻结稿。首次建稿无需联网、提交或打标签。
 
@@ -131,8 +131,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 │  ├─ frontmatter/             题名和摘要等
 │  ├─ chapters/ch01.md         正文，每章一份
 │  ├─ appendices/              附录分章
-│  ├─ backmatter/              致谢、参考文献标题和科研成果
-│  └─ templates/               本机校方模板，不提交
+│  └─ backmatter/              致谢、参考文献标题和科研成果
 ├─ figures/                    入稿图和可编辑母版按主题分组
 │  └─ sources.json             有需要时登记图件与母版指纹
 ├─ references/                 参考文献
@@ -142,6 +141,7 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
    ├─ index.html               跨版本查阅入口，随 Git 保存
    ├─ index.json               本机机器索引
    ├─ data.js                  离线查阅数据，不提交
+   ├─ complete/                按需另存的完整稿和回执
    ├─ overview/                 按需生成的工作稿提纲与概述
    ├─ profile.example.json     本机虚构示例，不填写、不提交
    └─ <提交号前12位>/           每次提交独立保留
@@ -217,7 +217,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 
 ### 3. 准备模板，导出 DOCX
 
-从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在 `$root/source/templates/` 放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
+从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在技能安装目录的 `assets/templates/` 一次性放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
 
 这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成分章统计 JSON，第二条只读核对已有成品。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
 
@@ -228,7 +228,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --strict-cover
 
 | 版本 | Word 文件 | 核验摘要 |
 | --- | --- | --- |
-| 新建稿（默认含附录） | `build/待填中文题名.docx` | `validation/edition.json` |
+| 清单原版（含附录） | `build/待填中文题名.docx` | `validation/edition.json` |
 
 以上路径相对示例工作区。`--strict-cover` 检查封面容量，允许示例信息留空。要嵌入已有的本地图件，请给导出和复核都加 `--embed-images`。脚本离线核对文档结构、引用和图件，不启动 Word。实际分页、字体和域刷新结果仍需作者在本机确认。
 
@@ -252,7 +252,7 @@ python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts
 
 ## 选择导出版本
 
-日常装配、导出和统计无需选版。新建清单只含一份保留附录的稿件。新建工程用 `word_config.json` 的 `paths.docx` 指定 `build/{title}.docx`。改中文题名后，下次编译会采用新文件名。需要指定交付名时，可改成固定路径。独立的公开演示工程采用固定名 `build/thesis.docx`。详见[输出路径](editions.md#输出路径)。
+[日常构建](editions.md#日常构建与完整稿)仅保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。加 `--complete` 可另存完整稿。新建清单只含一份保留附录的稿件。新建工程用 `word_config.json` 的 `paths.docx` 指定 `build/{title}.docx`。改中文题名后，下次编译会采用新文件名。需要指定交付名时，可改成固定路径。独立的公开演示工程采用固定名 `build/thesis.docx`。详见[输出路径](editions.md#输出路径)。
 
 另有交付要求时才[配置特殊版本](editions.md#选择版本)。可选版与 Git 中的[稿号和轮次](iterations.md#用提交记录一轮)分别管理。
 

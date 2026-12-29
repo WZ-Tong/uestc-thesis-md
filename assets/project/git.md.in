@@ -2,7 +2,7 @@
 
 使用 Harness 中的用户级安装。先运行 `python -B -X utf8 scripts/status.py --root "<论文仓库绝对路径>" --json` 核对回执指纹，无需重建或启动 Word。获准后用 `python -B -X utf8 scripts/build_changes.py --root "<论文仓库绝对路径>" --preserve` 另存手改。已获整稿核对授权且提交可信时，可加 `--diff` 比对提纲和笔记。原件保持不动，文字意见先核实再处理。
 
-核查 `auto_build` 和本次提交回执。自动构建只在已受信且整稿脱敏、获准的本机显式开启，克隆后不继承。若已生成对应交付，直接核验。否则自检完成并获准提交后，在 `uestc-thesis-md` 技能根运行下列命令，将占位路径换成论文仓库的绝对路径。编译前在本机 `source/templates/` 放好两份校方模板。克隆后若缺少空目录，可按需重建。
+核查 `auto_build` 和本次提交回执。自动构建只在已受信且整稿脱敏、获准的本机显式开启，克隆后不继承。若已生成对应交付，直接核验。否则自检完成并获准提交后，在 `uestc-thesis-md` 技能根运行下列命令，将占位路径换成论文仓库的绝对路径。编译前核对技能安装目录 `assets/templates/` 中两份校方模板。每次实质改稿完成且获准整稿构建时，先用下方的 checkpoint 命令加 `--preview` 预览磁盘稿。
 
 ~~~sh
 python -B -X utf8 scripts/checkpoint.py --root "<论文仓库绝对路径>"
@@ -11,7 +11,7 @@ python -B -X utf8 scripts/build_index.py --root "<论文仓库绝对路径>"
 
 第一条命令编译已提交的源稿。第二条为[统一查看器](build/index.html)刷新本机 `index.json` 和 `data.js`。初次克隆后在本机恢复模板和所需成品，再按需编译并重建索引。
 
-默认只生成含附录稿。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、分章笔记 `notes.md` 和 `notes.json`、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
+日常构建保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。导出答复必须说明实际隐藏项。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、分章笔记 `notes.md` 和 `notes.json`、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
 
 ## 提交后自动构建
 
@@ -31,6 +31,6 @@ python -I -S -B -X utf8 scripts/auto_build.py disable --root "<论文仓库绝�
 
 用交接页和提交记录验收。默认不为迁入、小版本或收轮打标签。只有用户明确要求，或 Agent 提议后得到用户同意，才可给指定提交加简短版本号标签。推送另需授权。
 
-按需节选时查根目录 `manifest.json` 的 `reading_copies`。默认只生成完整稿。完整稿与节选阅读稿均从本机 `build/index.html` 查阅，项目 Git 在 `build/` 下只跟踪静态的 `index.html`。成品与数据只留本机。
+按需节选时查根目录 `manifest.json` 的 `reading_copies`。先用 `checkpoint.py --complete` 将完整稿另存到 `build/complete/<提交号前12位>/`。默认稿与节选阅读稿可从本机 `build/index.html` 查阅，项目 Git 在 `build/` 下只跟踪静态的 `index.html`。成品与数据只留本机。
 
 下一轮沿用原工作源，保留历史记录，更新本页的轮次、目标与[下一步](#下一步)。

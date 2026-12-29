@@ -143,6 +143,13 @@ def check(root):
                 error(name, number, "private-text", "移除本机用户目录、凭据或私钥标记")
         if path.suffix.lower() == ".md":
             docs[name] = markdown(text)
+        if name == "SKILL.md" and "scripts/check_project.py" in files:
+            # A new agent might only receive this entry. Keep an actionable
+            # single-figure example and a path to the actual diagnostic command.
+            if not (re.search(r"(?m)^!\[图\{[^}\n]+\}[^\n]+\]\(\)\n<!-- 待绘：[^\n]+ -->", text)
+                    and "> 【待补】" in text and "references/library.md" in text
+                    and re.search(r"scripts/check_project\.py +--manifest\b", text)):
+                error(name, 1, "placeholder-entry", "入口须展示空图与下一行待绘说明、待补行、题录指引和整稿检查命令")
         if name == "assets/starter/word_config.json":
             try:
                 raw = json.loads(text)
@@ -163,11 +170,11 @@ def check(root):
     if template in files or example in files or "scripts/private_export.py" in files:
         try:
             expected = decode(files[template].read_bytes())["template"]["cover_fields"]
-            if not isinstance(expected, dict):
+            if not isinstance(expected, dict) or expected.get("discipline_en") is not True:
                 raise ValueError
             validate_example(decode(files[example].read_bytes()), expected)
         except (OSError, ValueError, KeyError, TypeError, Refusal, RecursionError):
-            error(example, 1, "profile-example", "请核对虚构题名与模板全部封面字段，每个值均须以【示例】开头并填写内容")
+            error(example, 1, "profile-example", "请核对英文专业必填项、虚构题名及模板封面字段顺序，每个值均须以【示例】开头并填写内容")
 
     for name, (_, links) in docs.items():
         for line, target, image in links:

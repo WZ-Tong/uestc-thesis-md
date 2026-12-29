@@ -5,6 +5,7 @@ import html
 import json
 from pathlib import Path, PureWindowsPath
 import re
+import unicodedata
 
 
 # Tokenize in source order. Code spans and fenced blocks take precedence over
@@ -82,13 +83,59 @@ def parse_overview(text, source=""):
             if text[first:start].strip() or text[finish + 3:pos].strip():
                 raise ValueError(prefix + "须独占行")
             value = text[tag.end():finish].strip()
-            if not value:
+            if value:
+                stack[-1]["notes"].append(dict(kind=tag[1], text=value, start=line, end=end))
+            elif tag[1] == "plan":
                 raise ValueError(prefix + "内容为空")
-            stack[-1]["notes"].append(dict(kind=tag[1], text=value, start=line, end=end))
+            # An empty overview is a missing summary. Strip its markup, not the heading.
             parts.append(text[keep:first])
             keep = pos
     close(1, len(offsets) - int(offsets[-1] == len(text)))
     return "".join(parts) + text[keep:], sections
+
+
+_TITLE_NUMBER = re.compile(r"^(?:第[〇零一二三四五六七八九十百0-9]+章|(?:附录\s*)?(?:[A-Z]|\d+)(?:\.\d+)*(?=\s))\s*")
+_PLACEHOLDER = re.compile(
+    r"(?:todo|tbd|xxx+|待(?:补(?:充|写)?|撰?写|填(?:写)?|完善|定|添加)|暂无(?:概述)?|未(?:写|填写|补充)|占位(?:符|文本)?)"
+    r"|(?:请)?(?:在此|这里|此处)?(?:填写|填入|写入|补充)?(?:本章|本节|该节|此节)?"
+    r"(?:内容)?(?:概述|概要|小结|摘要)(?:内容|待补充?|待填写)?"
+    r"|(?:本章|本节)?(?:主要)?(?:介绍|阐述|说明)(?:了)?(?:xxx+|某某)?"
+)
+
+
+def overview_status(row) -> str:
+    """Advisory only. One substantive overview suffices, irrespective of length or plans."""
+    def compact(value):
+        value = unicodedata.normalize("NFKC", value).casefold()
+        return re.sub(r"\s+", "", value).strip("。.!?、:;…_~-—()【】[]<>《》“”")
+
+    title = unicodedata.normalize("NFKC", row["title"])
+    titles = {compact(title), compact(_TITLE_NUMBER.sub("", title))}
+    state = "missing"
+    for note in row["notes"]:
+        if note["kind"] != "overview" or not note["text"].strip():
+            continue
+        text = compact(note["text"])
+        if text and (text in titles or re.sub(r"^本[章节](?:主要)?(?:介绍|阐述|说明)了?", "", text) in titles):
+            state = "repeated_title"
+        elif not text or _PLACEHOLDER.fullmatch(text):
+            if state == "missing":
+                state = "placeholder"
+        else:
+            return "ok"
+    return state
+
+
+def _overview_issues(model):
+    issues = []
+    for row in model["sections"]:
+        if row["kind"] not in ("chapter", "appendix"):
+            continue
+        reason = overview_status(dict(title=row["title"],
+                                      notes=[dict(kind="overview", text=t) for t in row["overview"]]))
+        if reason != "ok":
+            issues.append(dict(title=row["title"], source=row["source"], line=row["start"], reason=reason))
+    return issues
 
 
 def strip_overview(text, source=""):
@@ -277,6 +324,7 @@ def build_overview(manifest):
             raise ValueError(message) from None
         dest = folder.relative_to(root).as_posix()
         return dict(ok=True, status=status, sections=len(model["sections"]),
+                    overview_issues=_overview_issues(model),
                     outline=dest+"/outline.md", notes=dest+"/notes.json")
     except Refusal as exc:
         raise ValueError(str(exc)) from None

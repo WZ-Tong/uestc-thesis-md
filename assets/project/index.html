@@ -33,11 +33,14 @@ main{padding:1.65rem 0 3rem}h1,h2,h3,p{margin:0}h1{font-size:clamp(1.48rem,3vw,2
 .tree{display:grid;grid-template-columns:minmax(0,1fr) 6rem 5.5rem minmax(6rem,18%);align-items:center;gap:.6rem;padding:.68rem .7rem;border-bottom:1px solid var(--line)}
 .top{background:#eff6f4;font-weight:650}.tree>.name{padding-left:calc(var(--depth,0)*1.35rem);display:flex;align-items:baseline;gap:.52rem}
 .name button,.name i{padding:0;width:1.65rem;min-height:1.65rem;flex:none}.name i{text-align:center;color:#7c9899}
-.count{text-align:right}.track{height:.4rem;background:#e5eeec;border-radius:1rem}.track i{display:block;background:#259387;height:100%;border-radius:inherit}
+.counts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.22rem 1.1rem;font-size:.84rem;font-weight:400;color:var(--muted)}
+.counts>span{display:inline-flex;align-items:baseline;gap:.28rem}.counts b{color:var(--ink);font-weight:650}
+.counts .pending,.counts .pending b{color:var(--amber)}.tree .counts{padding-left:calc(2.17rem + var(--depth,0)*1.35rem)}
+.name .badge{margin-left:.55rem;font-weight:500}.panel>.counts{margin:.45rem 0}.count{text-align:right}.track{height:.4rem;background:#e5eeec;border-radius:1rem}.track i{display:block;background:#259387;height:100%;border-radius:inherit}
 .history{display:grid;grid-template-columns:minmax(9rem,1fr) 1fr 1fr auto;gap:.5rem;align-items:center}.history a{font-family:ui-monospace,Consolas,monospace}
 .note{padding-left:calc(var(--depth,0)*1.2rem)}.note .todo{color:var(--amber);padding-left:.7rem;border-left:3px solid #dfab55}
 details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var(--line);padding:1.15rem 0 2.2rem}footer a{margin-right:1.2rem}
-@media(max-width:760px){.selectors{width:100%;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:.55rem}.panel{padding:.95rem}.tree{grid-template-columns:minmax(0,1fr) 4.4rem 3.2rem;padding:.6rem .1rem;gap:.35rem;font-size:.91rem}.tree>.name,.note{padding-left:calc(var(--depth,0)*.55rem)}.track,.chart-title{display:none}.history{grid-template-columns:1fr 1fr}.metrics{grid-template-columns:1fr 1fr}.metric{padding:.7rem;min-width:0}.metric strong{font-size:1.28rem}.tools input{flex-basis:100%}.empty{padding:1.2rem}}
+@media(max-width:760px){.selectors{width:100%;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:.55rem}.panel{padding:.95rem}.tree{grid-template-columns:minmax(0,1fr) 4.4rem 3.2rem;padding:.6rem .1rem;gap:.35rem;font-size:.91rem}.tree>.name,.note{padding-left:calc(var(--depth,0)*.55rem)}.tree .counts{padding-left:0}.counts{column-gap:.85rem}.track,.chart-title{display:none}.history{grid-template-columns:1fr 1fr}.metrics{grid-template-columns:1fr 1fr}.metric{padding:.7rem;min-width:0}.metric strong{font-size:1.28rem}.tools input{flex-basis:100%}.empty{padding:1.2rem}}
 </style>
 </head>
 <body>
@@ -104,20 +107,23 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
     return /^[^\\/:*?"<>|\x00-\x1f]+$/u.test(name) && !/^[.~ ]|^(?:aux|con|nul|prn|com\d|lpt\d)\./i.test(name)
       && /\.(?:docx|json|md)$/i.test(name);
   }
+  const validDir = (e, dir) => dir === short(e) || dir === "complete/" + short(e);
+  const edition = v => words(v.hidden_sections) ? str(v.state) + " 简版" : str(v.state);
   function available(e) {
     const v = version(e);
-    return ["Word","合稿"].includes(v.state) && short(e) === v.directory &&
+    return ["Word","合稿"].includes(v.state) && validDir(e, v.directory) &&
       Object.entries(obj(v.links)).some(([name, label]) => safeName(name) && (v.state === "Word" ?
         /\.docx$/i.test(name) : label === "合稿" && /\.md$/i.test(name)));
   }
   const built = entries.filter(available);
   const latest = built[0] || entries[0];
-  const tag = e => [e === entries[0] ? "HEAD" : "", words(e.labels), short(e), str(version(e).state)].filter(Boolean).join(" · ");
+  const tag = e => [e === entries[0] ? "HEAD" : "", words(e.labels), short(e), edition(version(e))].filter(Boolean).join(" · ");
   const uri = (e, view) => "?commit=" + (entries.filter(t => short(t) === short(e)).length > 1 ? e.commit : short(e)) + "&view=" + view;
   function files(parent, e, reading) {
     const v = version(e);
-    if (v.directory !== short(e)) return;
-    let base = "./" + short(e) + "/";
+    const directory = reading?.source_directory ?? v.directory;
+    if (!validDir(e, directory)) return;
+    let base = "./" + directory + "/";
     if (reading) {
       const name = str(reading.name);
       if (!/^[A-Za-z][A-Za-z0-9_-]{0,48}$/.test(name) || reading.directory !== "reading/" + name) return;
@@ -131,8 +137,15 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
       const doc = /\.docx$/i.test(name);
       let part;
       try { part = encodeURIComponent(name); } catch { continue; }
-      const link = anchor(row, doc ? "打开 Word" : (str(label) || name), base + part, doc ? "btn primary" : "");
+      const caption = !reading && words(v.hidden_sections) ? "打开简版 Word" : "打开 Word";
+      const link = anchor(row, doc ? caption : (str(label) || name), base + part, doc ? "btn primary" : "");
       link.title = name;
+    }
+    const full = str(v.complete_word);
+    if (!reading && directory === short(e) && safeName(full) && /\.docx$/i.test(full)) {
+      let part;
+      try { part = encodeURIComponent(full); } catch { return; }
+      anchor(row,"打开完整版 Word","./complete/" + short(e) + "/" + part,"btn").title = full;
     }
   }
   function go(e, view) {
@@ -167,7 +180,10 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
     }
     if (Object.keys(obj(v.links)).length) {
       const panel = add(main,"section","panel");
-      add(panel,"h2","","本版文件"); files(panel,e);
+      add(panel,"h2","","本版文件");
+      const hidden = words(v.hidden_sections);
+      if (hidden) add(panel,"p","notice","本版已隐藏" + hidden + "。提纲、分章笔记和审阅诊断仍覆盖全稿。");
+      files(panel,e);
       for (const item of arr(v.readings).map(obj)) {
         const block = add(panel,"div","entry");
         add(block,"h3","",str(item.title) || str(item.state) || "节选记录异常");
@@ -182,7 +198,7 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
     function row(parent,item) {
       const target = add(parent,"div","history entry"), record = version(item);
       nav(target,[short(item),words(item.labels)].filter(Boolean).join(" · "),item,"overview");
-      add(target,"span","",str(record.state) || "待核实");
+      add(target,"span","",edition(record) || "待核实");
       add(target,"span","muted",num(record.han) + " 字");
       add(target,"span","meta",item === e ? "当前查阅" : item === entries[0] ? "HEAD" : "");
     }
@@ -204,6 +220,16 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
   function absent(file) {
     blank(main,"该版没有可显示的数据","请核对本机该提交的 " + file + " 和构建回执。若已有文件，请在技能目录重新生成索引。历史版本缺少报告时可回到总览查阅现有成品。",rebuild);
   }
+  function counts(parent, raw) {
+    const values = obj(raw), strip = add(parent,"div","counts");
+    for (const [key,label] of [["figures","图"],["figures_pending","其中待绘"],["tables","表"],["equations","编号公式"],
+                               ["citations","引用次数"],["unique_citations","去重文献"],["stubs","待补行"]]) {
+      const count = n(values[key]);
+      const warn = count > 0 && (key === "figures_pending" || key === "stubs");
+      const item = add(strip,"span",warn ? "pending" : "",label + " ");
+      add(item,"b","",num(count));
+    }
+  }
   function chapters(d) {
     const report = obj(d["chapters.json"]);
     const key = Object.keys(obj(report.editions)).find(k => report.editions[k] === true) || Object.keys(obj(report.editions))[0];
@@ -217,6 +243,17 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
       }
       index.set(x.id,x);
       if (x.parent) branches.add(x.parent);
+    }
+    const flags = new Map([["ok",["","概述已填"]],["missing",["error","缺少概述"]],
+                           ["placeholder",["warn","概述待补"]],["repeated_title",["warn","概述重复标题"]]]);
+    add(main,"p","meta","图按父图计，包含空地址图位。待补行统计稿件中可见的「> 【待补】」行。分组合计覆盖该组全文，不随搜索或层级切换变化。— 表示未记录。");
+    const summary = obj(report.summary?.[key]);
+    if (summary.combined && nodes.some(x => x.kind === "appendix")) {
+      const combined = add(main,"section","panel");
+      const heading = add(combined,"div","cardhead");
+      add(heading,"h2","","正文与附录合计 · 文献跨组去重");
+      add(heading,"span","muted",num(summary.combined.prose_han)+" 字 · "+num(summary.combined.paragraphs)+" 段");
+      counts(combined,summary.combined);
     }
     const expanded = new Set(nodes.filter(x => !x.parent).map(x => x.id));
     function parents(node) {
@@ -251,15 +288,16 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
         if (!rows.length) continue;
         const max = nodes.reduce((m,x) => x.kind === kind ? Math.max(m,n(value(x).prose_han)||0) : m,1);
         const box = add(out,"section","panel"), head=add(box,"div","cardhead");
-        const summary = report.summary?.[key]?.[kind];
+        const groupTotal = summary[kind];
         add(head,"h2","",kind==="chapter" ? "正文" : "附录 · 单独统计");
-        add(head,"span","muted",num(summary?.prose_han)+" 字 · "+num(summary?.paragraphs)+" 段");
+        add(head,"span","muted",num(groupTotal?.prose_han)+" 字 · "+num(groupTotal?.paragraphs)+" 段");
+        counts(box,groupTotal);
         const cols = add(box,"div","tree meta");
         for (const [label,cls] of [["章节",""],["汉字","count"],["段落","count"],["字数分布","chart-title"]]) add(cols,"span",cls,label);
         for (const [position,x] of rows.entries()) {
           const row = add(box,"div","tree" + (!x.parent ? " top" : ""));
           const col = add(row,"div","name");
-          col.style.setProperty("--depth",String(parents(x).length));
+          row.style.setProperty("--depth",String(parents(x).length));
           if (branches.has(x.id)) {
             const open = q ? context.has(x.id) : expanded.has(x.id);
             const toggle = button(col,open ? "−" : "+",() => {
@@ -273,12 +311,15 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
           } else add(col,"i","","·");
           const title = add(col,"div","",x.title);
           title.title = locationOf(x);
+          const [level,hint] = flags.get(x.overview_status) || ["","概述 —"];
+          add(title,"span","badge " + level,hint);
           if (source) add(title,"div","meta",locationOf(x));
           const count = value(x);
           add(row,"span","count",num(count.prose_han));
           add(row,"span","count",num(count.paragraphs));
           const track = add(row,"div","track");
           add(track,"i").style.width = (100*(n(count.prose_han)||0)/max) + "%";
+          counts(row,count);
         }
       }
     }
@@ -359,7 +400,7 @@ details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var
     if (requested && requested!==view) add(main,"div","notice","未识别此页面，已返回版本总览。");
     const header = add(main,"div","cardhead");
     add(header,"h1","",views.get(view));
-    add(header,"span","badge",str(v.state) || "待核实");
+    add(header,"span","badge",edition(v) || "待核实");
     add(main,"div","meta",tag(selected) + " · 数据对应当次提交，行号以该版源稿为准。");
     document.title = views.get(view) + " · " + short(selected) + " · 论文版本";
     if (words(v.unavailable)) add(main,"div","notice","部分报告缺失、无法解析或与回执指纹不符。请先保留现有文件并核对 " + words(v.unavailable) + "。");

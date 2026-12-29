@@ -91,7 +91,7 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(set(sample["cover"]), set(config["cover"]))
         self.assertTrue(all(value.startswith("【示例】") for value in
                             (sample["title_zh"], sample["title_en"], *sample["cover"].values())))
-        self.assertEqual(config["paths"]["template_dir"], "source/templates")
+        self.assertEqual(config["paths"]["template_dir"], "templates")
         self.assertEqual(config["paths"]["draft"], "draft.md")
         self.assertEqual(meta["editions"], {"full": {"include_appendices": True}})
         self.assertEqual(config["paths"]["docx"], "build/{title}.docx")
@@ -103,7 +103,9 @@ class ProjectCLI(unittest.TestCase):
         for folder in ("frontmatter", "chapters", "appendices", "backmatter"):
             self.assertFalse((self.root / folder).exists())
             self.assertTrue((self.root / "source" / folder).is_dir())
-        for folder in ("source/templates", "figures", "references"):
+        for folder in ("templates", "source/templates"):
+            self.assertFalse((self.root / folder).exists())
+        for folder in ("figures", "references"):
             self.assertTrue((self.root / folder).is_dir())
         readme = (self.root / "README.md").read_text(encoding="utf-8")
         handoff = (self.root / "HANDOFF.md").read_text(encoding="utf-8")
@@ -112,7 +114,7 @@ class ProjectCLI(unittest.TestCase):
         self.assertEqual(readme.count("下一步"), 2)
         self.assertEqual(handoff.count("## 下一步"), 1)
         for keyword in ("## 小迭代记录", "## 提交后编译", "## 收轮", "scripts/checkpoint.py",
-                        "scripts/build_index.py", "build/index.html", "review.json", "source/templates/",
+                        "scripts/build_index.py", "build/index.html", "review.json",
                         "--assemble-only", "build/", "版本号", "标签"):
             self.assertIn(keyword, handoff)
             if keyword not in ("build/index.html", "build/"):
@@ -126,7 +128,7 @@ class ProjectCLI(unittest.TestCase):
                          ignored)
         self.assertTrue((self.root / ".gitignore").is_file())
         ignore = (self.root / ".gitignore").read_text(encoding="utf-8")
-        for rule in ("/profile.json", "/references/*.pdf", "/source/templates/"):
+        for rule in ("/profile.json", "/references/*.pdf", "/templates/", "/source/templates/"):
             self.assertIn(rule, ignore)
         starter = SCRIPTS.parent / "assets/starter"
         self.assertFalse((self.root / "figures/index.json").exists())
@@ -149,7 +151,6 @@ class ProjectCLI(unittest.TestCase):
                 expected = wc.load(source)
                 self.assertEqual(expected["paths"]["docx"], "build/thesis.docx")
                 expected["paths"]["docx"] = "build/{title}.docx"
-                expected["paths"]["template_dir"] = "source/templates"
                 raw = json.loads(copy.read_bytes())
                 self.assertEqual(raw["preset"], "uestc-master-v1")
                 self.assertEqual(wc.dependencies(raw), [])
@@ -259,7 +260,7 @@ class ProjectCLI(unittest.TestCase):
     def test_ignore_rules_keep_manuscript_inputs(self):
         self.cli("init")
         ignored = ["build/data.js", "build/index.json", "profile.json", "references/article.pdf", "references/catalog.md",
-                   "source/templates/template.docx", "build/preview-abc/chapters.json",
+                   "templates/template.docx", "source/templates/template.docx", "build/preview-abc/chapters.json",
                    "validation/word.json", "generated/toc.md", "draft.md"]
         tracked = ["build/index.html", "README.md", "HANDOFF.md", "manifest.json", "word_config.json",
                    "source/table-widths.json", "source/section-checks.json",

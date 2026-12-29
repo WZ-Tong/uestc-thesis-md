@@ -66,14 +66,14 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 | 中国学生研究生学位论文撰写规范，提取独创性声明与论文使用授权页 | `template.declaration_file` | `uestc-thesis-guidelines-zh.docx` |
 
 1. 新下载的文件可按表命名。若保留下载原名，在新稿配置中填写实际文件名，同步修改 `template.sha256` 中的键，单纯改名不改变指纹值。
-2. `paths.template_dir` 相对 `paths.project_root`。文件和目录各级路径均不得经过联接或符号链接。使用预设时 `project_root` 为 `.`，模板目录使用稿内相对路径，新建工程的模板使用稿内 `source/templates/`，单独试用公开示例时以该示例的配置为准。
+2. 默认使用技能本机 `assets/templates/` 的两份校方原件。原件不随 Git 分发，在新机器上核验后安装一次，多个项目共用。项目根已有 `templates/` 时优先使用该目录。若显式配置其他 `paths.template_dir`，只采用指定目录，分章工程路径相对项目根。覆盖目录缺件或指纹异常时先修复，不能混搭两处原件。使用真实目录和文件，不经符号链接或联接。
 3. 用 `Get-FileHash -Algorithm SHA256 -LiteralPath $file` 逐份核对，`$file` 为模板实际路径。若不匹配，先核实来源、模板版本、提取范围、说明行和 `slots` 字段位置，再决定是否更新新稿配置。封面按页、行、单元格、段落定位，序号从 1 开始。
 
 ## 配置
 
 从[最小配置](../assets/starter/word_config.json)开始，按[文件分工](word-config.md)补充本稿设置。公开稿由预设生成空白封面字段，空值按模板规则显示待填标记。题名取合稿开头的两级标题。
 
-- **封面**　`title_break_before.zh` 和 `.en` 默认 `auto`，按栏宽、字号和估算字宽分行。可指定第二行开头的唯一文本固定断点，空字符串保留单行。英文专业第二行为空时自动拆分长名称。不用制表符、手工换行或空格定位。预估折行时会适当缩减模板空行。
+- **封面**　`title_break_before.zh` 和 `.en` 默认 `auto`，按栏宽、字号和估算字宽分行。可指定第二行开头的唯一文本固定断点，空字符串保留单行。英文专业只填 `discipline_en`，长名称在导出时自动分行。不用制表符、手工换行或空格定位。预估折行时会适当缩减模板空行。
 - **必填与容量**　`--strict-cover` 在 `cover_layout.overflow` 非空时拒绝生成或复核，题名长度建议等一般警告不触发拒绝。改用 `--require-cover` 会同时核查 `template.required_fields` 是否为空或含 `unfilled_tokens` 列出的标记。字段齐全仍需作者核对内容。
 - **目录与分节**　Word 的 `toc_depth` 可选 1 至 4，起步值为 3。各章使用“下一页”Word 分节符，章首另起页，不强制奇数页。章内二至四级标题不因此另起页。中文摘要起用大写罗马数字编页，第一章改用阿拉伯数字从 1 重新起算。正文偶页页眉取 `even_header`。单面印刷、空白背面及实际起纸位置需另行核对。
 - **图表**　`source/table-widths.json` 可按表标识指定列宽比例，如 `{"表{样品分组与检测结果}":[2,3,4]}`。使用数字合稿单篇导出时，按展开的表号设置列宽或[传入装配报告](editions.md#输出路径)。权重为正，数量须与列数相同。起步配置的 `image_max_mm` 为 `[150, 170]`，上限由 `layout.placeholder_image_limit_mm` 指定。改变图幅或 [PNG 裁边](figures.md#png-的可见范围与限宽)后重新预检和导出。

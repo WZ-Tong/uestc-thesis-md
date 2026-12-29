@@ -61,23 +61,28 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 ## 2. 填写题名和封面
 
-在本机文本编辑器中打开 `profile.json`，用 UTF-8 保存。保留全部键及 JSON 层级，逐项替换双引号内包含【示例】的整个值。仅删除前缀会保留虚构内容。姓名、学号等示范值原样保留时也会被拒绝。若不需要英文专业第二行，将 `discipline_en_2` 改为 `""`。旧版空档案可对照上方示例填写，无需覆盖已有信息。学号等数字也用字符串，保留前导零。每项只填一行，不插制表符，不用「待填」「待补」代替必填信息。
+在本机文本编辑器中打开 `profile.json`，用 UTF-8 保存。保留全部键及 JSON 层级，逐项替换双引号内包含【示例】的整个值。仅删除前缀会保留虚构内容。姓名、学号等示范值原样保留时也会被拒绝。旧版空档案可对照上方示例填写，无需覆盖已有信息。学号等数字也用字符串，保留前导零。每项只填一行，不插制表符，不用「待填」「待补」代替必填信息。
 
 **题名**　填最外层的 `title_zh` 和 `title_en`，两项都必填，直接写题名，不加 Markdown 标题符。个人导出以这两项为准。若普通构建也要采用新题名，同步更新清单指定的题名分章和引用题名的提纲条目。导出时在临时副本替换公开题名文件里的中英文题名，自动分行。公开稿保留旧题名或占位，摘要和正文中手写的旧题名不会随之替换，需另行核对。
 
-**学院名称**　大学中英文校名已在模板中固定。按本人的培养单位填写学院正式名称，英文名称沿用学院官方写法，即使名称以 School 开头也填在 `college_en`。旧版档案只需在 `cover` 内把 `school` 改为 `college_zh`，把 `school_en` 改为 `college_en`。如新旧字段同时存在，先核对内容再保留新字段，切勿用示例覆盖实填信息。
+**学院名称**　大学中英文校名已在模板中固定。按本人的培养单位填写学院正式名称，英文名称沿用学院官方写法，即使名称以 School 开头也填在 `college_en`。学院沿用旧键的档案在 `cover` 内把 `school` 改为 `college_zh`，把 `school_en` 改为 `college_en`。如新旧字段同时存在，先核对内容再保留新字段，切勿用示例覆盖实填信息。
 
-**封面与扉页**　展开 `cover`。按[模板字段](../assets/word/template.json)的 `cover_fields`，以下 19 项仅 `discipline_en_2` 可留空。其他工程以自己的 `template.required_fields` 和 `template.unfilled_tokens` 为准。按校方核定的内容和格式填写，未确认的项目请先核实。
+**封面与扉页**　展开 `cover`。按[模板字段](../assets/word/template.json)的 `cover_fields`，默认18个字段均需填写。示例按封面填写顺序将同一内容的中英文放在一起。其他工程以自己的 `template.required_fields` 和 `template.unfilled_tokens` 为准。按校方核定的内容和格式填写，未确认的项目请先核实。
 
 | 填写内容 | `cover` 下的键 |
 | --- | --- |
-| 分类号、密级、UDC | `classification`、`security`、`udc` |
-| 学号、作者姓名、英文姓名 | `student_id`、`author`、`author_en` |
-| 导师姓名、职称、英文栏 | `supervisor_name`、`supervisor_title`、`supervisor_en` |
-| 学科专业与英文专业 | `discipline`、`discipline_en_1`、`discipline_en_2`。可将完整英文名填在第一行，第二行留 `""` 以自动分行。 |
+| 学号 | `student_id` |
+| 学科专业中文名、英文名 | `discipline`、`discipline_en` |
+| 作者姓名、英文姓名 | `author`、`author_en` |
+| 导师中文姓名、中文职称、完整英文署名 | `supervisor_name`、`supervisor_title`、`supervisor_en` |
 | 学院中文名、英文名 | `college_zh`、`college_en` |
+| 分类号、密级、UDC | `classification`、`security`、`udc` |
 | 提交、答辩、授予日期 | `date_submit`、`date_defense`、`date_award` |
 | 答辩委员会主席、评阅人 | `chair`、`reviewers` |
+
+**英文专业**　只填写英文全称，导出按模板栏宽自动分行。旧档案将 `discipline_en_1` 和 `discipline_en_2` 的内容按原顺序合成一个 `discipline_en`，两个单词之间留一个空格。第二行为空时沿用第一行。不要把示例片段带入真实专业名。移除旧键。
+
+**导师**　中文封面将姓名与职称合排，中文扉页分别放在两格。英文页只有一个署名栏，按本人核定的英文称谓和姓名完整填写，例如 `Prof. Zhixing Gu`。脚本不猜测职称译法或姓名顺序。
 
 ## 3. 在论文分章中写致谢和成果
 
@@ -89,9 +94,9 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 ### 先检查输入
 
-清单和配置同放在技能目录外的工作稿根目录，`paths.project_root` 为 `.`。模板填在配置的 `paths.template_dir` 中，使用稿内相对目录（新建工程为 `source/templates`）。作者命令不接受绝对模板路径、联接或符号链接。
+清单和配置同放在技能目录外的工作稿根目录，`paths.project_root` 为 `.`。默认使用[技能本机模板](word.md#模板文件名与指纹)，如需覆盖可在 `paths.template_dir` 指定稿内相对目录。作者命令不接受绝对模板路径、联接或符号链接。
 
-检查与导出都会读取所选版本的前置、正文、后置和引用图件。默认选择清单中唯一的含附录版，需其他版本时先看[选版方法](#选择其他版本或输出目录)。
+检查与导出都会读取所选版本的前置、正文、后置和引用图件。默认导出隐藏图目录、表目录、主要符号表、缩略词表和附录，保留正文目录。需其他版本时先看[选版方法](#选择其他版本或输出目录)。
 
 ~~~powershell
 $versions = @()
@@ -111,6 +116,8 @@ $versions = @()
 `export` 在临时副本中替换题名、合入封面、嵌入图件并核验。它不改源稿、不上传、不启动 Office，成功后只保留选定版本的 Word。到 `$HOME/.uestc/exports/` 查找刚生成的 `export-随机串/`。新建工程默认在该文件夹的 `build/` 下按中文题名命名。以选中版本的 `docx` 为准，省略时沿用配置的 `paths.docx`。
 
 ### 选择其他版本或输出目录
+
+完整稿使用 `& $python -B -X utf8 $tool export @project --complete`。只在导出时添加此选项，不能同时指定分版。显式指定清单版本时按其原有范围导出。
 
 - 选全部版本时，把检查命令第一行改为 `$versions = @('--all-editions')`。选某一版时用 `$versions = @('--edition', 'no_appendix')`，将示例键换成实际清单键。可重复传不同的 `--edition`，没有唯一含附录版时必须明确选择。
 - 仅 `export` 可追加 `--out-dir` 和外部目录路径。父目录须已存在，成品仍放在新建的 `export-随机串/` 内。用户级档案目录和成品目录应独立于工程、技能及 Git 仓库，不能经过联接或符号链接。个人档案不得是硬链接。

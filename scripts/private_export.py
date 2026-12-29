@@ -30,6 +30,7 @@ DISTINCTIVE = {"title_zh", "title_en", "author", "author_en", "student_id",
 USER_DIR = ".uestc"
 SCOPES = {"project": "项目级", "user": "用户级"}
 TEMPLATE_KEYS = ("cover_file", "declaration_file")
+BUNDLED_TEMPLATES = SCRIPTS.parent / "assets/templates"
 
 
 class Refusal(Exception):
@@ -174,7 +175,7 @@ def validate_example(sample, expected=None):
     """Reject incomplete or unmarked distribution examples without reporting their values."""
     require(isinstance(sample, dict) and set(sample) == {"title_zh", "title_en", "cover"})
     fields = cover_keys(sample)
-    require(expected is None or fields == set(expected))
+    require(expected is None or tuple(fields) == tuple(expected), "虚构档案字段及顺序须与封面模板一致。")
     for value in (sample["title_zh"], sample["title_en"], *sample["cover"].values()):
         require(isinstance(value, str) and value.startswith(MARK)
                 and value.removeprefix(MARK).strip() and not re.search(r"[\x00-\x1f\x7f]", value),
@@ -183,15 +184,20 @@ def validate_example(sample, expected=None):
 
 
 def samples():
-    return validate_example(decode(read(EXAMPLE_SOURCE, private=True)))
+    import word_config as wc
+    schema = wc.expand({"preset": wc.PRESET}, None)["cover"]
+    return validate_example(decode(read(EXAMPLE_SOURCE, private=True)), schema)
 
 
 def example_profile(cfg):
     """Only the schema comes from the manuscript. All values come from the public example."""
     example = samples()
-    example["cover"] = {key: example["cover"].get(key, MARK + "自定义字段示范值")
-                        for key in cover_keys(cfg)}
-    return encode(example)
+    # Use the template order even when a project rewrites its JSON in sorted order.
+    fields = cover_keys(cfg)
+    ordered = [key for key in example["cover"] if key in fields]
+    ordered.extend(key for key in fields if key not in example["cover"])
+    cover = {key: example["cover"].get(key, MARK + "自定义字段示范值") for key in ordered}
+    return encode(dict(title_zh=example["title_zh"], title_en=example["title_en"], cover=cover))
 
 
 def init_profile(path, cfg):
@@ -225,7 +231,7 @@ def personal(profile, cfg):
         require(val.strip() or (key not in titles and key not in required), f"{label} 是必填项。")
         sample = example[key] if key in titles else example["cover"].get(key)
         specific = key in DISTINCTIVE and sample and val.strip().casefold() == sample.removeprefix(MARK).casefold()
-        require(MARK not in val and not specific, f"{label} 请替换完整示例值，可选项不用时请留空。")
+        require(MARK not in val and not specific, f"{label} 请替换完整示例值。")
         require(not any(token in val for token in tpl["unfilled_tokens"]), f"{label} 请替换占位符。")
     cfg["cover"] = p["cover"]
     cfg["title_break_before"] = {"zh": "auto", "en": "auto"}
@@ -233,9 +239,12 @@ def personal(profile, cfg):
 
 
 def template_dir(root, setting):
-    """Use only a physical template directory inside the manuscript root."""
+    """Only an absent default directory opts into the installed pair. Never mix sources."""
     target = root / relative(setting)
-    ordinary(target)
+    if setting == "templates" and ordinary(target, missing=True) is None:
+        target = BUNDLED_TEMPLATES
+    info = ordinary(target, missing=True)
+    require(info is None or stat.S_ISDIR(info.st_mode), "模板位置须为普通目录。")
     return target
 
 
@@ -247,7 +256,7 @@ def templates(root, cfg):
     for name in names:
         path = relative(name)
         require(path.name == name and path.suffix.lower() == ".docx")
-        require(sha256(read(location / path)).hexdigest() == tpl["sha256"][name].lower(),
+        require(sha256(read(location / path, private=True)).hexdigest() == tpl["sha256"][name].lower(),
                 "模板指纹不匹配。")
     return location
 
@@ -315,7 +324,7 @@ def selected_profiles(source, cfg, requested, all_editions, *, root=None, title=
     return {name: profiles_by_name[name] for name in selected}
 
 
-def export(directory, source, cfg, specs, files, location, manifest_name, stub=False):
+def export(directory, source, cfg, specs, files, location, manifest_name, stub=False, *, daily=False):
     with tempfile.TemporaryDirectory(prefix=".work-", dir=directory) as temp:
         stage = Path(temp)
         # Only this temporary configuration uses an absolute path. The exporter
@@ -328,6 +337,11 @@ def export(directory, source, cfg, specs, files, location, manifest_name, stub=F
             dst = stage / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             write(dst, data)
+        hidden = []
+        if daily:
+            from build_scope import project
+            edition, = specs
+            hidden = project(stage, edition, cfg, manifest_name=manifest_name)
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("THESIS_", "PYTHON"))}
         env.update(TEMP=temp, TMPDIR=temp, TMP=temp, PYTHONNOUSERSITE="1")
         cmd = [sys.executable, "-B", "-s", "-X", "utf8", str(SCRIPTS / "export_editions.py"),
@@ -348,6 +362,8 @@ def export(directory, source, cfg, specs, files, location, manifest_name, stub=F
         ordinary(target.parent)
         require(target.parent.resolve().is_relative_to(output.resolve()))
         write(target, data)
+    if hidden:
+        print("日常稿已隐藏" + "、".join(hidden) + "。如需完整稿，请在 export 时加 --complete。")
 
 
 def perform(args):
@@ -409,12 +425,14 @@ def perform(args):
             raise Refusal("封面超出估算容量。")
     else:
         directory = output_directory(args.out_dir, protected)
-        export(directory, source, cfg, specs, files, location, relative(manifest.name), stub=profile is None)
+        daily = not (args.complete or args.edition or args.all_editions)
+        export(directory, source, cfg, specs, files, location, relative(manifest.name),
+               stub=profile is None, daily=daily)
 
 
 class QuietParser(argparse.ArgumentParser):
     def error(self, message):
-        raise Refusal("请核对操作、--manifest 和选项，--edition 与 --all-editions 互斥。")
+        raise Refusal("请核对操作、--manifest 和选项，--complete、--edition 与 --all-editions 互斥。")
 
 
 def main(argv=None):
@@ -427,11 +445,14 @@ def main(argv=None):
         parser.add_argument("--scope", choices=SCOPES, help="仅初始化时必选资料层级")
         parser.add_argument("--out-dir", help="仅导出时可选的外部保存目录")
         versions = parser.add_mutually_exclusive_group()
-        versions.add_argument("--edition", action="append", help="选择清单中的版本，可重复指定不同名称")
+        versions.add_argument("--complete", action="store_true",
+                              help="仅 export 可用。导出清单中唯一含附录的完整版本，默认日常稿隐藏图目录、表目录、主要符号表、缩略词表和附录")
+        versions.add_argument("--edition", action="append", help="按清单原样选择版本，可重复指定不同名称")
         versions.add_argument("--all-editions", action="store_true", help="选择清单中全部版本")
         args = parser.parse_args(argv)
         require((args.operation == "init") == bool(args.scope),
                 "仅 init 须指定 --scope project 或 --scope user。")
+        require(args.operation == "export" or not args.complete, "仅 export 可使用 --complete。")
         require(args.operation == "export" or args.out_dir is None, "仅 export 可使用 --out-dir。")
         require(args.operation == "template" or args.out is None, "仅 template 可使用 --out。")
         require(args.operation not in ("init", "template") or not (args.edition or args.all_editions),
@@ -441,8 +462,8 @@ def main(argv=None):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             perform(args)
-        print({"template": "已生成虚构的 profile.example.json。另存为个人档案后请替换所有【示例】值，可选项可留空。",
-               "init": "已用虚构值创建 profile.json。请将所有【示例】标记及示例内容一起替换，可选项可留空。", "check": "私有输入检查通过。",
+        print({"template": "已生成虚构的 profile.example.json。另存为个人档案后请替换所有【示例】值。英文专业和导师英文全称各填一项。",
+               "init": "已用虚构值创建 profile.json。请将所有【示例】标记及示例内容一起替换。英文专业和导师英文全称各填一项。", "check": "私有输入检查通过。",
                "export": "私有导出完成。"}[args.operation])
         return 0
     except Refusal as err:

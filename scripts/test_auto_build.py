@@ -45,6 +45,7 @@ class HookTests(unittest.TestCase):
 
     def test_opt_in_and_missing_templates(self):
         self.assertEqual(self.init("--auto-build")["state"], "enabled")
+        (self.root / "templates").mkdir()
         self.assertIn(b"-I -S -B", self.hook.read_bytes())
         self.assertEqual(self.cli("inspect", tool="project")["auto_build"]["mode"], "word")
         self.assertEqual(self.cli(tool="status")["auto_build"]["state"], "enabled")
@@ -79,7 +80,11 @@ class HookTests(unittest.TestCase):
         oid = self.git("rev-parse", "HEAD").stdout.strip()
         receipt = self.root / "build" / oid[:12] / "checkpoint.json"
         self.assertTrue(receipt.is_file(), p.stderr)
-        self.assertEqual(json.loads(receipt.read_bytes())["commit"], oid)
+        record = json.loads(receipt.read_bytes())
+        self.assertEqual(record["commit"], oid)
+        self.assertFalse(record["complete"])
+        self.assertIn("、".join(record["hidden_sections"]), p.stderr)
+        self.assertIn("--complete", p.stderr)
         self.assertEqual({p: p.read_bytes() for p in source.rglob("*.md")}, before)
         self.assertEqual({p.name for p in (self.root / "build").iterdir()},
                          {"index.html", "index.json", "data.js", "profile.example.json", oid[:12]})

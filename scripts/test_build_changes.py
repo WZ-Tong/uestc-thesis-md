@@ -47,6 +47,15 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(code,0,out.getvalue())
         return json.loads(out.getvalue())
 
+    def test_complete_build_separate_from_default(self):
+        folder = self.root / "build" / "complete" / self.commit[:12]
+        self.save(folder, self.commit, {"notes.md": b"extra"})
+        self.assertEqual(changes.inspect_changes(self.root)["state"], "clean")
+        (folder / "notes.md").write_bytes(b"modified")
+        self.assertEqual(changes.inspect_changes(self.root)["changed"],
+                         ["build/complete/" + self.commit[:12] + "/notes.md"])
+        self.assertEqual(self.doc.read_bytes(), b"base")
+
     def test_legacy_pages_still_checked_without_rewriting_them(self):
         self.doc.unlink()
         self.save(self.folder,self.commit,{"chapters.html":b"old","review.html":b"old"})

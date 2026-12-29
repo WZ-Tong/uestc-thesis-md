@@ -44,6 +44,12 @@ def style_of(p):
     return label.get(w+"val") if label is not None else ""
 
 
+def cover_cell(doc,page,row,cell):
+    table=doc.find(w+'body').findall(w+'tbl')[page-1]
+    tc=table.findall(w+'tr')[row-1].findall(w+'tc')[cell-1]
+    return xmltext(tc.find(w+'p'))
+
+
 def check_sequences(doc,cfg,check):
     """Evaluate only the emitted SEQ subset, ignoring the cached results while calculating."""
     from collections import defaultdict
@@ -153,7 +159,8 @@ def main():
     with TemporaryDirectory(dir=a.json.parent) as tmp:
         d=Path(tmp)
         cfg["cover"]={k:"" for k in cfg["cover"]}
-        cfg["cover"].update(author=unit*2,student_id=token,supervisor_name=unit*3,supervisor_title=unit)
+        cfg["cover"].update(author=unit*2,student_id=token,supervisor_name=unit*3,supervisor_title=unit,
+                            supervisor_en="Prof. Ming Ouyang",discipline_en="Electronic Science and Technology")
         cfg["toc_depth"]=max(int(k[7:]) for k in cfg["typography"]["paragraph_styles"] if re.fullmatch("Heading[0-9]+",k))
         cfg["title_break_before"]={k:"auto" for k in cfg["title_break_before"]}
         file=d/a.config.name
@@ -223,7 +230,12 @@ def main():
               pr.find(w+"pStyle").get(w+"val").startswith("Heading")))
         check("new_keyword",new_keyword in xmltext(doc))
         check("new_english_title",r["cover_layout"]["en_title_lines"]==[token])
-        check("cover_replacements",all(t in xmltext(doc) for t in cfg["cover"].values() if t))
+        cover=cfg["cover"]
+        check("cover_replacements",all(t in xmltext(doc) for k,t in cover.items() if t and k!="discipline_en"))
+        check("english_discipline",cover_cell(doc,3,4,2)+cover_cell(doc,3,5,2)==cover["discipline_en"])
+        check("supervisor_names",cover_cell(doc,1,11,3)==cover["supervisor_name"]+"　"+cover["supervisor_title"]
+              and cover_cell(doc,2,9,2)==cover["supervisor_name"] and cover_cell(doc,2,9,3)==cover["supervisor_title"]
+              and cover_cell(doc,3,8,2)==cover["supervisor_en"])
         check("toc_parameter",any(f'1-{cfg["toc_depth"]}' in e.text for e in doc.iter(w+'instrText')))
         check("image_hint",labels['figure_placeholder']+cases['placeholder'] in xmltext(doc))
         r=run("--embed-images")
@@ -299,7 +311,9 @@ def main():
         r=run('--strict-cover')
         check('short_title_single',r['cover_layout']['zh_title_lines']==[short_title])
         capacity={key:min(int(f['capacity_em']) for f in r['cover_layout']['fields'] if f['key']==key)
-                  for key in ("title_zh","author","college_zh","discipline_en_1","college_en")}
+                  for key in ("title_zh","author","college_zh","college_en")}
+        capacity["discipline_en"]=min(int(f["capacity_em"]) for f in r["cover_layout"]["fields"]
+                                      if f["key"] in ("discipline_en_line1","discipline_en_line2"))
         count=capacity["title_zh"]-2
         two=unit*count+cases["split_token"]+unit*(count-3)
         source.write_text(short.replace('# '+short_title+'\n','# '+two+'\n',1),encoding='utf8')
@@ -314,7 +328,10 @@ def main():
         r=run('--strict-cover')
         check('long_fields',bool(r['cover_layout']['warnings']) and sum(r['cover_layout']['reclaimed_blank_twips'].values())>0)
         with zipfile.ZipFile(out) as z:
-            view=xmltext(ET.fromstring(z.read("word/document.xml")))
+            extended=ET.fromstring(z.read("word/document.xml"))
+            first,second=cover_cell(extended,3,4,2),cover_cell(extended,3,5,2)
+            check("discipline_auto_wrap",bool(first and second) and first+second==cfg["cover"]["discipline_en"])
+            view=xmltext(extended)
             check('no_truncation',all(cfg['cover'][k] in view for k in capacity.keys()-{"title_zh"}))
         before=digest(out)
         cfg['cover']['author']=unit*(capacity["author"]*8)

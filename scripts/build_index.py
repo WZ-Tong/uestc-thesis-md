@@ -7,6 +7,7 @@ import re
 import stat
 from uuid import uuid4
 
+from build_scope import HIDDEN
 from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require, write
 from project import RESOURCES, git, repository, version_tags
 
@@ -96,12 +97,15 @@ def readings(folder, oid, outputs):
     return rows
 
 
-def receipt(folder, oid):
+def receipt(folder, oid, *, complete=False):
     """Use only numeric fields and allowlisted output names. Do not open the manuscript."""
     modern = folder / "checkpoint.json"
     record = decode(metadata(modern))
     require(record["schema"] == "thesis-checkpoint/1" and record["commit"] == oid)
     require(record["mode"] in ("word", "markdown") and isinstance(record["outputs"], dict))
+    hidden = record.get("hidden_sections", [])
+    require(hidden in ([], list(HIDDEN)) and (not complete or not hidden))
+    require(record.get("complete", not hidden) is (not hidden))
     names = record["outputs"]
     links = {"checkpoint.json": "回执"}
     han = number(record.get("counts", {}).get("chapter", {}).get("prose_han"))
@@ -119,10 +123,23 @@ def receipt(folder, oid):
     diagnostic = "review.json" in links
     stats = "chapters.json" in links
     valid = mode in links.values()
-    copies = readings(folder, oid, names) if record["mode"] == "word" else []
-    return dict(directory=folder.name, links=links, han=han, warnings=warnings, readings=copies,
+    copies = readings(folder, oid, names) if record["mode"] == "word" and not hidden else []
+    directory = ("complete/" if complete else "") + folder.name
+    return dict(directory=directory, hidden_sections=hidden, links=links, han=han, warnings=warnings, readings=copies,
                 state=mode if valid else "缺少成品",
                 review=review_counts if diagnostic else [None]*3, diagnostic=diagnostic, stats=stats)
+
+
+def delivery(build, oid, *, complete=False):
+    folder = (build / "complete" if complete else build) / oid[:12]
+    try:
+        if ordinary(folder / "checkpoint.json", missing=True) is not None:
+            return receipt(folder, oid, complete=complete)
+    except FileNotFoundError:
+        return None
+    except BAD:
+        directory = ("complete/" if complete else "") + oid[:12]
+        return dict(state="版本记录异常", directory=directory)
 
 
 def collect(root):
@@ -137,17 +154,17 @@ def collect(root):
         require(build.is_dir())
     entries = []
     for oid in commits:
-        versions = []
-        folder = build / oid[:12]
-        try:
-            if build.exists() and ordinary(folder, missing=True) is not None:
-                require(folder.is_dir())
-                if ordinary(folder / "checkpoint.json", missing=True) is not None:
-                    versions.append(receipt(folder, oid))
-        except BAD:
-            versions.append(dict(state="版本记录异常", directory=folder.name))
+        primary = delivery(build, oid)
+        full = delivery(build, oid, complete=True)
+        # Show one delivery per commit, retaining access to copies derived from the full Word.
+        if primary and full and "links" in primary and full["state"] == "Word":
+            docs = [name for name, label in full["links"].items() if label == "Word"]
+            if len(docs) == 1:
+                primary["complete_word"] = docs[0]
+        if primary and full and full.get("readings") and "links" in primary:
+            primary["readings"].extend(dict(item, source_directory=full["directory"]) for item in full["readings"])
         entries.append(dict(commit=oid, labels=labels.get(oid, []),
-                            versions=versions or [dict(state=MISSING)]))
+                            versions=[primary or full or dict(state=MISSING)]))
     return entries
 
 

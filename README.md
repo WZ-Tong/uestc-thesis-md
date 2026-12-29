@@ -30,6 +30,8 @@ $uestc-thesis-md 只审第二章，找出比较条件不一致的地方
 $uestc-thesis-md 预览旧论文迁移，先别写入
 $uestc-thesis-md 检查文献出处和缺少的原件
 $uestc-thesis-md 把尚未核实的引用登记为待核占位
+$uestc-thesis-md 缺图先留位，列出缺说明、待补数据和损坏的链接
+$uestc-thesis-md 预览我刚保存的改动，先别提交
 $uestc-thesis-md 列出各版 Word、正文统计和待核项
 $uestc-thesis-md 哪些图在黑白打印时最可能看不清？
 $uestc-thesis-md 新建论文 "D:/论文工作区"
@@ -153,7 +155,7 @@ Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核
 
 ## 分版与统计
 
-新建论文默认只生成一份含附录的 Word，文件名取自中文题名。下表展示[按需增加第二版](assets/demo/README.md#复现双版-word-与统计)后的对照效果。演示稿保留[第 1.2 节](assets/demo/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
+日常 Word 保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。需要[完整稿](references/editions.md#日常构建与完整稿)时可单独导出。文件名取自中文题名。下表展示[按需增加第二版](assets/demo/README.md#复现双版-word-与统计)后的对照效果。演示稿保留[第 1.2 节](assets/demo/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
 
 | 演示稿 | 正文汉字 | 编号图 | 编号表 | 编号公式 | 目录链接 | 文献引用 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

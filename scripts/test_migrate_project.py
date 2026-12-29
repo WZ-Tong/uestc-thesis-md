@@ -133,7 +133,9 @@ class MigrationTests(unittest.TestCase):
         restored = wc.load(self.dst / "word_config.json")
         for key in ("cover", "column_widths", "structural_sections"):
             self.assertEqual(restored[key], cfg[key])
-        self.assertEqual(restored["paths"]["template_dir"], "source/templates")
+        self.assertEqual(restored["paths"]["template_dir"], "templates")
+        self.assertFalse((self.dst / "templates").exists())
+        self.assertFalse((self.dst / "source/templates").exists())
         self.assertEqual(restored["paths"]["docx"], "build/{title}.docx")
         next_dest = self.base / "another"
         migrated = migrate(self.dst / "manifest.json", next_dest, True)

@@ -120,16 +120,24 @@ def scan(value):
         build = root/"build"
         if ordinary(build,missing=True) is not None:
             require(stat.S_ISDIR(ordinary(build).st_mode))
-            for folder in sorted(build.iterdir()):
-                if not re.fullmatch(r"[0-9a-f]{12}",folder.name):
-                    continue
+            for base in (build, build/"complete"):
                 try:
-                    require(stat.S_ISDIR(ordinary(folder).st_mode))
-                    commit,outputs=checkpoint(folder)
-                    verify(folder,commit,outputs,{"checkpoint.json","reading"})
-                    supplements(folder/"reading",commit,outputs)
+                    if ordinary(base, missing=True) is None:
+                        continue
+                    require(stat.S_ISDIR(ordinary(base).st_mode))
                 except BAD:
-                    unverified.add("build/"+folder.name+"/")
+                    unverified.add(base.relative_to(root).as_posix()+"/")
+                    continue
+                for folder in sorted(base.iterdir()):
+                    if not re.fullmatch(r"[0-9a-f]{12}",folder.name):
+                        continue
+                    try:
+                        require(stat.S_ISDIR(ordinary(folder).st_mode))
+                        commit,outputs=checkpoint(folder)
+                        verify(folder,commit,outputs,{"checkpoint.json","reading"})
+                        supplements(folder/"reading",commit,outputs)
+                    except BAD:
+                        unverified.add(folder.relative_to(root).as_posix()+"/")
     except BAD:
         unverified.add("build/")
     state = "changed" if changed or missing else ("unverified" if unverified else "clean")
@@ -141,7 +149,7 @@ def scan(value):
 
 
 def inspect_changes(root):
-    """Read only receipts and their allowlisted regular outputs under build/<commit>."""
+    """Read only receipts and their allowlisted regular outputs under the default and complete build trees."""
     return scan(root)[0]
 
 
@@ -187,6 +195,8 @@ def differences(root, changes, warnings):
             if commit not in cache:
                 cache[commit]=regenerate(root,commit)
             original = cache[commit][path.name]
+            if name.startswith("build/complete/") and path.name == "notes.md":
+                original = original.replace(b"](../../", b"](../../../")
             require(sha256(original).hexdigest()==expected)
             require(ordinary(path).st_size<=16*1024*1024)
             modified = read(path,private=True)

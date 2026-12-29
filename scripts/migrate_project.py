@@ -300,7 +300,6 @@ def migrate(source, destination, apply=False):
         dst.mkdir()
         git(dst, "init", "--quiet", "--template=", ".")
         repository(dst, empty=True)
-        (dst / "source/templates").mkdir(parents=True)
         (dst / "figures").mkdir()
         readme = importer.files.pop(Path("README.md"))
         for name, data in importer.files.items():

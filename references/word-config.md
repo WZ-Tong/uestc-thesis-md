@@ -21,13 +21,12 @@
 
 ## 按需增加设置
 
-[最小配置](../assets/starter/word_config.json)只选择预设。分章工程由初始化脚本加上模板目录和按题名导出的路径。下面的例子同时启用两项可选输入。若只设列宽，去掉章节检查的那一行并调整逗号。
+[最小配置](../assets/starter/word_config.json)只选择预设。分章工程由初始化脚本加上按题名导出的路径。默认用[技能本机模板](word.md#模板文件名与指纹)，无需在项目内另外存放。下面的例子同时启用两项可选输入。若只设列宽，去掉章节检查的那一行并调整逗号。
 
 ~~~json
 {
   "preset": "uestc-master-v1",
   "paths": {
-    "template_dir": "source/templates",
     "docx": "build/{title}.docx"
   },
   "column_widths_file": "source/table-widths.json",

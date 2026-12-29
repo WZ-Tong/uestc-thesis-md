@@ -1,12 +1,18 @@
 # 分章字数与交互报告
 
+## 按章、节和小节核对资源
+
+在查看器切换直属与累计，或读 JSON 中节点的 `editions[版别].direct` 和 `total`。每组包含图题数 `figures`、其中待绘图位 `figures_pending`、表题数 `tables`、编号公式 `equations`、引文次数 `citations`、去重文献数 `unique_citations` 及可见待补行 `stubs`。图组算一个父题，任一分图地址为空即计一个待绘图位。非空路径仍要另做[占位和文件检查](checks.md#写稿时检查占位)。节点另列[概述状态](overview.md#检查概述覆盖)。
+
+按 `summary[版别]` 分别读 `chapter`、`appendix`、`combined`。文献按引用键在各范围内取并集，不能直接累加各节去重数。历史数据缺字段时显示“—”，不能当作零。
+
 在技能安装目录用 Python 3.10 及以上版本试算[起步稿](../assets/starter/manifest.json)的 1.1 节。无需合稿、Word 或模板，这条命令只在终端显示结果。
 
 ~~~powershell
 python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.json --section 1.1 --format md
 ~~~
 
-看到「1.1 研究背景」和来源 `chapters/ch01.md` 即可核对。本例未改动时有 53 个正文汉字、2 段。该节没有子节，所以直属和累计相同。父节的累计值包含所有下级，**求总数时只加直属值**，或直接读 JSON 的 `summary`。
+看到「1.1 研究背景」和来源 `chapters/ch01.md` 即可核对。本例未改动时有 53 个正文汉字、2 段。该节没有子节，所以直属和累计相同。父节的累计值包含所有下级，**可加指标求总数时只加直属值**，或直接读 JSON 的 `summary`。
 
 ## 统计工作稿
 

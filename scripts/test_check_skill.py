@@ -41,6 +41,17 @@ class SkillTest(unittest.TestCase):
     def errors(self):
         return [(e["file"], e["line"], e["code"]) for e in check_skill.check(self.root)["errors"]]
 
+    def test_agent_can_discover_placeholder_contract(self):
+        self.write("scripts/check_project.py", "")
+        entry = (self.root / "SKILL.md").read_text("utf8")
+        parts = ["![图{位置}　位置]()\n<!-- 待绘：标出位置。 -->", "> 【待补】依据",
+                 "references/library.md", "scripts/check_project.py --manifest draft.json"]
+        for missing in parts:
+            self.write("SKILL.md", entry + "\n".join(x for x in parts if x != missing))
+            self.assertIn(("SKILL.md", 1, "placeholder-entry"), self.errors())
+        self.write("SKILL.md", entry + "\n".join(parts))
+        self.assertEqual(self.errors(), [])
+
     def test_read_only_json(self):
         def snapshot():
             return {path: path.read_bytes() for path in self.root.rglob("*") if path.is_file()}
@@ -57,14 +68,20 @@ class SkillTest(unittest.TestCase):
     def test_distribution_requires_marked_nonempty_profile_examples(self):
         name = "assets/profile.example.json"
         self.write("assets/word/template.json", json.dumps({"template": {
-            "cover_fields": {"author": True, "discipline_en_2": False}}}))
+            "cover_fields": {"author": True, "discipline_en": True}}}))
         expected = [(name, 1, "profile-example")]
         self.assertEqual(self.errors(), expected)
-        fields = dict(author="【示例】虚构作者", discipline_en_2="【示例】and Technology")
+        fields = dict(author="【示例】虚构作者", discipline_en="【示例】Sample Science")
         valid = dict(title_zh="【示例】虚构题名", title_en="【示例】Sample", cover=fields)
         self.write(name, json.dumps(valid))
         self.assertEqual(self.errors(), [])
+        self.write("assets/word/template.json", json.dumps({"template": {
+            "cover_fields": {"author": True, "discipline_en": False}}}))
+        self.assertEqual(self.errors(), expected)
+        self.write("assets/word/template.json", json.dumps({"template": {
+            "cover_fields": {"author": True, "discipline_en": True}}}))
         for bad in (dict(valid, title_zh=""), dict(valid, title_en="【示例】 "),
+                    dict(valid, cover=dict(reversed(fields.items()))),
                     dict(valid, cover=dict(fields, author="SyntheticPrivate")),
                     dict(valid, cover=dict(author=fields["author"])),
                     dict(valid, cover=dict(fields, extra="【示例】extra"))):

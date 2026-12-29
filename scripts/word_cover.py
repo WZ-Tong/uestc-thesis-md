@@ -90,11 +90,10 @@ def fill_cover(elements,config,zh,en):
         return min(tpl["width_safety"]*pts/fs for _,_,k,_,fs,pts in slots if k==key)
     values={k:v.strip() or tpl["placeholder"] for k,v in config["cover"].items()}
     if any(any(c in v for c in "\r\n\t") for v in values.values()):
-        raise ValueError("封面配置不接受制表符或手工换行，分行请使用对应字段")
+        raise ValueError("封面配置不接受制表符或手工换行，英文专业由模板自动分行")
     for key,pattern in tpl["computed"].items(): values[key]=pattern.format_map(values)
-    values["discipline_en_2"]=config["cover"]["discipline_en_2"].strip()
-    if not values["discipline_en_2"]:
-        values["discipline_en_1"],values["discipline_en_2"]=split_pair(values["discipline_en_1"],limit("discipline_en_1"))
+    values["discipline_en_line1"],values["discipline_en_line2"]=split_pair(
+        values["discipline_en"],min(limit("discipline_en_line1"),limit("discipline_en_line2")))
     for lang,title,key1,key2 in (("zh",zh,"title_zh","title_zh_line2"),("en",en,"title_en_1","title_en_2")):
         values[key1],values[key2]=split_pair(title,min(limit(key1),limit(key2)),
                                               config["title_break_before"].get(lang,"auto"))
@@ -141,7 +140,7 @@ def fill_cover(elements,config,zh,en):
                 valign=cell.find(W+"tcPr/"+W+"vAlign")
                 if valign is not None: valign.set(W+"val","center")
             if len(lines)==1 and lines[0] in [p for _,_,key,p,_,_ in slots
-                      if key in ("title_zh_line2","discipline_en_2") and not values[key]]:
+                      if key in ("title_zh_line2","discipline_en_line2") and not values[key]]:
                 border=cell.find(W+"tcPr/"+W+"tcBorders/"+W+"bottom")
                 if border is not None: border.set(W+"val","nil")
     for page,table in enumerate([e for e in elements if e.tag==W+"tbl"],1):

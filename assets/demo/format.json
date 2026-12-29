@@ -1,24 +1,23 @@
 {
   "cover": {
+    "student_id": "示例编号",
+    "discipline": "示例学科",
+    "discipline_en": "Sample Discipline",
+    "author": "示例作者",
+    "author_en": "Sample Author",
+    "supervisor_name": "示例导师",
+    "supervisor_title": "示例职称",
+    "supervisor_en": "Sample Advisor",
+    "college_zh": "示例学院",
+    "college_en": "Sample School",
     "classification": "示例",
     "security": "示例",
     "udc": "示例",
-    "student_id": "示例编号",
-    "discipline": "示例学科",
-    "author": "示例作者",
-    "supervisor_name": "示例导师",
-    "supervisor_title": "示例职称",
-    "college_zh": "示例学院",
     "date_submit": "示例日期",
     "date_defense": "示例日期",
     "date_award": "示例日期",
     "chair": "示例主席",
-    "reviewers": "示例评阅人",
-    "discipline_en_1": "Sample Discipline",
-    "discipline_en_2": "",
-    "author_en": "Sample Author",
-    "supervisor_en": "Sample Advisor",
-    "college_en": "Sample School"
+    "reviewers": "示例评阅人"
   },
   "column_widths": {
     "表{样品分组与检测结果}": [

@@ -5,6 +5,26 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 
 # 电子科技大学学术硕士论文
 
+## 写稿遇到缺图、缺数据或缺文献
+
+**起草时就标记缺口，改完主动检查。** 先查现有材料，保留稳定键。单图地址留空，下一行紧跟待绘说明。资料未到时保留位置，写清需要什么证据和验收条件，避免用猜测、虚构地址或空白文件凑数。
+
+~~~markdown
+图{样品编号位置}给出样品编号的位置。
+
+![图{样品编号位置}　样品编号位置]()
+<!-- 待绘：从原始记录导出正视图，标出编号与参照边。 -->
+
+> 【待补】补入同一工况下两组实测数据及样本量，再判断差异。
+~~~
+
+- **其他缺口**　缺表、公式、仿真或附件也用可见待补行。仅给作者的任务用 `<!-- plan: … -->`。分图按[图组规则](references/figures.md)留位。文献先在题录库登记[待核来源](references/library.md#暂时无法核实的来源)，不要留下未定义的引用键。
+- **写后必查**　只读单章用 `python -B -X utf8 scripts/review.py --source "<分章路径>" --json`。获准检查整套脱敏稿时用 `python -B -X utf8 scripts/check_project.py --manifest "<论文根>/manifest.json" --json`。即使退出码为零，也要读警告，按文件、行号报告缺什么、谁能补、如何验收。补齐后保留原键，移除已解决的待补文字并复查。详见[占位检查](references/checks.md#写稿时检查占位)。
+
+## 导出与答复
+
+**凡回复涉及构建、导出、分享成品或解释输出范围，都要明确告诉用户哪些内容被隐藏。** 默认 `build`、提交钩子、个人导出均保留正文目录。报告时用一句话说明“本次默认稿隐藏图目录、表目录、主要符号表、缩略词表和附录，正文目录保留。”并给出完整稿入口 `--complete`。从回执 `hidden_sections` 核对实际范围。用户明确要完整版时，说明上述五项未按默认规则隐藏。历史成品、特殊版本或节选按实际结果说明，不套用默认文案。工作稿概述覆盖完整结构。
+
 ## 隔日接手
 
 只使用 Harness 在上下文中直接给出的相邻两条用户消息时间或间隔。**超过24小时**、技能是可信的独立 Git 安装且允许联网更新时，按[本机技能更新](references/maintenance.md#本机技能更新)尝试快进更新。先读变更，再核对本地稿件适配，最后继续原任务。没有时间信息、时间不可靠或间隔不超过24小时就跳过。禁止为判断间隔读取系统时钟、运行取时命令、查询消息历史、查看文件时间或另存时间戳。
@@ -22,7 +42,7 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 
 新建时安装静态入口，接手或编译时核对 `viewer` 状态。有缺失或差异时先看[检查和恢复入口](references/iterations.md#如何查阅历次交付)，说明修复选项。项目只跟踪 `build/index.html`，不提交索引、离线数据或成品。
 
-查阅已构建版本时，从本机 `build/index.html` 或 `build/index.json` 进入，按需打开该提交的 `outline.md`、`notes.md`、`notes.json`、统计和诊断。核对提交号与实际成品。未提交修改请回到分章查看。
+查阅已提交的构建版本时，从本机 `build/index.html` 或 `build/index.json` 进入，按需打开该提交的 `outline.md`、`notes.md`、`notes.json`、统计和诊断。核对提交号与实际成品。未提交修改查看分章和预览回执。
 
 修改意见写入受 Git 跟踪的分章 `plan` 注释或 `HANDOFF.md`。先核对意见、现有论断和依据，按授权修订正文，再同步[概述与计划](references/overview.md)、素材说明、清单提纲和交接记录。保留待核意见，说明未采纳的理由。只处理获准的材料。旧稿如有独立手改，先保留并提取意见再清理。
 
@@ -46,6 +66,7 @@ description: 辅助构思、撰写与审校电子科技大学中文学术硕士�
 | `status`、现在啥情况、上次改到哪了 | 用 `scripts/status.py --root "<仓库根>" --json` 只读核对。区分最新提交、未提交稿与最近成品，不把缓存当远端实时状态。 |
 | 看最新概述、outline、论文目录或章节安排 | 先[生成当前提纲](references/overview.md#先构建再阅读)，再按层级和概述核对。给出工作稿或提交号、提纲路径和结论。 |
 | 把旧论文或已有仓库迁入 | 先[预览迁移](references/migration.md)，报告可映射内容、未识别部分和目标。只在授权后写入新目录，保持原稿。 |
+| 缺图先写、哪些资源还待补、检查占位 | [标记并逐项检查](references/checks.md#写稿时检查占位)，区分有意留位、漏写说明和损坏的引用。 |
 | 按分章计划或交接意见修改 | 核实要求，逐节修订正文、概述、计划与交接。 |
 | `build`、生成 Word、给我看现在的稿 | 在授权范围内[按目标版本编译](references/intents.md#生成稿件)，交付 Word、统计和核验摘要的实际绝对路径。 |
 | 立即更新当前文件、按新批注修改 | 依照[同步与改稿](references/intents.md#同步与改稿)核对本机和上游，合并能安全合并的更改，核实意见后直接修订并验证。 |
@@ -80,7 +101,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 ## 何时提交和编译
 
 - **动笔前**　使用 Harness 中可信的本机安装，论文仓库不复制技能。检查改动与 `auto_build` 的状态。只读接手、状态查询和普通建稿都不改变钩子。用户明确授权自动编译或委托你决定时，按[本机自动构建](references/iterations.md#本机自动构建)检查整稿授权、脱敏情况、模板与环境。符合条件再启用。
-- **完成一个可独立复核的改动后**　先自检，更新[提纲输入](references/overview.md#按提交保存提纲)、下一步和必要的依据。已有提交授权时，选择本次文件做一次普通提交。只读、零碎未完成改动和检查失败时暂不提交。
+- **完成一个可独立复核的改动后**　先自检，更新[提纲输入](references/overview.md#按提交保存提纲)、下一步和必要的依据。整稿已获准且脱敏时，**每次实质修改成功就从磁盘构建预览，不等提交钩子**。运行 `python -B -X utf8 scripts/checkpoint.py --root "<论文根>" --preview`，按[工作稿预览](references/iterations.md#工作稿预览)核对回执与未决项。仅获准局部时只检查相应范围。已有提交授权时，选择本次文件做一次普通提交。只读、零碎未完成改动和检查失败时暂不提交。
 - **每次论文提交后**　先核对提交号和交付回执。已有对应自动交付时直接核验。未启用或失败且已获整稿授权时，从技能根运行 `python -B -X utf8 scripts/checkpoint.py --root "<论文仓库绝对路径>"`。交付本机 Word、提纲、字数树和诊断。编译或打标签后按[查阅历次交付](references/iterations.md#如何查阅历次交付)刷新本机版本索引。缺模板、素材或授权时明确缺口，不能沿用旧成品冒充新稿。
 - **默认不创建 Git 标签。** 迁入、小迭代和[整轮验收](references/iterations.md#用提交记录一轮)用提交和交接页记录。仅当用户明确要求，或 Agent 说明理由并得到用户同意后，才可为指定提交创建简短版本号标签。推送另行授权。
 
@@ -111,7 +132,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 - **文献与原件**　按[文献库](references/library.md)添加来源，使用 `[^ref-作者年份主题]` 复引。只让用到的条目参与当前版本的排序。附件只用于核查。题录尚未核实时用[显式文献占位](references/library.md#暂时无法核实的来源)。未知引用键需纠正。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
 - **版式与检查**　[按修改目标选择文件](references/word-config.md)。`word_config.json` 选择预设并记录本稿例外。默认自动分配列宽。只为例外表格保存权重。用概述核对结构，仅在要求自动检查指定标题时添加章节规则。不要把展开的默认值写回项目。
-- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。大学校名由模板提供，学院使用 `cover.college_zh` 和 `cover.college_en`。个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
+- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。大学校名由模板提供，学院使用 `cover.college_zh` 和 `cover.college_en`。英文专业只填 `cover.discipline_en`。个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
 - **协作与归档**　按[跨稿归档](references/iterations.md#跨稿共享与归档)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
 - **维护技能**　用[技能自检](references/maintenance.md)核对分发文件，无需打开论文。
 
@@ -128,4 +149,4 @@ $config = Join-Path $work 'word_config.json'
 
 仅获准检查清单和第一章时，运行 `& $python -B -X utf8 scripts/review.py --manifest $manifest --chapter 1`。仅获准读一份 Markdown 时用 `--source` 加该文件路径，省略清单与章序。
 
-默认只交付一份含附录的 Word。用户要求省略某部分时，区分[正式分版和节选阅读](references/editions.md)。只需节选时先确认完整稿的提交和回执，按根目录 `manifest.json` 的 `reading_copies` 或临时指定范围操作。报告连带省略项、静态引用和实际路径，勿把节选当作送审稿。新建稿的 `word_config.json` 用 `paths.docx = build/{title}.docx`，按题名分章的中文题名命名。提交号区分输出目录，Git 标签记录历史，均不拼入文件名。定制文件名与特殊版见[选版参数](references/getting-started.md#选择导出版本)。电子版与彩色打印保留真实原件，黑白输出用[印前筛查](references/figures.md#印前筛查)找风险。日常不启动 Office、不渲染、不估页。报告缺图和待填项，离线结果不能确认分页或域刷新。
+日常使用[按提交构建](references/editions.md#日常构建与完整稿)，只有指定完整稿时加 `--complete`。用户要求省略某部分时，区分[正式分版和节选阅读](references/editions.md)。只需节选时先确认完整稿的提交和回执，按根目录 `manifest.json` 的 `reading_copies` 或临时指定范围操作。报告连带省略项、静态引用和实际路径，勿把节选当作送审稿。新建稿的 `word_config.json` 用 `paths.docx = build/{title}.docx`，按题名分章的中文题名命名。提交号区分输出目录，Git 标签记录历史，均不拼入文件名。定制文件名与特殊版见[选版参数](references/getting-started.md#选择导出版本)。电子版与彩色打印保留真实原件，黑白输出用[印前筛查](references/figures.md#印前筛查)找风险。日常不启动 Office、不渲染、不估页。报告缺图和待填项，离线结果不能确认分页或域刷新。

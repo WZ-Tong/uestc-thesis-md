@@ -13,7 +13,7 @@ import unittest
 from test_edition_fixture import dual_editions
 
 from assemble_md import assemble, SOURCE_NOTES_START
-from overview import outline, load_sections, main, markdown, parse_overview, select_sections, strip_overview
+from overview import overview_status, outline, load_sections, main, markdown, parse_overview, select_sections, strip_overview
 
 
 STARTER = Path(__file__).resolve().parents[1] / "assets/starter"
@@ -100,6 +100,22 @@ class ParserTest(unittest.TestCase):
         self.assertNotIn("![图]", markdown(rows))
         self.assertNotIn("<tag>", markdown(rows))
 
+    def test_overview_status_is_advisory_and_checks_no_word_counts(self):
+        examples = {"missing": ["", "  "],
+                    "placeholder": ["待补。", "【待补充】", "TODO", "TBD", "请填写本节概述", "……"],
+                    "repeated_title": ["1.1 模型", "模型。", "本节主要介绍了模型。"],
+                    "ok": ["收敛。", "待补样本未计入统计。", "模型以温度为输入。"]}
+        for expected, examples_for_state in examples.items():
+            for text in examples_for_state:
+                with self.subTest(text=text):
+                    clean, rows = parse_overview(f"## 1.1 模型\n<!-- overview: {text} -->\n<!-- plan: 细查 -->")
+                    self.assertNotIn("<!--", clean)
+                    self.assertEqual(overview_status(rows[0]), expected)
+        _, rows = parse_overview("# 第一章 研究\n<!-- overview: 研究 -->\n"
+                                 "# 附录 A 说明\n<!-- overview: 说明。 -->\n"
+                                 "## A.1 记录\n<!-- overview: 待补 -->\n<!-- overview: 无缺测。 -->")
+        self.assertEqual([overview_status(row) for row in rows], ["repeated_title", "repeated_title", "ok"])
+
     def test_invalid(self):
         for note in ("<!-- plan: -->", "<!-- overview: 未结束", "<!-- plan 想法 -->",
                      "<!-- overview：错 -->", "<!-- /plan -->", "<!-- plan: <!-- abc --> -->",
@@ -178,6 +194,25 @@ class ProjectTest(unittest.TestCase):
         self.assertEqual((prior/"outline.md").read_bytes(), b"older")
         self.assertEqual((build/"index.html").read_bytes(), b"custom")
         self.assertEqual({p.name for p in build.iterdir()}, {prior.name, "index.html", "overview"})
+
+    def test_build_overview_issues_exclude_plans_and_paragraphs(self):
+        self.build_fixture()
+        self.chapter.write_text("# 第一章 研究\n<!-- overview: 研究。 -->\n"
+                                "正文不进入回执\n## 1.1 模型\n<!-- overview: 待补 -->\n"
+                                "## 1.2 条件\n<!-- plan: 私有待办 -->\n"
+                                "## 1.3 评价\n<!-- overview: 可行。 -->\n", "utf8")
+        result = json.loads(self.cli("--build"))
+        issues = result["overview_issues"]
+        self.assertEqual([e["reason"] for e in issues],
+                         ["repeated_title", "placeholder", "missing", "missing", "missing"])
+        self.assertEqual(issues[1], {"title":"1.1 模型", "line":4, "source":"source/chapters/a.md",
+                                     "reason":"placeholder"})
+        self.assertEqual(issues[-1]["source"], "source/appendices/b.md")
+        for token in ("正文不进入回执", "私有待办", "公开概述", "待确认"):
+            self.assertNotIn(token, str(result))
+        from section_notes import documents
+        self.assertEqual((self.root/result["notes"]).read_bytes(), documents(self.root)["notes.json"])
+        self.assertEqual(json.loads(self.cli("--build"))["overview_issues"], issues)
 
     def test_build_preserves_edits_and_incomplete_snapshots(self):
         self.build_fixture()

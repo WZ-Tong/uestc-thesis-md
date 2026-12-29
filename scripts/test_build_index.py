@@ -193,6 +193,51 @@ class BuildIndexTests(unittest.TestCase):
         self.assertEqual([v["labels"] for v in data["entries"]], [[], ["19.1", "19a"], ["19"]])
         self.assertFalse(bi.publish(self.root)["changed"])
 
+    def test_projected_sections_in_both_indexes_and_old_version(self):
+        path = self.deliver(self.first)
+        old = json.loads(path.read_bytes())
+        cases = [(old, []), (dict(old, complete=False, hidden_sections=list(bi.HIDDEN)), list(bi.HIDDEN))]
+        for record, hidden in cases:
+            path.write_bytes(bi.encode(record))
+            self.assertEqual(bi.publish(self.root)["deliveries"], 1)
+            for data in (self.script(), json.loads((self.build / "index.json").read_bytes())):
+                row, = data["entries"][0]["versions"]
+                self.assertEqual(row["hidden_sections"], hidden)
+                self.assertEqual(row["directory"], self.first[:12])
+                self.assertEqual(row["state"], "Word")
+        for fields in (None, ["Secret"], "Secret"):
+            path.write_bytes(bi.encode(dict(old, hidden_sections=fields)))
+            self.assertEqual(bi.publish(self.root)["deliveries"], 0)
+            self.assertNotIn("Secret", str(self.script()))
+
+    def test_complete_only_uses_matching_nested_details(self):
+        path = self.deliver(self.first)
+        path.write_bytes(bi.encode(dict(json.loads(path.read_bytes()), complete=True, hidden_sections=[])))
+        (self.build / "complete").mkdir()
+        path.parent.rename(self.build / "complete" / path.parent.name)
+        self.assertEqual(bi.publish(self.root)["deliveries"], 1)
+        row, = self.script()["entries"][0]["versions"]
+        self.assertEqual(row["directory"], "complete/" + self.first[:12])
+        self.assertEqual(set(row["data"]), set(bi.DETAILS))
+        self.assertIn("论文 #1.docx", row["links"])
+
+    def test_projected_has_a_separate_complete_word_link(self):
+        full = self.deliver(self.first)
+        (self.build / "complete").mkdir()
+        folder = self.build / "complete" / self.first[:12]
+        full.parent.rename(folder)
+        projected = self.deliver(self.first)
+        projected.write_bytes(bi.encode(dict(json.loads(projected.read_bytes()), complete=False,
+                                             hidden_sections=list(bi.HIDDEN))))
+        self.assertEqual(bi.publish(self.root)["deliveries"], 1)
+        row, = self.script()["entries"][0]["versions"]
+        self.assertEqual(row["directory"], self.first[:12])
+        self.assertEqual(row["hidden_sections"], list(bi.HIDDEN))
+        self.assertEqual(row["complete_word"], "论文 #1.docx")
+        (folder / row["complete_word"]).unlink()
+        self.assertEqual(bi.publish(self.root)["deliveries"], 1)
+        self.assertNotIn("complete_word", self.script()["entries"][0]["versions"][0])
+
     def test_missing_artifact_is_not_counted_as_built(self):
         checkpoint = self.deliver(self.first)
         (checkpoint.parent / "论文 #1.docx").unlink()

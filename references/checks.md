@@ -12,6 +12,19 @@ python -B -X utf8 scripts/check_project.py --manifest assets/starter/manifest.js
 
 在独立 Git 论文仓库检查时，同时核对 `viewer`。静态模板的 `state` 与本机索引的 `data_state` 分开报告。仅缺本机数据时，确认工作目录和已有成品后用 `build_index.py --root <工作根>` 刷新。若数据被改动或无法验证，先保存改动，不要直接覆盖。页面缺失或与模板不同，按[入口恢复步骤](iterations.md#如何查阅历次交付)核对。单独的分章检查不要求整套查看器。
 
+## 写稿时检查占位
+
+写作时从[起步稿示例](../assets/starter/chapters/ch01.md)复制结构，按[单图与待绘图位](figures.md#单图与待绘图位)或[素材清单](markdown.md#图件说明与素材任务)记录预期内容。每个单图使用空地址和紧邻的非空待绘注释。分图保留整组结构和父题，组内不要插入待绘注释。可在父题后写素材说明。
+
+| 正在等什么 | 如何写 | 整稿预检与处理 |
+| --- | --- | --- |
+| 原图、截图、波形 | 空图地址和待绘说明 | `placeholder` 表示空图位。单图缺少紧邻的有效说明另报 `placeholder-note`。分图脱离图组检查 `panels`。 |
+| 数值、表格、公式、其他证据 | 单独一行 `> 【待补】说明所缺材料与条件` | `pending` 警告。可见待补行会进稿，未准备好表题或式号时不要先写指向它的交叉引用。 |
+| 来源待核 | 在题录库登记 `status` 为 `stub` 和非空 `title`，正文引用登记键 | [待核文献](library.md#暂时无法核实的来源)报 `reference-stub`。缺 PDF 与缺题录分开核对。 |
+| 一般附件 | 暂用待补行说明缺什么，收到后填入可用链接 | 空普通链接报 `link-placeholder`。非空地址指向不存在的本机图片或附件报 `image-missing` 或 `link-missing`，应修复。 |
+
+**按范围选择检查。** [单章审读](review.md)可找空图和待补文字。素材到齐后用[图件预检](figures.md#只读预检与导出后核对)核对图幅与嵌图条件。完整依赖、图组与待绘说明检查需要整稿授权。查看 `check_project.py --json` 的 `issues`，按 `file`、`line` 和 `code` 归类。同一图位可能有多条警告，统计缺图请用分章报告的 `figures_pending`。定稿时加 `--strict`，任何警告都会导致非零退出码。脚本不判断说明是否足够、测量是否完成或论断是否成立，仍需核对原始证据。
+
 ## 从诊断回到源文件
 
 起步稿即使显示「通过」，仍会列出警告。例如 `chapters/ch01.md:10 [placeholder]` 指向[图 1-1](../assets/starter/chapters/ch01.md)的空地址。写稿时可保留。要嵌图时，在工作副本中按[图件说明](figures.md)补齐相对分章的图片路径，保留相邻素材注释，再跑同一命令。若改报 `image-missing`，核对文件名和实际位置。
@@ -26,7 +39,7 @@ python -B -X utf8 scripts/check_project.py --manifest assets/starter/manifest.js
 | 素材和路径 | 检查清单分章、稿内普通链接目标、源图地址、分图父题和相邻素材注释。如有 `figures/index.json`，与源注释核对。空图留作警告，填入了地址却找不到文件则报错。分章相对地址见[图件说明](figures.md)。 |
 | 配置和模板 | 核对[配置与外置输入](word-config.md)，检查版本输出重名、输出与输入冲突及两份指定的本地 DOCX 模板指纹。缺模板可继续写稿，已有文件与登记指纹不同须先查明版本。见[模板配置](word.md)。 |
 
-`--manifest` 使用不含 `..` 的本机绝对路径或相对当前目录的路径。分章和配置文件相对清单目录填写，使用正斜线，`paths.project_root` 使用 `.`。本预检的 `paths.template_dir` 支持稿内相对目录，新建分章工程使用 `source/templates`。直接指向实际目录，不经联接、符号链接或网络路径。
+`--manifest` 使用不含 `..` 的本机绝对路径或相对当前目录的路径。分章和配置文件相对清单目录填写，使用正斜线，`paths.project_root` 使用 `.`。新建工程使用[技能本机模板](word.md#模板文件名与指纹)，可用 `paths.template_dir` 指定稿内相对目录。直接指向实际目录，不经联接、符号链接或网络路径。
 
 ## 公式诊断
 

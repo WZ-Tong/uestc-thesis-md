@@ -294,10 +294,10 @@ class Audit:
         vals={k:v.strip() or marker for k,v in self.config['cover'].items()}
         vals.update({k:v.format_map(vals) for k,v in tpl['computed'].items()})
         for (pg,k),got in active.items():
-            if k in ('discipline_en_1','discipline_en_2'):
-                if k=='discipline_en_1':
-                    if ''.join(got+active.get((pg,'discipline_en_2'),[]))!=vals[k]+self.config['cover']['discipline_en_2'].strip():
-                        bad.append(k)
+            if k=='discipline_en_line1':
+                tail=active.get((pg,'discipline_en_line2'))
+                if tail is None or ''.join(got+tail)!=vals['discipline_en']:
+                    bad.append('discipline_en')
             elif k in vals and any(printed!=vals[k] for printed in got):
                 bad.append(k)
         self.check('各封面栏位与配置相同，已移除说明气泡及绑定控件',not bad and

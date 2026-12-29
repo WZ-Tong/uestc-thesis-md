@@ -17,23 +17,34 @@ import labels as refs
 from assemble_md import split_source_notes
 from body_stats import HAN, LATIN
 from build_word import INLINE
-from word_notes import LABEL
-from editions import project, select_editions
-from overview import parse_overview
+from word_notes import KEY, LABEL
+from markdown_paths import DESTINATION, PROTECTED
+from editions import MARK, project, select_editions
+from overview import overview_status, parse_overview
 from private_export import Refusal, decode, explicit, ordinary, read, relative
 
 
-METRICS = ("prose_han", "paragraphs", "mixed_units")
+PROSE = ("prose_han", "paragraphs", "mixed_units")
+EXTRA = dict(figures="图", figures_pending="空图位", tables="表", equations="编号公式",
+             citations="引文", unique_citations="去重文献", stubs="待补行")
+METRICS = (*PROSE, *EXTRA)
+HIDDEN = re.compile(PROTECTED + r"|^[ \t]*\[\^[^\]\n]+\]:[^\n]*$", re.M)
+NON_CITATION = re.compile(r"\$\$[^\n]*?\$\$|\$(?:\\.|[^$\n])+\$|"
+                          rf"\]\([ \t]*(?:{DESTINATION})\)")
+CITE = re.compile(r"(?<!\\)" + KEY)
 GROUPS = ("chapter", "appendix")
 DEFAULTS = Path(__file__).resolve().parents[1] / "assets/chapter-stats.json"
 
 
 def combine(values):
     counts = dict.fromkeys(METRICS, 0)
+    keys = set()
     for item in values:
+        keys.update(item["_keys"])
         for key in METRICS:
-            counts[key] += item[key]
-    return counts
+            if key != "unique_citations":
+                counts[key] += item[key]
+    return dict(counts, unique_citations=len(keys), _keys=keys)
 
 
 def difference(left, right):
@@ -64,7 +75,7 @@ def count_prose(lines, table_note=None, captions=None):
     figure = labels.get("figure") or _defaults()["figure"]
     table = labels.get("table") or _defaults()["table"]
     skip = ("#", "|", ">", "![", "$$", "- ", table_note, "**" + figure, "**" + table)
-    counts = combine([])
+    counts = dict.fromkeys(PROSE, 0)
     code = None
     comment = False
     for raw in lines:
@@ -95,6 +106,32 @@ def count_prose(lines, table_note=None, captions=None):
     return counts
 
 
+def _measure(lines, table_note, captions):
+    counts = count_prose(lines, table_note, captions)
+    # Count parent captions after label resolution and edition selection. Code,
+    # comment bodies, bibliography declarations and panel images are not figures.
+    text = HIDDEN.sub(lambda m: " " + "\n"*m[0].count("\n"), "\n".join(lines))
+    labels = captions or {}
+    for kind, canonical in (("figure", "图"), ("table", "表")):
+        name = labels.get(kind) or canonical
+        if name != canonical:
+            text = re.sub(r"^([ \t]*(?:!\[|\*\*))" + re.escape(name), r"\1"+canonical, text, flags=re.M)
+    objects = Counter()
+    rows = text.splitlines()
+    pending = 0
+    for number, kind, _, _, panels in refs.definitions(text):
+        objects[kind] += 1
+        if kind == "图":
+            images = rows[number-1-panels:number-1] if panels else [rows[number-1]]
+            pending += any(re.search(r"\]\(\s*\)$", image.strip()) is not None for image in images)
+    stubs = sum(bool(re.match(r"^>\s*【待补】", row.strip())) for row in rows)
+    cites = CITE.findall(NON_CITATION.sub(" ", text))
+    keys = set(cites)
+    return dict(counts, figures=objects["图"], figures_pending=pending, stubs=stubs,
+                tables=objects["表"], equations=objects["式"],
+                citations=len(cites), unique_citations=len(keys), _keys=keys)
+
+
 def _edition_rows(clean, headings, include, table_note, captions):
     projected = project(clean, include, "分章")
     refs.require_resolved(projected, "分章")
@@ -103,7 +140,7 @@ def _edition_rows(clean, headings, include, table_note, captions):
         raise ValueError("版本条件改变了标题结构")
     lines = projected.splitlines()
     starts = [r["start"] - 1 for r in visible] + [len(lines)]
-    return [count_prose(lines[start + 1:stop], table_note, captions)
+    return [_measure(lines[start + 1:stop], table_note, captions)
             for start, stop in zip(starts, starts[1:])]
 
 
@@ -126,9 +163,17 @@ def _inputs(data, with_appendix):
     return selected
 
 
-def _chapter(payload, raw, kind, path, ordinal, editions, table_note, captions):
+def _without_comments(match):
+    # Ignore sample captions and references inside comments before indexing
+    # objects. Keep code opaque and preserve edition directives until projection.
+    text = match[0]
+    if text.startswith("<!--") and not MARK.fullmatch(text):
+        return "\n"*text.count("\n")
+    return text
+
+
+def _chapter(payload, clean, heads, kind, path, ordinal, editions, table_note, captions):
     name = path.as_posix()
-    clean, heads = parse_overview(raw, name)
     if (not heads or heads[0]["level"] != 1 or not clean.lstrip().startswith("# ")
             or any(h["level"] == 1 for h in heads[1:])):
         raise ValueError(f"{name} 需要一个一级标题")
@@ -146,6 +191,7 @@ def _chapter(payload, raw, kind, path, ordinal, editions, table_note, captions):
         parent = stack[-1] if stack else None
         ident = f"{kind}-{ordinal}-{i + 1}"
         node = {key: head[key] for key in ("source", "level", "number", "title", "start", "end")}
+        node["overview_status"] = overview_status(head)
         node.update(id=ident, parent=parent["id"] if parent else None, kind=kind, editions={})
         for key, flag in active.items():
             direct = variants[flag][i]
@@ -186,12 +232,19 @@ def report(manifest, editions=None, section=None, table_note=None, all_editions=
     include = any(versions.values())
     inputs = _inputs(data, include)
     files = {path: read(manifest.parent / path, private=True) for _, path in inputs}
-    sources = [(kind, path, split_source_notes(files[path].decode("utf-8-sig"))[0]) for kind,path in inputs]
+    sources, headings = [], {}
+    for kind, path in inputs:
+        text, _ = split_source_notes(files[path].decode("utf-8-sig"))
+        clean, headings[path] = parse_overview(text, path.as_posix())
+        sources.append((kind, path, re.sub(PROTECTED, _without_comments, clean, flags=re.M)))
     index = refs.Index(refs.sections(sources))
     for kind, path, text in sources:
         raw = index.render(text, path, partial=not include)
         counts[kind] += 1
-        items, digest = _chapter(files[path], raw, kind, path, counts[kind], versions, table_note, captions)
+        heads = headings[path]
+        for head in heads:
+            head["title"] = index.render(head["title"], path, partial=not include)
+        items, digest = _chapter(files[path], raw, heads, kind, path, counts[kind], versions, table_note, captions)
         nodes.extend(items)
         hashes[path.as_posix()] = digest
     nodes = _select(nodes, section)
@@ -201,6 +254,16 @@ def report(manifest, editions=None, section=None, table_note=None, all_editions=
     for key, flag in versions.items():
         summary[key] = {kind: combine(n["editions"][key]["direct"] for n in nodes if n["kind"] == kind)
                         for kind in GROUPS if kind == "chapter" or flag}
+        summary[key]["combined"] = combine(summary[key].values())
+    # Keep citation identities private to aggregation. Equal editions can share
+    # direct counts, so remove the temporary set only after all totals are ready.
+    for groups in summary.values():
+        for row in groups.values():
+            row.pop("_keys")
+    for node in nodes:
+        for modes in node["editions"].values():
+            for row in modes.values():
+                row.pop("_keys", None)
     result = dict(schema="chapter-stats/1", editions=versions, summary=summary,
                   heading_counts={group: dict(sorted(Counter(n["level"] for n in nodes if n["kind"] == group).items()))
                                   for group in GROUPS},
@@ -223,7 +286,7 @@ def _rows(data):
             if key not in n["editions"]:
                 continue
             row = dict(edition=key, include_appendices=include)
-            row.update((k, n[k]) for k in ("kind", "id", "parent", "level", "number", "title"))
+            row.update((k, n[k]) for k in ("kind", "id", "parent", "level", "number", "title", "overview_status"))
             for mode in ("direct", "total"):
                 row.update((mode + "_" + k, v) for k, v in n["editions"][key][mode].items())
             row.update((k, n[k]) for k in ("source", "start", "end"))
@@ -281,11 +344,19 @@ def serialize(data, format="json"):
     if format == "md":
         lines = DEFAULTS.with_suffix(".md").read_text(encoding="utf8").splitlines()
         template = lines.pop()
+        lines[-2] += " 概述状态 |" + "".join(f" {name} |" for name in EXTRA.values())
+        lines[-1] += " --- |" + " ---: |"*len(EXTRA)
+        template += " {overview_status} |" + "".join(
+            " {direct_"+key+"} / {total_"+key+"} |" for key in EXTRA)
+        lines[2:2] = ["新增统计均按「直属 / 累计」列出。"
+                      "图位计入父图，任一分图地址为空时记一个空图位。去重文献数不能跨节相加。", ""]
+        states = {"ok":"已写", "missing":"缺失", "placeholder":"占位", "repeated_title":"重复标题"}
         labels = _edition_labels(data)
         if comparison := _comparison_text(data, labels):
             lines[2:2] = [comparison, ""]
         for row in _rows(data):
             row["edition"] = labels[row["edition"]]
+            row["overview_status"] = states[row["overview_status"]]
             row["kind"] = "正文" if row["kind"] == "chapter" else "附录"
             lines.append(template.format_map({k: _md_cell(v) for k, v in row.items()}))
         return "\n".join(lines) + "\n"

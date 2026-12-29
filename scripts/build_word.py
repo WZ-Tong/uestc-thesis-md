@@ -621,7 +621,15 @@ def configured_paths(path,config,project=None,*,draft=None,docx=None):
     if docx or "docx" in source:
         paths["docx"]=(docx or from_draft(path.parent,source,draft)).resolve()
     paths["project_root"]=physical_path(project if project is not None else path.parent/source["project_root"])
-    paths["template_dir"]=physical_path(paths["project_root"]/source["template_dir"])
+    if source["template_dir"] == "templates":
+        from private_export import Refusal, template_dir
+        try:
+            paths["template_dir"]=template_dir(paths["project_root"], "templates")
+        except Refusal as err:
+            raise ValueError("模板路径须为普通目录，不得使用链接。") from err
+    else:
+        # Explicit standalone settings and private staging paths retain their own checks.
+        paths["template_dir"]=physical_path(paths["project_root"]/source["template_dir"])
     return paths
 
 

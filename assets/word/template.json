@@ -50,25 +50,24 @@
       "待补"
     ],
     "cover_fields": {
+      "student_id": true,
+      "discipline": true,
+      "discipline_en": true,
+      "author": true,
+      "author_en": true,
+      "supervisor_name": true,
+      "supervisor_title": true,
+      "supervisor_en": true,
+      "college_zh": true,
+      "college_en": true,
       "classification": true,
       "security": true,
       "udc": true,
-      "student_id": true,
-      "discipline": true,
-      "author": true,
-      "supervisor_name": true,
-      "supervisor_title": true,
-      "college_zh": true,
       "date_submit": true,
       "date_defense": true,
       "date_award": true,
       "chair": true,
-      "reviewers": true,
-      "discipline_en_1": true,
-      "discipline_en_2": false,
-      "author_en": true,
-      "supervisor_en": true,
-      "college_en": true
+      "reviewers": true
     },
     "computed": {
       "supervisor_full": "{supervisor_name}　{supervisor_title}",
@@ -250,14 +249,14 @@
         "row": 4,
         "cell": 2,
         "paragraph": 1,
-        "key": "discipline_en_1"
+        "key": "discipline_en_line1"
       },
       {
         "page": 3,
         "row": 5,
         "cell": 2,
         "paragraph": 1,
-        "key": "discipline_en_2"
+        "key": "discipline_en_line2"
       },
       {
         "page": 3,

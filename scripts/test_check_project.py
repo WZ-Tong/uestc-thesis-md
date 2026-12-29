@@ -109,6 +109,7 @@ class ProjectTests(unittest.TestCase):
         self.assertNotIn(self.root / "profile.json", [call.args[0] for call in reads.call_args_list])
 
     def test_cli_read_only_strict(self):
+        (self.root / "templates").mkdir()
         before = snapshot(self.root)
         for strict in [False, True]:
             cmd = [sys.executable,'-B','-X','utf8',str(HERE/'check_project.py'),
@@ -189,6 +190,35 @@ class ProjectTests(unittest.TestCase):
         self.append('[外部](https://example.org/) [本地](lost.md)')
         self.issue('image-missing')
         self.issue('link-missing')
+
+    def test_empty_single_requires_adjacent_description_only(self):
+        source = self.chapter.read_text('utf8')
+        target = '<!-- 待绘：用引线标出编号。 -->'
+        self.assertIn(target, source)
+        line = source[:source.index(target)].count('\n')
+        for replacement in (target, '', '<!-- 待绘：  -->', '\n'+target):
+            self.chapter.write_text(source.replace(target, replacement), 'utf8')
+            issues = self.check()['issues']
+            hits = [(item['line'], item['level']) for item in issues
+                    if item['file']==self.chapter_name and item['code']=='placeholder-note']
+            self.assertEqual(hits, [] if replacement==target else [(line, 'warning')])
+        self.chapter.write_text(source.replace(target,'').replace('位置]()','位置](missing.svg)'), 'utf8')
+        self.assertNotIn('placeholder-note', {e['code'] for e in self.check()['issues']})
+
+    def test_empty_text_link_excludes_images_anchors_and_code(self):
+        line = self.append('[普通链接](  )，另一个[空地址]()。\n[本节](#标题) [锚点](#) []() [ ]()\n'
+                           '`[示例]()` \\[转义]()\n~~~\n![图1-2 示例]()\n[代码]()\n~~~')
+        hits = [(item['line'], item['level']) for item in self.check()['issues']
+                if item['file']==self.chapter_name and item['code']=='link-placeholder']
+        self.assertEqual(hits, [(line, 'warning')])
+
+    def test_orphan_and_missing_panel(self):
+        self.assertNotIn('panels', {e['code'] for e in self.check()['issues']})
+        self.patch('侧面]()', '侧面](missing.svg)')
+        self.assertEqual(self.issue('image-missing')['level'], 'error')
+        line = self.append('![（a）孤立分图]()')
+        problem = self.issue('panels')
+        self.assertEqual((problem['line'], problem['level']), (line, 'error'))
 
     def test_local_directory_links(self):
         root = '../' * len(Path(self.chapter_name).parent.parts)

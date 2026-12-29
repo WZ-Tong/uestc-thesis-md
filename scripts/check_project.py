@@ -36,6 +36,7 @@ EQUATION = re.compile(r'\\tag\{(' + figures.NUMBER + r')\}')
 MENTION = re.compile(r'(?:([图表])\s*|式\s*[(（])(' + figures.NUMBER + r')(?!\d)')
 OMIT = re.compile(editions.MARK.pattern + '.*?' + editions.MARK.pattern)
 BLANK = re.compile(r'!\[[^\]]*\]\(\s*\)')
+EMPTY_LINK = re.compile(r'(?<![!\\])\[(?!\^)([^\[\]\n]+)\]\([ \t]*\)')
 
 
 def line_at(text, needle):
@@ -223,7 +224,7 @@ class Check:
                     raise ValueError()
                 folder = template_dir(self.root, cfg['paths']['template_dir'])
                 self.inputs.add(folder / path)
-                if sha256(read(folder / path)).hexdigest() != sig.lower():
+                if sha256(read(folder / path, private=True)).hexdigest() != sig.lower():
                     self.report(self.config, line, 'template-hash', f'{key} 与登记的 SHA-256 不同')
             except FileNotFoundError:
                 self.report(self.config, line, 'template-missing', f'未放置 {key}，导出 Word 前需补齐', True)
@@ -315,15 +316,30 @@ class Check:
     def links(self, path, text):
         base = source_base(self.man, path)
         lines = text.splitlines()
+        group = False
         for i,line in enumerate(lines, 1):
-            if BLANK.fullmatch(line.strip()):
+            stripped = line.strip()
+            single = figures.IMAGE.fullmatch(stripped)
+            panel = panel_schema.PANEL.fullmatch(stripped)
+            # The full group syntax is validated by figures.scan below. Also
+            # catch panel rows that are not preceded by any group declaration.
+            if panel and not group:
+                self.report(path, i, 'panels', '分图不在图组内，请核对相邻的布局标记、分图和父题')
+            if not panel:
+                group = bool(panel_schema.START.fullmatch(stripped))
+            if BLANK.fullmatch(stripped):
                 self.report(path, i, 'placeholder', '图件仍为占位，嵌图前请补齐', True)
-            elif line.lstrip().startswith('![') and not (figures.IMAGE.fullmatch(line.strip())
-                                                       or panel_schema.PANEL.fullmatch(line.strip())):
+                if single:
+                    hint = figures.HINT.fullmatch(lines[i].strip()) if i < len(lines) else None
+                    if not hint or not hint[1].strip():
+                        self.report(path, i, 'placeholder-note', '空地址单图请在下一行写明待绘内容', True)
+            elif stripped.startswith('![') and not (single or panel):
                 self.report(path, i, 'figure', '检查图片语法、编号和图题')
             if (line.lstrip().startswith(('> 【待补】','【待填】'))
                     or line.strip() in ('（待作者撰写）','（待作者核定）')):
                 self.report(path, i, 'pending', '存在待补或待填内容', True)
+            if any(match[1].strip() for match in EMPTY_LINK.finditer(line)):
+                self.report(path, i, 'link-placeholder', '链接地址为空，请补齐目标或改为普通文字', True)
             for token in TOKENS.finditer(line):
                 addr = token['target'] or token['ref']
                 if not addr:

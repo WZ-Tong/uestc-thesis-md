@@ -36,24 +36,28 @@ class WordConfigTests(unittest.TestCase):
     def test_starter_reconstructs_canonical_field_values_and_order(self):
         # Canonical expanded preset including the two college fields.
         self.assertEqual(sha256(encoded(self.cfg)).hexdigest(),
-                         "ae86ce4b5336731383d3780a9896387674c8d3475a35313e5413ff047797d6c6")
+                         "a823c25ebce4b5af03a2b638187c7a1fa7e549d70204844e61da1d5ca30552af")
         self.assertEqual(wc.split(self.cfg), {"word_config.json": self.raw})
         self.assertEqual(wc.dependencies(self.raw), [])
-        self.assertEqual(len(self.cfg["cover"]), 19)
+        fields = ("student_id discipline discipline_en author author_en supervisor_name supervisor_title "
+                  "supervisor_en college_zh college_en classification security udc date_submit date_defense "
+                  "date_award chair reviewers").split()
+        self.assertEqual(list(self.cfg["cover"]), fields)
+        self.assertEqual(self.cfg["template"]["required_fields"], fields)
+        for name in ("demo/format.json", "profile.example.json"):
+            data = json.loads((wc.PRESET_DIR.parent / name).read_bytes())
+            self.assertEqual(list(data["cover"]), fields)
+            if name == "profile.example.json":
+                self.assertEqual(list(data), ["title_zh", "title_en", "cover"])
+                self.assertEqual(data["cover"]["discipline_en"], "【示例】Electronic Science and Technology")
         self.assertFalse(any(self.cfg["cover"].values()))
         self.cfg["paths"].clear()
         self.assertTrue(wc.load(STARTER)["paths"])
 
-    def test_colleges_fill_the_two_template_cells_only(self):
+    def cover_tables(self):
         from xml.etree import ElementTree as ET
-        from word_cover import W, fill_cover
+        from word_cover import W
 
-        colleges = {"college_zh": "合成学院", "college_en": "Sample College"}
-        tpl = self.cfg["template"]
-        self.assertLessEqual(colleges.keys(), set(tpl["required_fields"]))
-        self.assertEqual({s["key"]: (s["page"], s["row"], s["cell"], s["paragraph"])
-                          for s in tpl["slots"] if s["key"] in colleges},
-                         {"college_zh": (1, 12, 3, 1), "college_en": (3, 9, 2, 1)})
         # Synthetic native tables exercise the actual writer without a Word template or renderer.
         tables = [ET.Element(W + "tbl") for _ in range(3)]
         values = {}
@@ -62,12 +66,45 @@ class WordConfigTests(unittest.TestCase):
                 tr = ET.SubElement(table, W + "tr")
                 for cell in range(1, 5):
                     tc = ET.SubElement(tr, W + "tc")
-                    ET.SubElement(ET.SubElement(tc, W + "tcPr"), W + "tcW", {W + "w": "14000"})
+                    width = "3000" if page == 3 and row in (4, 5) and cell == 2 else "14000"
+                    ET.SubElement(ET.SubElement(tc, W + "tcPr"), W + "tcW", {W + "w": width})
                     for paragraph in (1, 2):
                         p = ET.SubElement(tc, W + "p")
                         ET.SubElement(p, W + "pPr")
                         values[page, row, cell, paragraph] = ET.SubElement(ET.SubElement(p, W + "r"), W + "t")
         values[1, 1, 1, 1].text = "电子科技大学"
+        return tables, values
+
+    def test_english_discipline_wraps_without_splitting_supervisor_names(self):
+        from word_cover import fill_cover
+
+        self.cfg["cover"].update(supervisor_name="欧阳明", supervisor_title="教授", supervisor_en="Prof. Ming Ouyang")
+        for discipline, wraps in (("Electronic Science and Technology", True), ("Physics", False)):
+            tables, values = self.cover_tables()
+            self.cfg["cover"]["discipline_en"] = discipline
+            info = fill_cover(tables, self.cfg, "测试题名", "Sample Title")
+            first, second = values[3, 4, 2, 1].text, values[3, 5, 2, 1].text
+            self.assertTrue(first)
+            self.assertEqual(bool(second), wraps)
+            self.assertEqual(first + second, discipline)
+            if wraps:
+                self.assertTrue(first.endswith(" "))
+            self.assertFalse(info["overflow"])
+            self.assertEqual(values[1, 11, 3, 1].text, "欧阳明　教授")
+            self.assertEqual(values[2, 9, 2, 1].text, "欧阳明")
+            self.assertEqual(values[2, 9, 3, 1].text, "教授")
+            self.assertEqual(values[3, 8, 2, 1].text, "Prof. Ming Ouyang")
+
+    def test_colleges_fill_the_two_template_cells_only(self):
+        from word_cover import fill_cover
+
+        tables, values = self.cover_tables()
+        colleges = {"college_zh": "合成学院", "college_en": "Sample College"}
+        tpl = self.cfg["template"]
+        self.assertLessEqual(colleges.keys(), set(tpl["required_fields"]))
+        self.assertEqual({s["key"]: (s["page"], s["row"], s["cell"], s["paragraph"])
+                          for s in tpl["slots"] if s["key"] in colleges},
+                         {"college_zh": (1, 12, 3, 1), "college_en": (3, 9, 2, 1)})
         self.cfg["cover"].update(colleges)
         fill_cover(tables, self.cfg, "测试题名", "Sample Title")
         self.assertEqual(values[1, 12, 3, 1].text, colleges["college_zh"])

@@ -109,8 +109,13 @@ class PrivateTest(unittest.TestCase):
 
     def assert_example(self, data):
         sample = json.loads(private_export.EXAMPLE_SOURCE.read_bytes())
-        self.assertEqual(set(data), {"title_zh", "title_en", "cover"})
-        self.assertEqual(set(data["cover"]), set(self.config["cover"]))
+        self.assertEqual(list(data), ["title_zh", "title_en", "cover"])
+        template = json.loads((wc.PRESET_DIR / "template.json").read_bytes())["template"]
+        fields = template["cover_fields"]
+        self.assertIs(fields["discipline_en"], True)
+        expected = [k for k in fields if k in self.config["cover"]]
+        expected.extend(k for k in self.config["cover"] if k not in fields)
+        self.assertEqual(list(data["cover"]), expected)
         for key in ("title_zh", "title_en"):
             self.assertEqual(data[key], sample[key])
         for key, value in data["cover"].items():
@@ -129,7 +134,7 @@ class PrivateTest(unittest.TestCase):
         data.update(title_zh="虚构测试题名", title_en="Synthetic Thesis")
         data["cover"] = dict.fromkeys(data["cover"], "X")
         data["cover"].update(author=SECRET if scope == "project" else OTHER,
-                             student_id="虚构学号", discipline_en_2="",
+                             student_id="虚构学号", discipline_en="Applied Science",
                              college_zh="合成学院", college_en="Sample College")
         write_json(path, data)
 
@@ -195,7 +200,19 @@ class PrivateTest(unittest.TestCase):
             project.initialize(new)
         self.assertEqual(example.read_bytes(), b"keep this")
 
+    @unittest.skipUnless(shutil.which("git"), "Git required")
+    def test_migration_preserves_template_order(self):
+        from migrate_project import migrate
+        draft = self.root / "example.md"
+        draft.write_text("# 第一章 样例\n\n正文。\n", encoding="utf8")
+        new = self.base / "migrated"
+        with mock.patch.object(private_export, "identity", side_effect=AssertionError):
+            migrate(draft, new, apply=True)
+        self.assert_example(json.loads((new / private_export.EXAMPLE).read_bytes()))
+        self.assertFalse((new / "profile.json").exists())
+
     def test_public_example_does_not_shadow_user_profile(self):
+        (self.root / "templates").mkdir()
         self.fill("user")
         dst = self.root / "build/profile.example.json"
         self.invoke("template", True, ("--out", str(dst)))
@@ -220,6 +237,7 @@ class PrivateTest(unittest.TestCase):
         self.assertFalse((self.home / "profile.example.json").exists())
 
     def test_missing_profiles_warn_for_both_author_commands(self):
+        (self.root / "templates").mkdir()
         for operation in ("check", "export"):
             log = self.invoke(operation)  # Missing Word templates still fail after the warning.
             for label in ("警告", "使用公开题名和占位封面", "init --scope project", "init --scope user"):
@@ -274,7 +292,7 @@ class PrivateTest(unittest.TestCase):
     def test_reject_sample_profile_before_template_or_export_access(self):
         notice = self.invoke("init", True, ("--scope", "project"))
         self.assertIn("【示例】", notice)
-        self.assertIn("可选", notice)
+        self.assertIn("英文专业", notice)
         self.assert_example(json.loads(self.profile.read_bytes()))
         for action in ("check", "export"):
             message = self.invoke(action)
@@ -304,17 +322,30 @@ class PrivateTest(unittest.TestCase):
                         private_export.personal(self.profile, self.config)
                     self.assertIn(key, str(caught.exception))
                     self.assertNotIn(values[key], str(caught.exception))
-        for optional in ("", good["cover"]["discipline_en_2"]):
-            good["cover"]["discipline_en_2"] = optional
-            write_json(self.profile, good)
-            private_export.personal(self.profile, self.config)
-            self.assertEqual(self.config["cover"], good["cover"])
+        write_json(self.profile, good)
+        private_export.personal(self.profile, self.config)
+        self.assertEqual(self.config["cover"], good["cover"])
+
+    def test_public_order_independent_of_input_order(self):
+        self.config["cover"] = dict(reversed(self.config["cover"].items()))
+        write_json(self.cfg, self.config)
+        self.invoke("template", True)
+        self.assert_example(json.loads((self.root / private_export.EXAMPLE).read_bytes()))
+        self.fill()
+        values = json.loads(self.profile.read_bytes())
+        values["cover"]["supervisor_en"] = "Professor A. Example"
+        values["cover"] = dict(reversed(values["cover"].items()))
+        write_json(self.profile, values)
+        private_export.personal(self.profile, self.config)
+        self.assertEqual(self.config["cover"]["supervisor_en"], "Professor A. Example")
 
     def test_private_field_errors(self):
         self.fill()
         saved = self.profile.read_bytes()
         for label, value in (("title_en", ""), ("title_zh", SECRET + "\n"),
-                             ("cover.student_id", 123), ("cover.discipline", self.config["template"]["placeholder"])):
+                             ("cover.student_id", 123), ("cover.discipline_en", " "),
+                             ("cover.supervisor_name", ""), ("cover.supervisor_title", ""),
+                             ("cover.supervisor_en", ""), ("cover.discipline", self.config["template"]["placeholder"])):
             data = json.loads(saved)
             if label.startswith("cover."):
                 data["cover"][label.split(".")[1]] = value
@@ -408,6 +439,7 @@ class PrivateTest(unittest.TestCase):
         self.assertFalse(any(self.exports.glob("export-*")))
 
     def test_missing_template_and_traversal(self):
+        (self.root / "templates").mkdir()
         self.fill()
         self.invoke("export")
         self.config["paths"]["template_dir"] = "../" + SECRET
@@ -432,13 +464,17 @@ class PrivateTest(unittest.TestCase):
     def test_selection_and_private_paths(self):
         self.fill()
         source = self.configured_editions()
+        alternate = self.root / "custom-manifest.json"
+        alternate.write_bytes(self.manifest.read_bytes())
+        self.manifest = alternate
         self.config["column_widths"] = {"表{样品分组}": [70, 75]}
         for name, obj in wc.split(self.config).items():
             target = self.root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             write_json(target, obj)
         public = snapshot(self.root)
-        for options, expected in (([], ["book"]), (["--edition", "full"], ["full"]),
+        for options, expected in (([], ["book"]), (["--complete"], ["book"]),
+                                  (["--edition", "book"], ["book"]), (["--edition", "full"], ["full"]),
                                   (["--all-editions"], ["full", "book"]),
                                   (["--edition", "book", "--edition", "full"], ["book", "full"])):
             before = snapshot(self.exports)
@@ -453,6 +489,16 @@ class PrivateTest(unittest.TestCase):
                 for key in ("TEMP", "TMP", "TMPDIR"):
                     self.assertEqual(Path(kw["env"][key]), cwd)
                 staged = json.loads((cwd/"word_config.json").read_bytes())
+                scope = json.loads((cwd/self.manifest.name).read_bytes())
+                front = set(source["front"])
+                if not options:
+                    front -= {"figure_list", "table_list", "symbols", "abbreviations"}
+                self.assertEqual(set(scope["front"]), front)
+                self.assertEqual(set(staged["sections"]["front_order"]), front)
+                self.assertIn("toc", front)
+                self.assertEqual(scope["editions"]["book"]["include_appendices"], bool(options))
+                self.assertEqual(staged["paths"]["template_dir"], str(self.base))
+                self.assertEqual(staged["cover"]["author"], SECRET)
                 # Exercise the real loader under the isolated author's default .uestc/exports tree.
                 self.assertEqual(wc.load(cwd / "word_config.json"), staged)
                 self.assertEqual(staged["column_widths"], self.config["column_widths"])
@@ -467,9 +513,12 @@ class PrivateTest(unittest.TestCase):
             args = ["export", "--manifest", str(self.manifest), *options]
             with mock.patch.object(private_export, "templates", return_value=self.base), \
                  mock.patch.object(private_export.subprocess, "run", side_effect=synthetic) as run, \
-                 mock.patch.object(private_export.os, "umask"), mock.patch("builtins.print"):
+                 mock.patch.object(private_export.os, "umask"), mock.patch("builtins.print") as printer:
                 self.assertEqual(private_export.main(args), 0)
                 run.assert_called_once()
+                log = str(printer.call_args_list)
+                self.assertNotIn(SECRET, log)
+                self.assertEqual("图目录、表目录、主要符号表、缩略词表、附录" in log, not options)
             after = snapshot(self.exports)
             added = after.keys()-before.keys()
             self.assertEqual(len(added),len(expected))
@@ -483,7 +532,9 @@ class PrivateTest(unittest.TestCase):
     def test_bad_version_options(self):
         self.fill()
         source = self.configured_editions()
-        for args in [("--edition","book","--all-editions"), ("--edition","absent"),
+        self.invoke("check", extra=("--complete",))
+        for args in [("--complete", "--all-editions"), ("--complete", "--edition", "book"),
+                     ("--edition","book","--all-editions"), ("--edition","absent"),
                      ("--edition","book","--edition","book")]:
             self.invoke("export", extra=args)
         for flag in (True,False):

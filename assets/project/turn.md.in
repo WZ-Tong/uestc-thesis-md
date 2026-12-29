@@ -8,9 +8,13 @@
 
 明确研究问题和可用证据，更新[题名](source/frontmatter/title.md)，再到[第一章]({chapter})替换示例小节。读回正文，核对每项主张的来源和适用范围，标明待核事项。
 
+## 写稿缺口
+
+缺图先留空图地址并紧跟待绘说明，缺数据写 `> 【待补】` 和验收条件，缺题录按技能登记文献占位。按技能 `references/checks.md` 的占位检查复核警告。每次完成一项实质改稿且已获准整稿检查时，立即用 `checkpoint.py --preview` 预览磁盘稿，不等提交。
+
 ## 版式与检查
 
-`word_config.json` 选择技能预设，保留本稿设置。默认自动分配列宽并在概述中人工核对章节。只在有明确要求时启用列宽覆盖或必备标题检查。模板放在本机 `source/templates/`。详见技能的 `references/word-config.md`。
+`word_config.json` 选择技能预设，保留本稿设置。默认自动分配列宽并在概述中人工核对章节。只在有明确要求时启用列宽覆盖或必备标题检查。模板由技能本机 `assets/templates/` 提供。详见技能的 `references/word-config.md`。
 
 查最新提纲或文章目录时，按技能 `references/overview.md` 先用 `overview.py --build` 生成工作稿概述，读取其返回的路径。指定提交则查版本首页。工作稿包含磁盘上未提交的修改。
 
@@ -36,6 +40,8 @@
 
 [文献库](references/metadata.json)记录稳定键与题录。PDF 附件在本机以 `references/<引用键>.pdf` 保存。校方模板、附件和导出件留在本机。
 
-致谢和科研成果分章受 Git 跟踪，普通 Word 会包含这两章。提交或分享前先脱敏。个人资料不写入 `word_config.json`。作者可将 `build/profile.example.json` 另存为项目根的 `profile.json` 或 `~/.uestc/profile.json`，在另存的档案中替换所有带【示例】的值。学院中英文名填在 `cover.college_zh` 和 `cover.college_en`，大学校名由模板提供。使用项目档案前用 `status` 核对 Git 保护。作者导出优先使用项目档案，缺失时才查用户档案。普通构建不读取档案。
+致谢和科研成果分章受 Git 跟踪，普通 Word 会包含这两章。提交或分享前先脱敏。个人资料不写入 `word_config.json`。作者可将 `build/profile.example.json` 另存为项目根的 `profile.json` 或 `~/.uestc/profile.json`，在另存的档案中替换所有带【示例】的值。英文专业只填 `cover.discipline_en`。学院中英文名填在 `cover.college_zh` 和 `cover.college_en`，大学校名由模板提供。使用项目档案前用 `status` 核对 Git 保护。作者导出优先使用项目档案，缺失时才查用户档案。普通构建不读取档案。
+
+日常构建保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。涉及导出时向作者明示实际隐藏项，需要完整稿时加 `--complete`。
 
 用 `$uestc-thesis-md status` 查看进展，用 `$uestc-thesis-md build` 试编当前稿。需要同步并落实修改意见时可说「立即更新当前文件」。

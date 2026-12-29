@@ -94,6 +94,12 @@ python -B -X utf8 scripts/overview.py --manifest assets/starter/manifest.json --
 
 `overview.parse_overview(text, source="")` 是纯函数，返回去掉标注的文本和按原文顺序排列的章节列表。`strip_overview(text, source="")` 只返回前者。`load_sections(manifest_path)` 从清单读取章节列表，与未过滤的 JSON 输出结构一致。各节包含 `source`、`level`、`title`、`number`、`start`、`end` 和 `notes`。每条标注包含 `kind`、`text`、`start` 和 `end`。不将清理后的文本回写分章。
 
+## 检查概述覆盖
+
+对章、节、小节写简洁的 `overview`，交代研究问题、比较条件、已有结果或缺少的证据。无需每段都重复总结。后续动作另放 `plan`。修改正文后同步核对这两类注释。
+
+工作稿 `--build` 的 `overview_issues` 以文件和行号指出缺失（`missing`）、占位（`placeholder`）或复述标题（`repeated_title`）的概述。分章统计的 `overview_status` 可定位对应节点。提示供复核，`ok` 也需人工检查内容是否与正文一致。
+
 ## 按提交保存提纲
 
 提交前在清单的 `outline.change` 简述本稿变化。各章、节、小节的标题和 `overview` 注释随分章编辑。要包含前后置内容时可在 `manifest.json` 中增加下列可选字段。每项的 `heading` 和 `summary` 分别给出标题与概述，可选的 `plan` 是待办文字数组。只写公开的编排说明，不写姓名或未公开的个人资料。

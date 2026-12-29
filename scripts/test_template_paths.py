@@ -28,12 +28,48 @@ class TemplatePathsTest(unittest.TestCase):
     def test_shared_relative_absolute_and_hardlink(self):
         self.assertEqual(self.directory('../../shared/templates'), self.shared)
         self.assertEqual(self.directory(str(self.shared)), self.shared)
+        (self.book/'templates').mkdir()
         self.assertEqual(self.directory('templates'), self.book/'templates')
         source = self.shared/'example.docx'
         source.touch()
         alias = self.shared/'copy.docx'
         os.link(source, alias)
         self.assertTrue(physical_path(alias).samefile(source))
+
+    def test_default_pair_and_project_precedence_across_consumers(self):
+        from hashlib import sha256
+        import private_export as pe
+        import checkpoint as cp
+        names = ["front.docx", "declaration.docx"]
+        hashes = {}
+        for name in names:
+            raw = name.encode()
+            (self.shared / name).write_bytes(raw)
+            hashes[name] = sha256(raw).hexdigest()
+        cfg = dict(paths={"template_dir":"templates"}, template=dict(
+            cover_file=names[0], declaration_file=names[1], sha256=hashes))
+        stage = self.base / "staging"
+        stage.mkdir()
+        with patch.object(pe, "BUNDLED_TEMPLATES", self.shared):
+            self.assertEqual(self.directory("templates"), self.shared)
+            self.assertEqual(pe.templates(self.book, cfg), self.shared)
+            self.assertEqual(cp.stage_templates(self.book, stage, cfg), hashes)
+            self.assertFalse((self.book / "templates").exists())
+            self.assertEqual(pe.templates(stage, cfg), stage/"templates")
+            legacy = self.book / "source/templates"
+            legacy.mkdir(parents=True)
+            self.assertEqual(self.directory("source/templates"), legacy)
+            self.assertEqual(pe.template_dir(self.book, "source/templates"), legacy)
+            local = self.book / "templates"
+            local.mkdir()
+            (local/names[0]).write_bytes(names[0].encode())
+            with self.assertRaises(FileNotFoundError):
+                pe.templates(self.book, cfg)
+            (local/names[1]).write_bytes(b"modified")
+            with self.assertRaises(pe.Refusal):
+                pe.templates(self.book, cfg)
+            (local/names[1]).write_bytes(names[1].encode())
+            self.assertEqual(pe.templates(self.book, cfg), local)
 
     def test_reject_directory_and_ancestor_before_normalizing(self):
         alias = self.book/'alias'

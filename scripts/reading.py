@@ -80,15 +80,23 @@ def head(root):
 
 
 def source(root, commit):
-    folder = root / "build" / commit[:12]
-    try:
-        raw = read(folder / "checkpoint.json", private=True)
-    except FileNotFoundError:
-        raise Refusal("当前提交缺少构建回执，请先生成完整 Word。") from None
-    data = decode(raw)
-    require(data["schema"] == "thesis-checkpoint/1" and data["commit"] == commit
-            and data["mode"] == "word" and isinstance(data["outputs"], dict),
-            "回执与当前提交不符，或尚未生成完整 Word。")
+    build = root / "build"
+    hint = "节选需要完整 Word。请先运行 checkpoint.py --complete --root <论文根目录>。"
+    for folder in (build / "complete" / commit[:12], build / commit[:12]):
+        try:
+            raw = read(folder / "checkpoint.json", private=True)
+        except FileNotFoundError:
+            continue
+        data = decode(raw)
+        require(data["schema"] == "thesis-checkpoint/1" and data["commit"] == commit
+                and data["mode"] in ("markdown", "word") and isinstance(data["outputs"], dict),
+                "构建回执与当前提交不符。")
+        if data["mode"] == "word":
+            # Older full deliveries omitted both fields. Never select a projected Word.
+            require(data.get("hidden_sections", []) == [] and data.get("complete", True) is True, hint)
+            break
+    else:
+        raise Refusal(hint)
     docs = []
     for name in data["outputs"]:
         path = relative(name)

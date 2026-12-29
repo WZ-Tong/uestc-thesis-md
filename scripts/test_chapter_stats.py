@@ -87,6 +87,77 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(count_prose(lines), dict(prose_han=6, paragraphs=2, mixed_units=8))
         self.assertEqual(count_prose(["正文𠀀汉", "A-1 2.0"])["mixed_units"], 6)
 
+    def test_objects_citations_and_projection(self):
+        text = r"""# 第一章 示例
+<!-- overview: 说明了测试条件。 -->
+重复[^ref-A]。参见图{组}、表{测量}及式{关系}。
+![图{待绘}　待绘图]()
+<!-- 分图 F{组} rows=2 -->
+![(a) 甲](a.svg)
+![(b) 乙]()
+**图{组}　结果对照**
+**表{测量}　测量记录**
+$$y=x\tag{关系}$$
+$$a=b$$
+> 【待补】结果
+## 1.1 分析
+引文[^ref-A][^ref-B]。<!-- appendix-only -->补充[^ref-C]。<!-- /appendix-only -->
+![图{已绘}　样例](missing.svg)
+### 1.1.1 子节
+复引[^ref-A]。[^1]
+[^1]: 脚注[^ref-secret]
+[^ref-secret]: 声明
+<!-- 注释[^ref-secret]
+![图{组}　注释内重复图题]()
+**表1-1 注释内数字题注**
+> 【待补】不显示
+-->
+~~~
+![图1-2 假图]()
+**表1-1 假表**
+$$x=y\tag{1-1}$$
+> 【待补】假行
+[^ref-secret]
+~~~
+行内 `[^ref-secret]` 与 $[^ref-secret]$。<!-- [^ref-secret] -->
+"""
+        (self.root / "ch.md").write_text(text, "utf8")
+        (self.root / "app.md").write_text("# 附录 A 例\n复引[^ref-A]，追加[^ref-D]。\n", "utf8")
+        data = report(self.manifest, all_editions=True)
+        root, section = data["nodes"][:2]
+        self.assertEqual(root["overview_status"], "ok")
+        self.assertEqual(section["overview_status"], "missing")
+        full = root["editions"]["full"]
+        self.assertEqual(full["direct"]["figures"], 2)
+        self.assertEqual(full["total"]["figures"], 3)
+        self.assertEqual(full["total"]["figures_pending"], 2)
+        for key in ("tables", "equations", "stubs"):
+            self.assertEqual(full["total"][key], 1)
+        self.assertEqual(full["total"]["citations"], 5)
+        self.assertEqual(full["total"]["unique_citations"], 3)
+        self.assertEqual(data["summary"]["full"]["combined"]["unique_citations"], 4)
+        self.assertEqual(data["summary"]["no_appendix"]["chapter"]["unique_citations"], 2)
+        self.assertEqual(root["delta"]["total"]["unique_citations"], 1)
+        self.assertNotIn("ref-secret", serialize(data))
+        self.assertNotIn("ref-A", serialize(data))
+        self.assertIn("去重文献", serialize(data, "md"))
+        row = next(csv.DictReader(StringIO(serialize(data, "csv"))))
+        self.assertEqual(row["total_figures_pending"], "2")
+        subset = report(self.manifest, section="1.1")["summary"]["full"]["chapter"]
+        self.assertEqual((subset["figures"], subset["citations"], subset["unique_citations"]), (1,4,3))
+
+    def test_multiple_chapters_and_overview_states(self):
+        self.data["body"].insert(1, {"kind":"chapter", "file":"ch2.md"})
+        self.save()
+        (self.root / "ch2.md").write_text(
+            "# 第二章 分析\n<!-- overview: 分析 -->\n正文[^ref-99]。\n"
+            "## 2.1 方法\n<!-- overview: 待补 -->\n对照[^ref-other]。\n", "utf8")
+        data = report(self.manifest)
+        self.assertEqual(data["summary"]["full"]["chapter"]["citations"], 3)
+        self.assertEqual(data["summary"]["full"]["chapter"]["unique_citations"], 2)
+        self.assertEqual([n["overview_status"] for n in data["nodes"] if n["source"]=="ch2.md"],
+                         ["repeated_title", "placeholder"])
+
     def test_public_labels_and_comparison(self):
         for order in (["full", "no_appendix"], ["no_appendix", "full"]):
             data = report(self.manifest, order)

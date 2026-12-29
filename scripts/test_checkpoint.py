@@ -74,6 +74,48 @@ class CheckpointTests(unittest.TestCase):
         self.assertIn("【待核文献】临时资料",draft)
         self.assertNotIn("未引用资料",draft)
 
+    def test_complete_and_default_are_independent_immutable_deliveries(self):
+        full = self.cli("--complete", "--assemble-only")
+        folder = self.root / "build/complete" / self.head[:12]
+        self.assertEqual(folder, self.root / full["directory"])
+        self.assertTrue(full["complete"])
+        self.assertEqual(full["hidden_sections"], [])
+        self.assertFalse(self.dest.exists())
+        original = (folder / "draft.md").read_bytes()
+        self.assertIn("](../../../chapters/", (folder / "notes.md").read_text("utf8"))
+        default = self.cli("--assemble-only")
+        self.assertFalse(default["complete"])
+        receipt = cp.decode((self.dest / cp.SUMMARY).read_bytes())
+        hidden = default["hidden_sections"]
+        self.assertEqual(len(hidden), 5)
+        self.assertEqual(hidden, receipt["hidden_sections"])
+        self.assertIn("、".join(hidden), receipt["scope"])
+        draft = (self.dest / "draft.md").read_text("utf8")
+        self.assertIn("# 目录", draft)
+        for title in ("图目录", "表目录", "主要符号表", "缩略词表", "附录"):
+            self.assertIn("# " + title, original.decode())
+            self.assertNotIn("# " + title, draft)
+        for name in ("outline.md", "notes.json", "review.json", "figure-notes.json"):
+            self.assertEqual((folder / name).read_bytes(), (self.dest / name).read_bytes())
+        self.assertNotEqual((folder / "chapters.json").read_bytes(), (self.dest / "chapters.json").read_bytes())
+        self.assertEqual(self.cli("--assemble-only")["hidden_sections"], hidden)
+        self.assertEqual(self.cli("--assemble-only", "--complete")["status"], "reused")
+        (folder / "draft.md").write_bytes(b"preserve")
+        self.cli("--assemble-only", "--complete", ok=False)
+        self.assertEqual((folder / "draft.md").read_bytes(), b"preserve")
+        self.assertEqual(self.cli("--assemble-only")["status"], "reused")
+
+    def test_default_diagnoses_unmarked_appendix_reference_without_excerpt(self):
+        name = "chapters/ch01.md"
+        chapter = self.root / name
+        chapter.write_text(chapter.read_text("utf8") + "\n术语说明见附录A。" + CANARY + "\n", "utf8")
+        self.git("add", name)
+        self.commit()
+        err = self.cli("--assemble-only", ok=False)["error"]
+        for term in ("附录指向", "body[0].file", "appendix-only", "--complete"):
+            self.assertIn(term, err)
+        self.assertFalse(self.dest.exists())
+
     def test_notes_output_name_reserved(self):
         meta = self.root / "manifest.json"
         current = cp.decode(meta.read_bytes())
@@ -216,6 +258,7 @@ class CheckpointTests(unittest.TestCase):
         self.assertFalse(list((self.root/"build").rglob("*.html")))
 
     def test_missing_templates_and_blocked_dest(self):
+        (self.root / "templates").mkdir()
         self.cli(ok=False)
         self.assertFalse(self.dest.exists())
         self.dest.mkdir(parents=True)
@@ -254,8 +297,9 @@ class CheckpointTests(unittest.TestCase):
     def test_upgrade_uses_verified_inputs(self):
         cfg_file = self.root / "word_config.json"
         cfg = wc.load(cfg_file)
+        cfg["paths"]["template_dir"] = "source/templates"
         folder = self.root / cfg["paths"]["template_dir"]
-        folder.mkdir()
+        folder.mkdir(parents=True)
         for name in cfg["template"]["sha256"]:
             data = name.encode()
             (folder / name).write_bytes(data)

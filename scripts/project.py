@@ -171,7 +171,6 @@ def starter():
     require(config == Path("word_config.json"), "起步配置路径异常。")
     options = wc.load(STARTER / config)
     options["paths"]["docx"] = "build/{title}.docx"
-    options["paths"]["template_dir"] = "source/templates"
     from private_export import EXAMPLE, example_profile
     files = {relative(name): encode(value) for name, value in wc.split(options).items()}
     files[EXAMPLE] = example_profile(options)
@@ -220,7 +219,7 @@ def undo(path, created):
 
 def initialize(root, *, auto_build=False):
     files = starter()
-    dirs = {Path("source/templates"), Path("figures"), Path("build")}
+    dirs = {Path("figures"), Path("build")}
     for path in files:
         dirs.update(path.parents)
     dirs.discard(Path("."))

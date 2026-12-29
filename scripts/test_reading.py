@@ -101,6 +101,46 @@ class ReadingTests(unittest.TestCase):
         self.cli("--name", "front", success=False)
         self.assertEqual(out.read_bytes(), b"manual")
 
+    def test_simplified_word_is_never_a_source(self):
+        from build_scope import HIDDEN
+        self.receipt.write_bytes(rd.encode(dict(self.meta, hidden_sections=list(HIDDEN), complete=False)))
+        self.full.unlink()  # Reject before even opening the projected Word.
+        with patch.object(rd, "transform", side_effect=AssertionError):
+            self.assertIn("checkpoint.py --complete", self.cli("--name", "brief", success=False)["error"])
+        self.assertFalse((self.folder / "reading").exists())
+
+    def test_complete_is_preferred_and_its_readings_remain_discoverable(self):
+        from build_scope import HIDDEN
+        full = self.folder.parent / "complete" / self.folder.name
+        full.mkdir(parents=True)
+        source = full / self.full.name
+        source.write_bytes(b"complete")
+        report = dict(self.meta, complete=True, hidden_sections=[], outputs={source.name: rd.digest(b"complete")})
+        (full / "checkpoint.json").write_bytes(rd.encode(report))
+        with patch.object(rd, "transform", side_effect=synthetic) as engine:
+            # Prefer the separate version even when the legacy full delivery is available.
+            result = self.cli("--name", "front")
+            engine.assert_called_once_with(b"complete", sorted(FRONT))
+            self.assertEqual((self.root / result["file"]).parent, full / "reading/front")
+            self.receipt.write_bytes(rd.encode(dict(self.meta, hidden_sections=list(HIDDEN), complete=False)))
+            self.assertEqual(self.cli("--name", "front")["status"], "reused")
+            self.assertFalse((self.folder / "reading").exists())
+            data = rd.decode((self.root / "build/index.json").read_bytes())
+            version, = data["entries"][0]["versions"]
+            self.assertEqual(version["hidden_sections"], list(HIDDEN))
+            copy, = version["readings"]
+            self.assertEqual(copy["source_directory"], "complete/" + self.folder.name)
+            self.assertEqual(copy["directory"], "reading/front")
+            self.receipt.unlink()
+            self.assertEqual(self.cli("--name", "front")["status"], "reused")
+            data = rd.decode((self.root / "build/index.json").read_bytes())
+            version, = data["entries"][0]["versions"]
+            self.assertEqual(version["directory"], "complete/" + self.folder.name)
+            self.assertEqual(version["hidden_sections"], [])
+            self.assertEqual(version["readings"][0]["name"], "front")
+            source.write_bytes(b"changed")
+            self.cli("--name", "front", success=False)
+
     def test_temporary_exclusion_and_name_collisions(self):
         with patch.object(rd, "transform", side_effect=synthetic):
             result = self.cli("--exclude", "body,appendices", "--exclude", "abbreviations")
