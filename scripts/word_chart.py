@@ -1,4 +1,4 @@
-"""Build an editable category chart with a self-contained Data workbook.
+"""Build an editable Word chart with a self-contained Data workbook.
 
 Use assembled Markdown table references or explicit CSV/XLSX links. No values are inferred from artwork.
 The caller owns the enclosing DOCX relationships and content-type declarations.
@@ -20,7 +20,171 @@ MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.'
 PALETTE = ('214568', '438E86', 'F1C578')
 MONO = ('323232', '868686', 'D8D8D8')
 LINE_MONO = ('202020', '5C5C5C', '999999')
-LINE_PALETTE = ('214568', '177866', 'B35412')
+LINE_PALETTE = ('214568', '177866', 'C28413')
+
+
+SECTORS = ('pie', 'doughnut')
+STACKED = ('stacked_column', 'stacked_bar')
+RAW_ONLY = STACKED + SECTORS + ('scatter',)
+KINDS = ('column', 'bar', 'line', 'area') + RAW_ONLY
+GRID = ('<c:majorGridlines><c:spPr><a:ln w="6350">'
+        '<a:solidFill><a:srgbClr val="D7DDE2"/></a:solidFill>'
+        '<a:prstDash val="solid"/></a:ln></c:spPr></c:majorGridlines>')
+NO_BORDER = '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln><a:effectLst/></c:spPr>'
+
+
+def palette(kind, style):
+    """Return shape colors in series order, or category order for sectors."""
+    if kind in ('line', 'scatter'):
+        colors = LINE_MONO if style == 'mono' else LINE_PALETTE
+    else:
+        colors = MONO if style == 'mono' else PALETTE
+    return colors + (('595959', 'B8B8B8', '111111') if style == 'mono'
+                     else ('A885C4', 'A84A23', 'DCE7EC'))
+
+
+# The extension stores only author-selected appearance options, never data.
+_OPTS = 'urn:uestc-thesis-md:chart-appearance:v1'
+_GUID = '{228A10E0-32DF-4D9A-BCC3-8E8ED2B4DEA2}'
+_MARKED = ('line', 'scatter')
+_PATTERNS = ('ltUpDiag', 'pct20', 'diagCross', 'horz', 'vert', 'smGrid',
+             'ltDnDiag', 'lgCheck', 'pct40', 'dotGrid', 'cross', 'wdUpDiag',
+             'smCheck', 'dashVert', 'dashHorz', 'openDmnd', 'lgGrid', 'pct10',
+             'dashDnDiag', 'dashUpDiag', 'wdDnDiag', 'wave', 'zigZag', 'pct50')
+_MARKS = (('circle', 'solid'), ('square', 'dash'), ('triangle', 'sysDot'),
+          ('diamond', 'dashDot'), ('star', 'lgDash'), ('x', 'dot'),
+          ('plus', 'lgDashDot'), ('dash', 'sysDash'), ('dot', 'sysDashDot'))
+
+
+def _patterned(options, kind):
+    return options.get('patterns', options.get('style') == 'mono' and kind not in _MARKED)
+
+
+def _appearance(options, kind, count):
+    """Validate both the source options and the copy embedded in chartSpace."""
+    style = options.get('style', 'print')
+    if style not in ('print', 'mono'):
+        raise ValueError('未知图表样式')
+    result = {'style': style}
+    if 'patterns' in options:
+        result['patterns'] = opts = options['patterns']
+        if type(opts) is not bool or (opts and kind in _MARKED):
+            raise ValueError('纹理开关须为布尔值，折线和散点图不使用填充纹理')
+        if not opts and style == 'mono' and kind not in _MARKED:
+            raise ValueError('黑白填充图须保留纹理')
+    if count and _patterned(options, kind) and count > len(_PATTERNS):
+        raise ValueError('分类或系列过多，无法分配互异纹理')
+    if count and style == 'mono' and kind in _MARKED and count > len(_MARKS):
+        raise ValueError('黑白系列过多，无法分配互异标记')
+    if 'colors' in options:
+        colors = options['colors']
+        if (not isinstance(colors, list) or not colors or (count and len(colors) != count)
+                or any(not isinstance(c, str) or not re.fullmatch('#[0-9a-fA-F]{6}', c) for c in colors)):
+            raise ValueError('colors须按系列或扇区逐一给出#RRGGBB颜色')
+        normalized = [c.upper() for c in colors]
+        if len(set(normalized)) != len(colors):
+            raise ValueError('图表指定颜色不得重复')
+        if style == 'mono' and any(c[1:3] != c[3:5] or c[1:3] != c[5:] for c in normalized):
+            raise ValueError('黑白样式只接受灰阶颜色')
+        result['colors'] = normalized
+    return result
+
+
+def _extension(spec):
+    options = json.dumps(_appearance(spec, spec.get('kind', 'column'), None),
+                         sort_keys=True, separators=(',', ':'))
+    return (f'<c:extLst><c:ext uri="{_GUID}"><wc:appearance xmlns:wc="{_OPTS}">'
+            f'{options}</wc:appearance></c:ext></c:extLst>')
+
+
+def read_options(plot):
+    """Read the sole appearance declaration and bind it to the plot cardinality."""
+    c = '{' + CHART + '}'
+    ext = plot.findall(c+'extLst/'+c+'ext')
+    if (len(plot.findall(c+'extLst')) != 1 or len(ext) != 1 or len(ext[0]) != 1
+            or ext[0].get('uri') != _GUID or ext[0][0].tag != '{'+_OPTS+'}appearance'
+            or len(ext[0][0]) or ext[0][0].attrib):
+        raise ValueError('缺少唯一的图表样式声明')
+    try:
+        options = json.loads(ext[0][0].text or '', object_pairs_hook=_object)
+    except (json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError('图表样式声明无法解析') from exc
+    if (not isinstance(options, dict) or 'style' not in options
+            or set(options) - {'style', 'colors', 'patterns'}):
+        raise ValueError('图表样式声明字段错误')
+    area = plot.find(c+'chart/'+c+'plotArea')
+    graphs = [] if area is None else [el for el in area if el.tag.endswith('Chart')]
+    if len(graphs) != 1:
+        raise ValueError('图表绘图区缺失或混用图表类型')
+    kind = graphs[0].tag.removeprefix(c).removesuffix('Chart')
+    series = graphs[0].findall(c+'ser')
+    if not series:
+        raise ValueError('图表系列为空')
+    count = len(series[0].findall(c+'dPt')) if kind in SECTORS else len(series)
+    if not count:
+        raise ValueError('图表样式对应的扇区为空')
+    return _appearance(options, kind, count)
+
+
+def _colors(spec):
+    kind = spec.get('kind', 'column')
+    count = len(spec['categories']) if kind in SECTORS else len(spec['series'])
+    if 'colors' in spec:
+        return tuple(c[1:].upper() for c in spec['colors'])
+    if spec.get('style') == 'mono' and kind not in _MARKED:
+        # Dark hatch foreground on white paper. Pattern identity carries the key.
+        return tuple(f'{32 + 2*i:02X}' * 3 for i in range(count))
+    colors = list(palette(kind, spec.get('style', 'print'))[:count])
+    if len(colors) < count:
+        if spec.get('style') == 'mono':
+            colors.extend(('484848', '747474', 'A6A6A6')[:count-len(colors)])
+        else:
+            # Each channel lies between 36 and 195. Two independent high and
+            # low digits keep extended palettes distinct without cycling.
+            used = set(colors)
+            i = 0
+            while len(colors) < count:
+                n = (i * 15485863) % (160 ** 3)
+                extra = ''.join(f'{36 + (n // d) % 160:02X}' for d in (1, 160, 25600))
+                i += 1
+                if extra not in used:
+                    colors.append(extra)
+                    used.add(extra)
+    return tuple(colors)
+
+
+def color_warnings(spec):
+    """Check foreground luminance (0 is paper). Report positions only.
+
+    Compare background and adjacent colors, then other pairs. Stop after
+    32 examples to bound diagnostics even for very large sector lists.
+    """
+    _check(spec)
+    kind = spec.get('kind', 'column')
+    opacity = 0.49 if kind == 'area' and not _patterned(spec, kind) else 1.0
+    gray = [255]
+    for color in _colors(spec):
+        rgb = bytes.fromhex(color)
+        y = sum(a*b for a, b in zip(rgb, (0.299, 0.587, 0.114)))
+        gray.append(round(255 + opacity*(y-255)))
+    warnings = []
+    # Check the white paper first. For solid colors, keep the most recent
+    # position at each gray level, favoring neighbors over distant pairs.
+    recent = {}
+    compare_pairs = not _patterned(spec, kind)
+    for j, shade in enumerate(gray[1:], 1):
+        if 255 - shade < 25:
+            warnings.append(dict(first=0, second=j, gap=255-shade))
+        if compare_pairs:
+            neighbors = [recent[v] for v in range(max(0, shade-24), min(256, shade+25)) if v in recent]
+            for i in sorted(neighbors, reverse=True):
+                if len(warnings) == 32:
+                    break
+                warnings.append(dict(first=i, second=j, gap=abs(gray[i]-shade)))
+            recent[shade] = j
+        if len(warnings) == 32:
+            break
+    return warnings
 
 
 def _label(value):
@@ -32,10 +196,27 @@ def _label(value):
         raise ValueError('图表文字不得以电子表格公式前缀开头')
 
 
+def _array_check(kind, mode, count):
+    if kind in RAW_ONLY and mode != 'values':
+        raise ValueError('堆积图、饼图、圆环图和散点图只允许原值模式')
+    if kind in SECTORS and count != 1:
+        raise ValueError('饼图和圆环图只允许一个系列')
+
+
+def _number(n):
+    if type(n) not in (int, float) or not (
+            n == 0 or 2.225073858507202e-308 <= abs(n) <= 9.99999999999999e307):
+        raise ValueError('原值须为电子表格可表示的有限数值')
+
+
 def _check(spec):
-    if (not isinstance(spec, dict)
-            or set(spec) - {'style', 'kind'} != {'categories', 'series', 'axis_title', 'mode'}
-            or spec.get('kind', 'column') not in ('column', 'bar', 'line')
+    if not isinstance(spec, dict):
+        raise ValueError('图表配置须为字典')
+    kind = spec.get('kind', 'column')
+    keys = {'categories', 'series', 'axis_title', 'mode'}
+    if kind == 'scatter':
+        keys.add('x_title')
+    if (set(spec) - {'style', 'kind', 'colors', 'patterns'} != keys or kind not in KINDS
             or spec['mode'] not in ('relative_percent', 'values')
             or spec.get('style', 'print') not in ('print', 'mono')):
         raise ValueError('图表字段或计算模式错误')
@@ -44,11 +225,22 @@ def _check(spec):
             or not isinstance(series, list) or not 1 <= len(series) <= 255
             or len(cats) * len(series) > 100000):
         raise ValueError('图表类别或系列数量不合法')
+    _array_check(kind, spec['mode'], len(series))
+    _appearance(spec, kind, len(cats) if kind in SECTORS else len(series))
     if spec['mode'] == 'relative_percent' and len(cats) < 2:
         raise ValueError('变化率图至少需要一行基准和一行比较数据')
     _label(spec['axis_title'])
-    for name in cats:
-        _label(name)
+    if kind == 'scatter':
+        _label(spec['x_title'])
+        for literal in cats:
+            if not isinstance(literal, str) or not _DECIMAL.fullmatch(literal):
+                raise ValueError('散点图横坐标须为数值')
+            _number(_numeric(literal))
+    else:
+        for name in cats:
+            _label(name)
+        if len(set(cats)) != len(cats):
+            raise ValueError('图表数据类别重复')
     for item in series:
         if not isinstance(item, dict) or set(item) != {'name', 'values'}:
             raise ValueError('图表系列字段错误')
@@ -57,9 +249,11 @@ def _check(spec):
         if not isinstance(values, list) or len(values) != len(cats):
             raise ValueError('图表各系列长度须与类别数相同')
         for n in values:
-            if type(n) not in (int, float) or not (
-                    n == 0 or 2.225073858507202e-308 <= abs(n) <= 9.99999999999999e307):
-                raise ValueError('原值须为电子表格可表示的有限数值')
+            _number(n)
+            if kind in SECTORS + STACKED and n < 0:
+                raise ValueError('堆积图、饼图和圆环图须用非负原值')
+        if kind in SECTORS and not any(values):
+            raise ValueError('饼图和圆环图的数值总和必须为正')
         if spec['mode'] == 'relative_percent' and values[0] == 0:
             raise ValueError('系列首值不可为零')
 
@@ -108,10 +302,11 @@ def _options(text, addr):
     keys = {'category', 'series', 'axis_title', 'mode', 'style'}
     if not isinstance(config, dict):
         raise ValueError('图表标记须为JSON对象')
+    keys.update(set(config).intersection({'colors', 'patterns'}))
     if 'kind' in config:
         keys.add('kind')
-        if config['kind'] not in ('column', 'bar', 'line'):
-            raise ValueError('只支持簇状柱形图、水平簇状条形图和带标记的折线图')
+        if config['kind'] not in KINDS:
+            raise ValueError('不支持的图表类型')
     if 'table' in config:
         keys.add('table')
         if (not isinstance(config['table'], str)
@@ -128,6 +323,9 @@ def _options(text, addr):
             or config['mode'] not in ('values', 'relative_percent')
             or not isinstance(config['series'], list) or not 1 <= len(config['series']) <= 255):
         raise ValueError('图表标记字段、样式、模式或系列数量错误')
+    _array_check(config.get('kind', 'column'), config['mode'], len(config['series']))
+    kind = config.get('kind', 'column')
+    _appearance(config, kind, None if kind in SECTORS else len(config['series']))
     _label(config['axis_title'])
     columns = [config['category'], *config['series']]
     for name in columns:
@@ -179,10 +377,12 @@ def _from_table(config, headers, rows):
             raise ValueError('图表数据缺列 ' + col)
     idx = headers.index(config['category'])
     cats = [row[idx].strip() for row in rows]
-    if len(set(cats)) != len(cats):
-        raise ValueError('图表数据类别重复')
     spec = {key: config[key] for key in ('axis_title', 'mode', 'style')}
     spec.update(categories=cats, series=[], kind=config.get('kind', 'column'))
+    count = len(cats) if spec['kind'] in SECTORS else len(config['series'])
+    spec.update(_appearance(config, spec['kind'], count))
+    if spec['kind'] == 'scatter':
+        spec.update(x_title=config['category'], categories=[str(_numeric(x)) for x in cats])
     for name in config['series']:
         idx = headers.index(name)
         spec['series'].append({'name': name, 'values': [_numeric(row[idx]) for row in rows]})
@@ -281,11 +481,14 @@ def _worksheet(spec, rates):
     series = spec['series']
     n = len(series)
     names = [s['name'] for s in series]
-    headers = ['类别'] + names + [name + '（变化率 %）' for name in names[:len(rates)]]
+    headers = [spec.get('x_title', '类别')] + names + [name + '（变化率 %）' for name in names[:len(rates)]]
     cells = ''.join(_string_cell(_column(i) + '1', name) for i, name in enumerate(headers, 1))
     rows = [f'<row r="1">{cells}</row>']
     for r, cat in enumerate(spec['categories'], 2):
-        cells = [_string_cell(f'A{r}', cat)]
+        if spec.get('kind') == 'scatter':
+            cells = [f'<c r="A{r}"><v>{cat}</v></c>']
+        else:
+            cells = [_string_cell(f'A{r}', cat)]
         for i, item in enumerate(series, 2):
             cells.append(f'<c r="{_column(i)}{r}"><v>{item["values"][r-2]}</v></c>')
         for i, rate in enumerate(rates, 2):
@@ -345,38 +548,63 @@ def _reference(kind, formula, values, fmt_code='0.00'):
             f'<c:ptCount val="{len(values)}"/>{points}</c:{kind}Cache></c:{kind}Ref>')
 
 
-def _line_style(index, color):
-    # Marker geometry and dash patterns keep the series distinct in grayscale.
-    marker, dash = (('circle', 'solid'), ('square', 'dash'), ('triangle', 'sysDot'))[index % 3]
-    fill = f'<a:solidFill><a:srgbClr val="{color}"/></a:solidFill>'
-    return (f'<c:spPr><a:ln w="22225">{fill}<a:prstDash val="{dash}"/></a:ln></c:spPr>'
-            f'<c:marker><c:symbol val="{marker}"/><c:size val="6"/><c:spPr>{fill}'
-            '<a:ln w="7620"><a:solidFill><a:srgbClr val="252525"/></a:solidFill></a:ln>'
-            '</c:spPr></c:marker>')
+def _solid(color, alpha=100000):
+    opacity = f'<a:alpha val="{alpha}"/>' if alpha < 100000 else ''
+    return f'<a:solidFill><a:srgbClr val="{color}">{opacity}</a:srgbClr></a:solidFill>'
 
 
-def _series(index, item, cats, rates, palette, kind):
-    # Keep row 2 in the workbook for every formula, but omit the baseline category.
+def _paint(colors, index, textured, area=False):
+    if not textured:
+        return _solid(colors[index], 49000 if area else 100000)
+    return (f'<a:pattFill prst="{_PATTERNS[index]}">'
+            f'<a:fgClr><a:srgbClr val="{colors[index]}"/></a:fgClr>'
+            '<a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>')
+
+
+def _style(kind, index, colors, count, textured):
+    color = colors[index]
+    if kind in _MARKED:
+        marker, dash = _MARKS[index % len(_MARKS)]
+        stroke = ('<a:ln><a:noFill/></a:ln>' if kind == 'scatter' else
+                  f'<a:ln w="22225">{_solid(color)}<a:prstDash val="{dash}"/></a:ln>')
+        return (f'<c:spPr>{stroke}</c:spPr><c:marker><c:symbol val="{marker}"/>'
+                f'<c:size val="6"/><c:spPr>{_solid(color)}'
+                f'<a:ln w="7620">{_solid("252525")}</a:ln></c:spPr></c:marker>')
+    outline = '202020' if textured else '253747'
+    if kind in SECTORS:
+        edge = '202020' if textured else 'FFFFFF'
+        return ''.join(
+            f'<c:dPt><c:idx val="{i}"/><c:spPr>{_paint(colors, i, textured)}'
+            f'<a:ln w="12700">{_solid(edge)}</a:ln></c:spPr></c:dPt>'
+            for i in range(count))
+    if kind == 'area':
+        return (f'<c:spPr>{_paint(colors, index, textured, area=True)}'
+                f'<a:ln w="17780">{_solid(color)}</a:ln></c:spPr>')
+    return (f'<c:spPr>{_paint(colors, index, textured)}<a:ln w="7620">{_solid(outline)}</a:ln></c:spPr>'
+            '<c:invertIfNegative val="0"/>')
+
+
+def _series(index, item, cats, rates, colors, kind, textured):
+    # Keep the baseline in the workbook while omitting it from references and caches.
     skip = 1 if rates else 0
 
     def ref(letter):
         return f'Data!${letter}${2+skip}:${letter}${len(cats)+1}'
+
     name = _reference('str', f'Data!${_column(index+2)}$1', [item['name']])
-    categories = _reference('str', ref('A'), cats[skip:])
     col = _column(index + 2 + len(rates))
     values = rates[index][skip:] if rates else [str(n) for n in item['values']]
     nums = _reference('num', ref(col), values, '0.00' if rates else 'General')
-    color = palette[index % len(palette)]
-    if kind == 'line':
-        style = _line_style(index, color)
-        smooth = '<c:smooth val="0"/>'
+    if kind == 'scatter':
+        x = _reference('num', ref('A'), cats, 'General')
+        coords = f'<c:xVal>{x}</c:xVal><c:yVal>{nums}</c:yVal>'
     else:
-        style = (f'<c:spPr><a:solidFill><a:srgbClr val="{color}"/></a:solidFill>'
-                 '<a:ln w="7620"><a:solidFill><a:srgbClr val="253747"/></a:solidFill></a:ln></c:spPr>'
-                 '<c:invertIfNegative val="0"/>')
-        smooth = ''
+        categories = _reference('str', ref('A'), cats[skip:])
+        coords = f'<c:cat>{categories}</c:cat><c:val>{nums}</c:val>'
+    if kind in ('line', 'scatter'):
+        coords += '<c:smooth val="0"/>'
     return (f'<c:ser><c:idx val="{index}"/><c:order val="{index}"/><c:tx>{name}</c:tx>'
-            f'{style}<c:cat>{categories}</c:cat><c:val>{nums}</c:val>{smooth}</c:ser>')
+            f'{_style(kind, index, colors, len(values), textured)}{coords}</c:ser>')
 
 
 def _plot(kind, series):
@@ -384,47 +612,73 @@ def _plot(kind, series):
     if kind == 'line':
         return ('<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>'
                 f'{series}<c:marker val="1"/><c:smooth val="0"/>{axis_ids}</c:lineChart>')
-    direction = 'bar' if kind == 'bar' else 'col'
-    return (f'<c:barChart><c:barDir val="{direction}"/><c:grouping val="clustered"/>'
-            f'<c:varyColors val="0"/>{series}<c:gapWidth val="90"/><c:overlap val="0"/>'
+    if kind == 'scatter':
+        return ('<c:scatterChart><c:scatterStyle val="marker"/><c:varyColors val="0"/>'
+                f'{series}{axis_ids}</c:scatterChart>')
+    if kind in SECTORS:
+        hole = '<c:holeSize val="56"/>' if kind == 'doughnut' else ''
+        return (f'<c:{kind}Chart><c:varyColors val="1"/>{series}'
+                f'<c:firstSliceAng val="0"/>{hole}</c:{kind}Chart>')
+    if kind == 'area':
+        return ('<c:areaChart><c:grouping val="standard"/><c:varyColors val="0"/>'
+                f'{series}{axis_ids}</c:areaChart>')
+    direction = 'bar' if kind in ('bar', 'stacked_bar') else 'col'
+    mode, overlap = ('stacked', 100) if kind in STACKED else ('clustered', 0)
+    return (f'<c:barChart><c:barDir val="{direction}"/><c:grouping val="{mode}"/>'
+            f'<c:varyColors val="0"/>{series}<c:gapWidth val="90"/><c:overlap val="{overlap}"/>'
             f'{axis_ids}</c:barChart>')
+
+
+def _title(label, rotation=0):
+    return (f'<c:title><c:tx><c:rich><a:bodyPr rot="{rotation}"/><a:lstStyle/><a:p>'
+            f'<a:r><a:rPr lang="zh-CN" sz="1000"/><a:t>{escape(label)}</a:t></a:r></a:p></c:rich>'
+            '</c:tx><c:overlay val="0"/></c:title>')
+
+
+def _value_axis(axis_id, label, pos, crossing='autoZero', between=None):
+    title = _title(label, -5400000 if pos == 'l' else 0)
+    cross = f'<c:crossBetween val="{between}"/>' if between else ''
+    return (f'<c:valAx><c:axId val="{axis_id}"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
+            f'<c:delete val="0"/><c:axPos val="{pos}"/>{GRID}{title}'
+            '<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/>'
+            '<c:minorTickMark val="none"/><c:tickLblPos val="low"/>'
+            f'<c:crossAx val="{3-axis_id}"/><c:crosses val="{crossing}"/>{cross}</c:valAx>')
+
+
+def _axes(kind, spec, count):
+    if kind in SECTORS:
+        return ''
+    if kind == 'scatter':
+        return _value_axis(1, spec['x_title'], 'b') + _value_axis(2, spec['axis_title'], 'l')
+    if kind in ('bar', 'stacked_bar'):
+        cat_pos, val_pos, orient, crossing = 'l', 'b', 'maxMin', 'max'
+    else:
+        cat_pos, val_pos, orient, crossing = 'b', 'l', 'minMax', 'autoZero'
+    between = 'midCat' if kind in ('line', 'area') and count > 1 else 'between'
+    return (f'<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="{orient}"/></c:scaling>'
+            f'<c:delete val="0"/><c:axPos val="{cat_pos}"/><c:majorTickMark val="none"/>'
+            '<c:minorTickMark val="none"/><c:tickLblPos val="low"/>'
+            '<c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/>'
+            '<c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>'
+            + _value_axis(2, spec['axis_title'], val_pos, crossing, between))
 
 
 def _chart(spec, rates):
     kind = spec.get('kind', 'column')
-    palette = MONO if spec.get('style') == 'mono' else PALETTE
-    if kind == 'line':
-        palette = LINE_MONO if spec.get('style') == 'mono' else LINE_PALETTE
-    series = ''.join(_series(i, item, spec['categories'], rates, palette, kind)
+    colors = _colors(spec)
+    textured = _patterned(spec, kind)
+    series = ''.join(_series(i, item, spec['categories'], rates, colors, kind, textured)
                      for i, item in enumerate(spec['series']))
-    # A reversed category axis puts the first horizontal group at the top.
-    if kind == 'bar':
-        cat_pos, val_pos, rotation, orient, crossing = 'l', 'b', 0, 'maxMin', 'max'
-    else:
-        cat_pos, val_pos, rotation, orient, crossing = 'b', 'l', -5400000, 'minMax', 'autoZero'
-    between = 'midCat' if kind == 'line' and len(spec['categories']) - bool(rates) > 1 else 'between'
-    title = escape(spec['axis_title'])
-    axis_format = '0.##' if rates else 'General'
+    title = (_title(spec['axis_title']) + '<c:autoTitleDeleted val="0"/>'
+             if kind in SECTORS else '<c:autoTitleDeleted val="1"/>')
+    axes = _axes(kind, spec, len(spec['categories']) - bool(rates))
     return _xml(
         f'<c:chartSpace xmlns:c="{CHART}" xmlns:a="{DRAW}" xmlns:r="{REL}">'
-        '<c:lang val="zh-CN"/><c:chart><c:autoTitleDeleted val="1"/>'
-        f'<c:plotArea><c:layout/>{_plot(kind, series)}'
-        f'<c:catAx><c:axId val="1"/><c:scaling><c:orientation val="{orient}"/></c:scaling>'
-        f'<c:delete val="0"/><c:axPos val="{cat_pos}"/><c:majorTickMark val="none"/>'
-        '<c:minorTickMark val="none"/><c:tickLblPos val="low"/>'
-        '<c:crossAx val="2"/><c:crosses val="autoZero"/><c:auto val="1"/>'
-        '<c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>'
-        '<c:valAx><c:axId val="2"/><c:scaling><c:orientation val="minMax"/></c:scaling>'
-        f'<c:delete val="0"/><c:axPos val="{val_pos}"/><c:majorGridlines/>'
-        f'<c:title><c:tx><c:rich><a:bodyPr rot="{rotation}"/><a:lstStyle/><a:p>'
-        f'<a:r><a:rPr lang="zh-CN" sz="1000"/><a:t>{title}</a:t></a:r></a:p></c:rich>'
-        '</c:tx><c:overlay val="0"/></c:title>'
-        f'<c:numFmt formatCode="{axis_format}" sourceLinked="0"/><c:majorTickMark val="none"/>'
-        '<c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>'
-        f'<c:crossAx val="1"/><c:crosses val="{crossing}"/><c:crossBetween val="{between}"/>'
-        '</c:valAx></c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
-        '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>'
-        '<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData></c:chartSpace>')
+        f'<c:lang val="zh-CN"/><c:roundedCorners val="0"/><c:chart>{title}'
+        f'<c:plotArea><c:layout/>{_plot(kind, series)}{axes}{NO_BORDER}</c:plotArea>'
+        '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>'
+        f'<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>{NO_BORDER}'
+        f'<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>{_extension(spec)}</c:chartSpace>')
 
 
 def zero_warnings(spec):

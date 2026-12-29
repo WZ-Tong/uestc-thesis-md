@@ -232,9 +232,9 @@ CHART_PART = re.compile(r'word/(?:charts/(?:chart[1-9][0-9]*\.xml|_rels/chart[1-
 
 def verified_charts(archive, doc):
     """Only keep self-contained chart triples reproducible by this exporter."""
-    from word_chart import CHART, DRAW, SHEET, MONO, LINE_MONO, REL, chart_parts
-    from media_audit import chart_layout, chart_ranges
-    chart, draw, sheet = ('{'+ns+'}' for ns in (CHART, DRAW, SHEET))
+    from word_chart import CHART, SHEET, REL, chart_parts, read_options
+    from media_audit import chart_layout, chart_ranges, chart_titles
+    chart, sheet = ('{'+ns+'}' for ns in (CHART, SHEET))
     parts = {name for name in archive.namelist() if name.startswith(CHART_DIR)}
     links = [r for r in parse(archive.read(RELS)) if r.get('Type','').endswith('/chart')]
     references = list(doc.iter(chart+'chart'))
@@ -264,12 +264,11 @@ def verified_charts(archive, doc):
         plot = parse(archive.read(main))
         kind, entries = chart_layout(plot)
         n = len(entries)
-        title = plot.findtext('.//'+chart+'valAx/'+chart+'title//'+draw+'t')
-        # Lines use the stroke, whereas bars and columns use the shape's fill.
-        stroke = draw+'ln/' if kind=='line' else ''
-        mono = LINE_MONO if kind=='line' else MONO
-        color = entries[0].find(chart+'spPr/'+stroke+draw+'solidFill/'+draw+'srgbClr')
-        check(title and color is not None)
+        x_title,title = chart_titles(plot,kind)
+        # Never infer the declared palette from the drawing being checked. Every stroke,
+        # marker, sector, legend and hatch must match the regenerated chart byte for byte.
+        check(title)
+        options = read_options(plot)
         with ZipFile(BytesIO(archive.read(workbook))) as book:
             check(len(book.infolist())==6 and sum(i.file_size for i in book.infolist())<=64*1024**2)
             data = parse(book.read('xl/worksheets/sheet1.xml'))
@@ -278,7 +277,8 @@ def verified_charts(archive, doc):
         headers = rows[0]
         check(len(headers) in (n+1,2*n+1) and all(len(row)==len(headers) for row in rows))
         names = [cell.findtext(sheet+'is/'+sheet+'t') for cell in headers[1:n+1]]
-        cats = [row[0].findtext(sheet+'is/'+sheet+'t') for row in rows[1:]]
+        category = sheet+'v' if kind=='scatter' else sheet+'is/'+sheet+'t'
+        cats = [row[0].findtext(category) for row in rows[1:]]
         series = []
         for i,name in enumerate(names,1):
             values = []
@@ -289,7 +289,10 @@ def verified_charts(archive, doc):
             series.append(dict(name=name,values=values))
         spec = dict(categories=cats,series=series,axis_title=title,
                     mode='values' if len(headers)==n+1 else 'relative_percent',
-                    kind=kind, style='mono' if color.get('val')==mono[0] else 'print')
+                    kind=kind, **options)
+        if kind=='scatter':
+            check(x_title and all(x and len(x)<=128 for x in cats))
+            spec['x_title'] = x_title
         # Categories come from the full worksheet. A relative chart omits its baseline only in the plot.
         chart_ranges(plot,data,spec)
         expected = chart_parts(spec,ident)

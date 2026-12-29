@@ -240,9 +240,18 @@ class Check:
                 target = rebase(image, source_base(self.man, path), folder, folder)
                 spec, = wc_chart.chart_specs(marker+'\n'+target+'\n\n'+context, folder).values()
                 warnings = wc_chart.zero_warnings(spec)
+                gray = wc_chart.color_warnings(spec)
             except BAD + (TypeError, KeyError, IndexError, ArithmeticError):
-                self.report(path, line, 'chart', '请核对图表标记、文件、工作表、列名、数值及变化率基准')
+                self.report(path, line, 'chart', '请核对图表类型、配色、文件、工作表、列名、数值及变化率基准')
                 continue
+            if gray:
+                label = "扇区" if spec.get('kind') in ('pie', 'doughnut') else "系列"
+                def position(i):
+                    return f"{label}{i}" if i else "白底"
+                pair = min(gray, key=lambda x: x["gap"])
+                self.report(path, line, 'chart-gray',
+                            f"图表{position(pair['first'])}与{position(pair['second'])}的灰阶差为{pair['gap']}，"
+                            "请检查纹理、线型或标记能否区分，必要时调整配色。", True)
             for kind, label in [('category', '分类'), ('series', '系列')]:
                 ids = [str(w['index']) for w in warnings if w['kind']==kind]
                 if ids:

@@ -1,4 +1,4 @@
-"""Offline tests for the clustered chart parts. All input is synthetic."""
+"""Offline tests for editable Word chart parts. All input is synthetic."""
 from copy import deepcopy
 from io import BytesIO
 import json
@@ -8,19 +8,19 @@ import unittest
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from word_chart import chart_specs, strip_chart_markers, zero_warnings
+from word_chart import chart_specs, strip_chart_markers, zero_warnings, color_warnings, read_options
 from word_chart import CHART, DRAW, SHEET, REL, chart_parts
 
 
 def example():
     return {
-        'categories': ['起点', '甲 & 乙', '终点'],
+        'categories': ['年初', '甲 & 乙', '年末'],
         'series': [
-            {'name': '宽度', 'values': [3, 4, 2]},
-            {'name': '长度', 'values': [8, 4, 9]},
-            {'name': '面积', 'values': [20000, 20001, 19999]},
+            {'name': '东馆', 'values': [3, 4, 2]},
+            {'name': '西馆', 'values': [8, 4, 9]},
+            {'name': '南馆', 'values': [20000, 20001, 19999]},
         ],
-        'axis_title': '相对初次预留的变化率（%）',
+        'axis_title': '相对首月的变化率（%）',
         'mode': 'relative_percent',
     }
 
@@ -51,6 +51,110 @@ class TestWordChart(unittest.TestCase):
                 else:
                     self.assertEqual(root.find('.//c:barDir', ns).get('val'), 'bar' if horizontal else 'col')
                     self.assertEqual(root.find('.//c:grouping', ns).get('val'), 'clustered')
+
+    def test_more_chart_kinds_and_grid(self):
+        ns = {'c': CHART, 'a': DRAW}
+        for k in ('column', 'bar', 'line', 'area', 'stacked_column', 'stacked_bar'):
+            spec = dict(example(), kind=k, mode='values')
+            chart = ET.fromstring(chart_parts(spec, 1)['word/charts/chart1.xml'])
+            self.assertEqual(chart.find('c:roundedCorners', ns).get('val'), '0')
+            self.assertIsNotNone(chart.find('c:spPr/a:ln/a:noFill', ns))
+            grid = chart.find('.//c:majorGridlines/c:spPr/a:ln', ns)
+            self.assertEqual(grid.get('w'), '6350')
+            self.assertEqual(grid.find('a:solidFill/a:srgbClr', ns).get('val'), 'D7DDE2')
+            self.assertEqual(chart.find('.//c:valAx/c:numFmt', ns).get('formatCode'), 'General')
+            if k.startswith('stacked'):
+                self.assertEqual(chart.find('.//c:grouping', ns).get('val'), 'stacked')
+                self.assertEqual(chart.find('.//c:overlap', ns).get('val'), '100')
+                self.assertEqual(chart.find('.//c:barDir', ns).get('val'), 'bar' if k.endswith('bar') else 'col')
+                with self.assertRaises(ValueError):
+                    chart_parts(dict(spec, mode='relative_percent'), 1)
+                spec['series'][1]['values'][0] = -1
+                with self.assertRaises(ValueError):
+                    chart_parts(spec, 1)
+            if k == 'area':
+                self.assertIsNotNone(chart.find('.//c:areaChart/c:ser/c:spPr/a:solidFill', ns))
+
+    def test_sector_charts(self):
+        ns = {'c': CHART, 'a': DRAW}
+        for k in ('pie', 'doughnut'):
+            spec = dict(categories=['文学', '历史', '艺术', '科学'], kind=k, mode='values',
+                        axis_title='分馆藏书构成', series=[dict(name='册数', values=[3, 2, 6, 0])])
+            for style in ('print', 'mono'):
+                root = ET.fromstring(chart_parts(dict(spec, style=style), 1)['word/charts/chart1.xml'])
+                plot = root.find(f'.//c:{k}Chart', ns)
+                self.assertIsNone(root.find('.//c:valAx', ns))
+                self.assertIsNotNone(root.find('.//c:legend', ns))
+                fill = 'a:solidFill' if style == 'print' else 'a:pattFill/a:fgClr'
+                colors = [el.get('val') for el in plot.findall(f'c:ser/c:dPt/c:spPr/{fill}/a:srgbClr', ns)]
+                self.assertEqual(color_warnings(dict(spec, style=style)), [])
+                self.assertEqual(len(set(colors)), 4)
+                self.assertEqual([v.text for v in plot.findall('c:ser/c:cat//c:v', ns)], spec['categories'])
+                self.assertEqual(plot.find('c:holeSize', ns) is not None, k == 'doughnut')
+            for bad in [dict(spec, mode='relative_percent'), dict(spec, series=spec['series'] * 2),
+                        dict(spec, series=[dict(name='册数', values=[0, 0, 0, 0])]),
+                        dict(spec, series=[dict(name='册数', values=[2, 3, -1, 4])])]:
+                with self.assertRaises(ValueError):
+                    chart_parts(bad, 1)
+
+    def test_colors_and_patterns(self):
+        ns = {'c': CHART, 'a': DRAW}
+        for kind in ('column', 'bar', 'line', 'area', 'stacked_column', 'stacked_bar',
+                     'pie', 'doughnut', 'scatter'):
+            spec = dict(example(), kind=kind, mode='values', style='mono', categories=['1', '2', '3'])
+            if kind == 'scatter':
+                spec['x_title'] = '室外温度（℃）'
+            if kind in ('pie', 'doughnut'):
+                spec['series'] = spec['series'][:1]
+            with self.subTest(kind=kind):
+                mono = chart_parts(spec, 1)
+                chart = ET.fromstring(mono['word/charts/chart1.xml'])
+                self.assertEqual(read_options(chart), {'style': 'mono'})
+                self.assertFalse(any(e.tag.endswith('Shdw') for e in chart.iter()))
+                patterns = chart.findall('.//a:pattFill', ns)
+                if kind in ('line', 'scatter'):
+                    self.assertFalse(patterns)
+                    symbols = chart.findall('.//c:marker/c:symbol', ns)
+                    self.assertEqual(len({s.get('val') for s in symbols}), 3)
+                    if kind == 'line':
+                        dash = chart.findall('.//c:ser/c:spPr/a:ln/a:prstDash', ns)
+                        self.assertEqual(len({s.get('val') for s in dash}), 3)
+                else:
+                    self.assertEqual(len({p.get('prst') for p in patterns}), 3)
+                for style in ('mono', 'print'):
+                    self.assertEqual(color_warnings(dict(spec, style=style)), [])
+                custom = dict(style='print', colors=['#154360', '#D68910', '#602C52'],
+                              patterns=kind not in ('line', 'scatter'))
+                parts = chart_parts(dict(spec, **custom), 1)
+                self.assertEqual(parts['word/embeddings/data1.xlsx'], mono['word/embeddings/data1.xlsx'])
+                chart = ET.fromstring(parts['word/charts/chart1.xml'])
+                self.assertEqual(read_options(chart), custom)
+                for color in custom['colors']:
+                    self.assertIsNotNone(chart.find(f'.//a:srgbClr[@val="{color[1:]}"]', ns))
+
+    def test_color_checks_and_warning_limits(self):
+        for opts in [dict(style='mono', patterns=False), dict(kind='line', patterns=True),
+                     dict(colors=['#00ffff', '#00FFFF', '#111111']), dict(patterns=1),
+                     dict(colors=['#00FFFF', '#111111']), dict(colors=['black']*3),
+                     dict(style='mono', colors=['#154360', '#D68910', '#202020'])]:
+            with self.subTest(opts=opts), self.assertRaises(ValueError):
+                chart_parts(dict(example(), **opts), 1)
+        gray = dict(example(), colors=['#EEEEEE', '#F6F6F6', '#202020'])
+        paper = [dict(first=0, second=1, gap=17), dict(first=0, second=2, gap=9)]
+        self.assertEqual(color_warnings(gray), paper + [dict(first=1, second=2, gap=8)])
+        self.assertEqual(color_warnings(dict(gray, patterns=True)), paper)
+        many = dict(example(), kind='pie', mode='values', categories=[str(i) for i in range(100)],
+                    series=[dict(name='册数', values=[1] * 100)], colors=[f'#{i:06X}' for i in range(100)])
+        self.assertEqual(len(color_warnings(many)), 32)
+        with self.assertRaises(ValueError):
+            chart_parts(dict(many, patterns=True), 1)
+        root = ET.fromstring(chart_parts(example(), 1)['word/charts/chart1.xml'])
+        node = root.find('{'+CHART+'}extLst')[0][0]
+        for bad in ['{"style":"print","style":"mono"}', '{"style":"mono","x":true}',
+                    '{"style":"print","colors":["#123456"]}', '[' * 1800 + ']' * 1800]:
+            node.text = bad
+            with self.assertRaises(ValueError):
+                read_options(root)
 
     def test_zero_warnings(self):
         spec = dict(example(), series=[dict(name='甲', values=[100000, 100001, 99999]),
@@ -156,20 +260,20 @@ class TestWordChart(unittest.TestCase):
 
 
 class TestMarkdownChart(unittest.TestCase):
-    table = """**表3-1　对照结果**
+    table = """**表3-1　两馆月度借阅量变化**
 
-| 方案 | 宽度 | 长度 |
+| 月份 | 东馆 | 西馆 |
 | --- | ---: | ---: |
 | 甲 | 10 | 3.5 |
 | 乙 | −2.5 | 7 |
 """
 
     def marker(self, addr='plot.svg', **kw):
-        config = dict(category='方案', series=['长度', '宽度'], axis_title='相对变化率（%）',
+        config = dict(category='月份', series=['西馆', '东馆'], axis_title='相对变化率（%）',
                       mode='relative_percent', style='print')
         config.update(kw)
         return ('<!-- 图表：' + json.dumps(config, ensure_ascii=False) + ' -->\n'
-                '![图3-2　两组比较](' + addr + ')\n')
+                '![图3-2　两馆月度比较](' + addr + ')\n')
 
     def test_single_category_requires_values_mode(self):
         table = self.table.rsplit('| 乙', 1)[0]
@@ -192,8 +296,8 @@ class TestMarkdownChart(unittest.TestCase):
         link = self.marker(table='表3-1')
         spec = chart_specs(link + self.table)['3-2']
         self.assertEqual(spec['categories'], ['甲', '乙'])
-        self.assertEqual(spec['series'], [{'name': '长度', 'values': [3.5, 7]},
-                                          {'name': '宽度', 'values': [10, -2.5]}])
+        self.assertEqual(spec['series'], [{'name': '西馆', 'values': [3.5, 7]},
+                                          {'name': '东馆', 'values': [10, -2.5]}])
         self.assertEqual(spec['style'], 'print')
         plain = '<!-- 说明 -->\r\n'
         fenced = '~~~markdown\n' + link + '~~~\n'
@@ -202,22 +306,63 @@ class TestMarkdownChart(unittest.TestCase):
                          plain + link.split('\n', 1)[1] + fenced)
         self.assertIn(b'-125.00', chart_parts(spec, 1)['word/charts/chart1.xml'])
 
+    def test_custom_markdown_appearance(self):
+        md = self.table + self.marker(table='表3-1', colors=['#154360', '#d68910'], patterns=True)
+        spec = chart_specs(md)['3-2']
+        root = ET.fromstring(chart_parts(spec, 1)['word/charts/chart1.xml'])
+        self.assertEqual(read_options(root), dict(style='print', colors=['#154360', '#D68910'], patterns=True))
+        with self.assertRaises(ValueError):
+            chart_specs(self.marker('library.csv', colors=['#123456']))
+
     def test_native_table_errors(self):
         link = self.marker(table='表3-1')
-        for t in ['', self.table * 2, self.table.replace('长度', '宽度'),
-                  self.table.replace('宽度', '宽'), self.table.replace('3.5', ''),
+        for t in ['', self.table * 2, self.table.replace('西馆', '东馆'),
+                  self.table.replace('东馆', '宽'), self.table.replace('3.5', ''),
                   self.table.replace('3.5', '无'), self.table.replace('3.5', 'NaN'),
                   self.table.replace('甲', '乙'), self.table.replace('10', '0')]:
             with self.subTest(t=t), self.assertRaises(ValueError):
                 chart_specs(t + link)
         for item in [self.marker(), self.marker('plot.png', table='表3-1'),
                      self.marker(table='表3-1', style='other'), link * 2,
-                     self.marker(table='表3-1', series=['长度', '长度']),
+                     self.marker(table='表3-1', series=['西馆', '西馆']),
                      link.replace('-->', ''), link.replace('plot.svg', ''),
                      link.replace('![图', '\n![图'), link.splitlines()[0],
                      self.marker(table='表3-1', extra=True)]:
             with self.subTest(item=item), self.assertRaises(ValueError):
                 chart_specs(self.table + item)
+
+    def test_scatter_xy_data_and_roundtrip(self):
+        ns = {'c': CHART, 'a': DRAW, 's': SHEET}
+        with TemporaryDirectory() as folder:
+            src = Path(folder, 'visits.csv')
+            src.write_text('室外温度（℃）,东馆,西馆\n-5,120,138\n2,144,161\n2,127,125\n18.5,192,207\n',
+                           encoding='utf-8')
+            def link(addr):
+                return self.marker(addr, kind='scatter', mode='values', series=['东馆', '西馆'],
+                                   category='室外温度（℃）', axis_title='入馆人数（人）')
+            spec = chart_specs(link(src.name), folder)['3-2']
+            self.assertEqual(spec['categories'], ['-5', '2', '2', '18.5'])
+            parts = chart_parts(spec, 5)
+            root = ET.fromstring(parts['word/charts/chart5.xml'])
+            self.assertEqual(root.find('.//c:scatterStyle', ns).get('val'), 'marker')
+            self.assertEqual([v.text for v in root.findall('.//c:valAx/c:title//a:t', ns)],
+                             ['室外温度（℃）', '入馆人数（人）'])
+            self.assertIsNone(root.find('.//c:catAx', ns))
+            for col, ser in zip('BC', root.findall('.//c:scatterChart/c:ser', ns), strict=True):
+                self.assertEqual(ser.findtext('c:xVal/c:numRef/c:f', namespaces=ns), 'Data!$A$2:$A$5')
+                self.assertEqual(ser.findtext('c:yVal/c:numRef/c:f', namespaces=ns), f'Data!${col}$2:${col}$5')
+                self.assertEqual([v.text for v in ser.findall('c:xVal//c:v', ns)], spec['categories'])
+                self.assertIsNotNone(ser.find('c:spPr/a:ln/a:noFill', ns))
+            path = Path(folder, 'visits.xlsx')
+            path.write_bytes(parts['word/embeddings/data5.xlsx'])
+            self.assertEqual(chart_specs(link(path.name), folder)['3-2'], spec)
+            with ZipFile(path) as book:
+                sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+            self.assertEqual(sheet.findtext('.//s:c[@r="A2"]/s:v', namespaces=ns), '-5')
+            with self.assertRaises(ValueError):
+                chart_specs(link(src.name).replace('values', 'relative_percent'), folder)
+            with self.assertRaises(ValueError):
+                chart_specs(self.table + self.marker(table='表3-1', kind='scatter', mode='values'))
 
     def test_data_paths(self):
         self.assertEqual(chart_specs(self.marker('inputs/data.csv')), {'3-2': None})
@@ -231,7 +376,7 @@ class TestMarkdownChart(unittest.TestCase):
             with self.assertRaises(ValueError):
                 chart_specs(self.marker('missing.csv'), folder)
             src = Path(folder, 'data.csv')
-            src.write_text('方案,宽度,长度\n甲,0,3.5\n乙,-2.5,7\n', encoding='utf-8')
+            src.write_text('月份,东馆,西馆\n甲,0,3.5\n乙,-2.5,7\n', encoding='utf-8')
             spec = chart_specs(self.marker('data.csv', mode='values', style='mono'), folder)['3-2']
             self.assertEqual(spec['series'][1]['values'], [0, -2.5])
             data = chart_parts(spec, 7)
@@ -240,13 +385,13 @@ class TestMarkdownChart(unittest.TestCase):
                 self.assertEqual(sheet.find('{'+SHEET+'}dimension').get('ref'), 'A1:C3')
                 self.assertFalse(sheet.findall('.//{'+SHEET+'}f'))
             chart = data['word/charts/chart7.xml']
-            self.assertIn(b'323232', chart)
+            self.assertIn(b'<a:pattFill', chart)
             self.assertIn(b'Data!$C$2:$C$3', chart)
             self.assertIn(b'<c:v>-2.5</c:v>', chart)
             # A values workbook has only input columns and no formulas.
             Path(folder, 'raw.xlsx').write_bytes(data['word/embeddings/data7.xlsx'])
             for kind in ('bar', 'line', 'column'):
-                for addr, category in [('data.csv', '方案'), ('raw.xlsx', '类别')]:
+                for addr, category in [('data.csv', '月份'), ('raw.xlsx', '类别')]:
                     md = self.marker(addr, category=category, mode='values', kind=kind)
                     self.assertEqual(chart_specs(md, folder)['3-2']['kind'], kind)
             target = self.marker('raw.xlsx', sheet='Data', category='类别', mode='values', style='mono')

@@ -148,23 +148,57 @@ def check_grid(grid,expected,limit):
     return slots
 
 def chart_layout(plot):
-    """Column and horizontal bar share an OOXML tag. Reject mixed plots."""
+    """Recover one supported plot. Reject mixed plots or ambiguous directions."""
     c='{'+CHART+'}'
     areas=plot.findall(c+'chart/'+c+'plotArea')
     require(len(areas)==1,'原生图表绘图区不唯一')
     nodes=[node for node in areas[0] if node.tag.endswith('Chart')]
-    require(len(nodes)==1 and nodes[0].tag in (c+'barChart',c+'lineChart'),'原生图表类型不支持')
+    require(len(nodes)==1,'原生图表类型不唯一')
     node=nodes[0]
-    dirs=node.findall(c+'barDir')
-    if node.tag==c+'lineChart':
-        require(not dirs,'折线图含无效方向')
-        kind='line'
+    kinds={c+k+'Chart':k for k in ('bar','line','area','pie','doughnut','scatter')}
+    kind=kinds.get(node.tag)
+    require(kind is not None,'原生图表类型不支持')
+    dirs=[d.get('val') for d in node.findall(c+'barDir')]
+    groups=[g.get('val') for g in node.findall(c+'grouping')]
+    if kind=='bar':
+        require(dirs in (['bar'],['col']) and groups in (['clustered'],['stacked']),
+                '原生图表方向或分组无效')
+        kind='bar' if dirs==['bar'] else 'column'
+        if groups==['stacked']:
+            kind='stacked_'+kind
     else:
-        require(len(dirs)==1 and dirs[0].get('val') in ('bar','col'),'原生图表方向无效')
-        kind='bar' if dirs[0].get('val')=='bar' else 'column'
+        require(not dirs and groups==(['standard'] if kind in ('line','area') else []),
+                '原生图表方向或分组无效')
+    if kind=='scatter':
+        require([v.get('val') for v in node.findall(c+'scatterStyle')]==['marker'],
+                '散点图须为独立数据点')
     series=node.findall(c+'ser')
     require(1<=len(series)<=255 and series==list(plot.iter(c+'ser')),'原生图表系列缺失或重复')
+    if kind in ('pie','doughnut'):
+        require(len(series)==1 and not areas[0].findall(c+'valAx') and not areas[0].findall(c+'catAx'),
+                '饼图和圆环图须为不带坐标轴的单系列')
     return kind,series
+
+
+def chart_titles(plot,kind):
+    """For scatter, the first worksheet column is the numeric horizontal axis."""
+    c='{'+CHART+'}'
+    title=c+'title//'+A+'t'
+    if kind in ('pie','doughnut'):
+        return None,plot.findtext(c+'chart/'+title)
+    axes=plot.findall(c+'chart/'+c+'plotArea/'+c+'valAx')
+    if kind!='scatter':
+        require(len(axes)==1,'数值轴缺失或重复')
+        return None,axes[0].findtext(title)
+    require(len(axes)==2,'散点图须有两个数值轴')
+    labels={}
+    for axis in axes:
+        ids=axis.findall(c+'axId')
+        require(len(ids)==1,'散点图坐标轴标识错误')
+        labels[ids[0].get('val')]=axis.findtext(title)
+    require(set(labels)=={'1','2'},'散点图横纵轴标识错误')
+    return labels['1'],labels['2']
+
 
 def chart_ranges(plot,sheet,spec):
     """Cross-check series against actual worksheet rows, including the unplotted baseline."""
@@ -173,13 +207,28 @@ def chart_ranges(plot,sheet,spec):
     rows=sheet.findall(x+'sheetData/'+x+'row')
     kind,series=chart_layout(plot)
     require(kind==spec.get('kind','column'),'原生图表类型或方向与源稿不一致')
+    from word_chart import _check, read_options
+    _check(spec)
+    options={'style':spec.get('style','print')}
+    if 'colors' in spec:
+        options['colors']=[v.upper() for v in spec['colors']]
+    if 'patterns' in spec:
+        options['patterns']=spec['patterns']
+    require(read_options(plot)==options,'图表颜色、纹理或打印样式与源稿不一致')
+    scatter=kind=='scatter'
+    x_title,title=chart_titles(plot,kind)
+    require(title==spec['axis_title'] and x_title==spec.get('x_title'),'图表标题或坐标轴名称与源稿不一致')
     n=len(spec['series'])
     relative=spec['mode']=='relative_percent'
     first=3 if relative else 2
     last=len(spec['categories'])+1
     require(first<=last==len(rows) and len(series)==n and
             all(len(row)==1+n*(1+relative) for row in rows),'原生图表与数据表行列数不符')
-    categories=[row[0].findtext(x+'is/'+x+'t') for row in rows[1:]]
+    if scatter:
+        require(rows[0][0].findtext(x+'is/'+x+'t')==x_title and
+                all(row[0].get('t','n')=='n' and row[0].find(x+'f') is None for row in rows[1:]),
+                '散点图横坐标须为数值列且列名与横轴一致')
+    categories=[row[0].findtext(x+'v' if scatter else x+'is/'+x+'t') for row in rows[1:]]
     require(categories==spec['categories'],'工作簿中的基准或分类与源数据不符')
 
     def verify(ref,kind,column,values):
@@ -193,6 +242,15 @@ def chart_ranges(plot,sheet,spec):
                 [(str(i),v) for i,v in enumerate(values)],'图表缓存点数、下标或数值与工作簿不符')
 
     for j,entry in enumerate(series,1):
+        # Series names in legends are references too. Keep their cache bound to row 1.
+        name_ref=entry.find(c+'tx/'+c+'strRef')
+        heading=rows[0][j]
+        label=spec['series'][j-1]['name']
+        cell=heading.get('r','').removesuffix('1')
+        require(re.fullmatch('[A-Z]+',cell) and heading.findtext(x+'is/'+x+'t')==label and
+                name_ref is not None and name_ref.findtext(c+'f')==f'Data!${cell}$1' and
+                [v.text for v in name_ref.findall(c+'strCache/'+c+'pt/'+c+'v')]==[label],
+                '图表系列名称或图例引用与工作簿不一致')
         col=j+n if relative else j
         name=rows[0][col].get('r','').removesuffix('1')
         require(re.fullmatch('[A-Z]+',name),'图表工作簿列标无效')
@@ -201,15 +259,18 @@ def chart_ranges(plot,sheet,spec):
         if relative:
             require(all(row[col].find(x+'f') is not None for row in rows[1:]),
                     '工作簿基准或相对变化率公式缺失')
-        verify(entry.find(c+'cat/'+c+'strRef'),'str','A',categories[first-2:])
-        verify(entry.find(c+'val/'+c+'numRef'),'num',name,
+        if scatter:
+            verify(entry.find(c+'xVal/'+c+'numRef'),'num','A',categories)
+        else:
+            verify(entry.find(c+'cat/'+c+'strRef'),'str','A',categories[first-2:])
+        verify(entry.find(c+('yVal' if scatter else 'val')+'/'+c+'numRef'),'num',name,
                [row[col].findtext(x+'v') for row in rows[first-1:]])
     return dict(workbook_data_rows=last-1,chart_first_row=first,chart_points_per_series=last-first+1)
 
 
 def inspect_media(docx,source,body,md,targets,config,specs=None):
     from word_media import image_path,dimensions,measured,CHART_FILES
-    from word_chart import chart_parts,chart_specs
+    from word_chart import chart_parts,chart_specs,color_warnings
     if specs is None: specs=chart_specs(md,base=source.parent)
     items=sources(md)
     groups=[k for k,v in items.items() if v['grid']]
@@ -256,6 +317,7 @@ def inspect_media(docx,source,body,md,targets,config,specs=None):
                 sheet=ET.fromstring(embedded.read('xl/worksheets/sheet1.xml'))
             counts=chart_ranges(ET.fromstring(expected[main]),sheet,spec)
             return dict(native_chart=True,chart_part=main,workbook=book,**counts,
+                        color_warnings=color_warnings(spec),
                         workbook_sha256=sha256(expected[book]).hexdigest())
 
         def read_part(rid,kind):

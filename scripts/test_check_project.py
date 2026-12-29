@@ -81,6 +81,9 @@ class ProjectTests(unittest.TestCase):
         data.write_bytes(b'cat,x,y\nA,1,1\nB,2,2\n')
         checker.charts([(self.chapter, text.replace('"values"', '"relative_percent"'))])
         self.assertEqual(checker.issues, [])
+        checker.charts([(self.chapter, text.replace('"style":"mono"',
+                        '"style":"print","colors":["#704020","#714121"]'))])
+        self.assertEqual([issue['code'] for issue in checker.issues], ['chart-gray'])
 
     def test_viewer_advice_is_read_only_and_skips_isolated_stage(self):
         from build_index import viewer_template

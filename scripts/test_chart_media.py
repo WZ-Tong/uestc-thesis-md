@@ -1,5 +1,7 @@
 """Offline DOCX integration tests for Markdown tables and direct chart sources."""
 from hashlib import sha256
+import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -17,14 +19,16 @@ from word_parts import WQ as W, R, WP, child, paragraph, text
 SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="80mm" height="40mm" viewBox="0 0 80 40">'
        '<rect width="80" height="40" fill="#FFFFFF"/></svg>')
 ORDINARY = SVG.replace("<rect", "<desc>普通图形，无数据源</desc><rect")
-TABLE = """**表1-1　示例数据**
+KINDS = ('column','bar','line','area','stacked_column','stacked_bar','pie','doughnut','scatter')
+BOTH_MODES = ('column','bar','line','area')
+TABLE = """**表1-1　图书馆借阅记录**
 
-| 类别 | 长度 | 面积 |
+| 类别 | 借出 | 归还 |
 | --- | ---: | ---: |
-| 起点 | 100 | 80 |
-| 方案甲 | 90 | 78 |
-| 方案乙 | 105 | 73 |"""
-MARKER = ('<!-- 图表：{"table":"表1-1","category":"类别","series":["长度","面积"],'
+| 周一 | 100 | 80 |
+| 周二 | 90 | 78 |
+| 周三 | 105 | 73 |"""
+MARKER = ('<!-- 图表：{"table":"表1-1","category":"类别","series":["借出","归还"],'
           '"axis_title":"相对变化率（%）","mode":"relative_percent","style":"print"} -->')
 DOC = 'word/document.xml'
 RELS = 'word/_rels/document.xml.rels'
@@ -43,11 +47,19 @@ class NativeChartTests(unittest.TestCase):
         self.config = dict(image_max_mm=[150, 130])
         self.parts = self.fixture((None,"svg"))
 
-    def fixture(self, assets, mode='relative_percent', chart_kind=None, style='print'):
+    def fixture(self, assets, mode='relative_percent', chart_kind=None, style='print', options=None):
         pkg = Package("示例")
         doc = ET.Element(W+'document')
         body = child(doc, 'body')
-        md = [TABLE]
+        labels=['周一','周二','周三']
+        table=TABLE
+        if chart_kind=='scatter':
+            # A repeated, negative X coordinate must survive as a number, not a category.
+            labels=['-2.5','1.25','-2.5']
+            table=table.replace('类别','气温（℃）')
+            for day,x in zip(('周一','周二','周三'),labels):
+                table=table.replace(day,x)
+        md = [table]
         filenames = []
         for i,kind in enumerate(assets, 1):
             path = self.root/f'figure{i}.{kind or "svg"}'
@@ -55,16 +67,27 @@ class NativeChartTests(unittest.TestCase):
             marker = MARKER.replace('relative_percent',mode).replace('"print"',f'"{style}"')
             if chart_kind:
                 marker = marker.replace('"style":',f'"kind":"{chart_kind}","style":')
+            if mode=='values':
+                marker=marker.replace('相对变化率（%）','图书馆借阅量（册）')
+            if chart_kind in ('pie','doughnut'):
+                marker=marker.replace('["借出","归还"]','["借出"]')
+            category='气温（℃）' if chart_kind=='scatter' else '类别'
+            marker=marker.replace('类别',category)
             if kind == 'csv':
-                path.write_text('类别,长度,面积\n起点,100,80\n方案甲,90,78\n', encoding='utf8')
+                path.write_text(f'{category},借出,归还\n{labels[0]},100,80\n{labels[1]},90,78\n', encoding='utf8')
             elif kind == 'xlsx':
-                spec = dict(mode='values',style='mono',axis_title='长度和面积',categories=['起点','方案甲'],
-                            series=[dict(name='长度',values=[100,90]),dict(name='面积',values=[80,78])])
+                spec = dict(mode='values',style='mono',axis_title='图书馆借阅量（册）',categories=labels[:2],
+                            series=[dict(name='借出',values=[100,90]),dict(name='归还',values=[80,78])])
+                if chart_kind=='scatter':
+                    spec.update(kind='scatter',x_title=category)
                 path.write_bytes(chart_parts(spec,2)[BOOK])
             else:
                 path.write_text(SVG if kind else ORDINARY, encoding='utf8')
             if kind != 'svg':
                 marker = marker.replace('"table":"表1-1",','')
+            if options:
+                cfg=json.loads(marker[marker.index('{'):marker.rindex('}')+1])
+                marker='<!-- 图表：'+json.dumps({**cfg,**options},ensure_ascii=False)+' -->'
             md.append((marker+'\n' if kind else '')+f'![图1-{i}　示例{i}]({path.name})')
         self.md = '\n\n'.join(md)
         self.source.write_text(self.md, encoding='utf8')
@@ -162,7 +185,7 @@ class NativeChartTests(unittest.TestCase):
         reduced = self.inspect(self.fixture(('csv','xlsx')))
         self.assertEqual(reduced['errors'], [])
         self.assertEqual([(r['width_mm'],r['height_mm']) for r in reduced['images']], [(75,39)]*2)
-        (self.root/'figure1.csv').write_text('类别,长度,面积\n甲,100,80\n乙,85,79\n', encoding='utf8')
+        (self.root/'figure1.csv').write_text('类别,借出,归还\n甲,100,80\n乙,85,79\n', encoding='utf8')
         self.config['image_max_mm'] = [150,130]
         self.assertTrue(self.inspect(parts)['errors'])
 
@@ -174,15 +197,15 @@ class NativeChartTests(unittest.TestCase):
                 chart_specs(f'<!-- 分图 F1-1 rows=1,1 -->\n![（a）甲](a.{ext})\n![（b）乙](b.svg)\n**图1-1　比较**')
 
     def test_reading_copy_chart_dependency_scope(self):
-        for kind in ('column','line','bar'):
-            for mode in ('relative_percent','values'):
+        for kind in KINDS:
+            for mode in (('relative_percent','values') if kind in BOTH_MODES else ('values',)):
                 for style in ('mono','print'):
                     with self.subTest(kind=kind,mode=mode,style=style):
-                        source = self.fixture((None,'svg'),mode,kind,style)
+                        source = self.fixture(('svg','svg'),mode,kind,style)
                         self.assertEqual(self.inspect(source)['errors'],[])
                         self.check_chart_copy(source,kind,mode)
 
-    def check_chart_copy(self, source, kind, mode):
+    def check_chart_copy(self, source, kind, mode, visual_edits=()):
         from io import BytesIO
         from reading_copy import transform, ReadingError, CONTENT, xml, parse, text as visible
         from test_reading_copy import fixture
@@ -220,11 +243,24 @@ class NativeChartTests(unittest.TestCase):
                         self.assertEqual(z.read(key),parts[key])
                 self.assertEqual(b'rChart2' in z.read(RELS),retained)
                 self.assertEqual(BOOK.encode() in z.read(CONTENT),retained)
-        if kind=='line':
-            altered=parts[MAIN].replace(b'<c:smooth val="0"', b'<c:smooth val="1"')
-        else:
+        for edit in visual_edits:
+            self.assertNotEqual(edit,parts[MAIN])
+            self.assertTrue(self.inspect({**source,MAIN:edit})['errors'])
+            with self.assertRaises(ReadingError):
+                transform(archive({**parts,MAIN:edit}),['appendices'])
+        if kind in ('line','area'):
+            altered=parts[MAIN].replace(b'<c:grouping val="standard"', b'<c:grouping val="stacked"')
+        elif kind.startswith('stacked_'):
+            altered=parts[MAIN].replace(b'<c:grouping val="stacked"', b'<c:grouping val="clustered"')
+        elif kind in ('pie','doughnut'):
+            altered=parts[MAIN].replace(b'<c:dPt>', b'<c:dPt><c:explosion val="90"/>',1)
+        elif kind=='scatter':
+            altered=parts[MAIN].replace(b'<c:v>-2.5</c:v>', b'<c:v>2.5</c:v>',1)
+        elif kind in ('column','bar'):
             before,after=(b'col',b'bar') if kind=='column' else (b'bar',b'col')
             altered=parts[MAIN].replace(b'<c:barDir val="'+before+b'"',b'<c:barDir val="'+after+b'"')
+        else:
+            self.fail('unsupported test chart')
         self.assertNotEqual(altered,parts[MAIN])
         self.assertTrue(self.inspect({**source,MAIN:altered})['errors'])
         first,wrong=(b'3',b'2') if mode=='relative_percent' else (b'2',b'3')
@@ -235,10 +271,72 @@ class NativeChartTests(unittest.TestCase):
             with self.assertRaises(ReadingError):
                 transform(archive({**parts,key:data}),['appendices'])
 
+    def test_visual_styles_remain_bound_to_chart_and_workbook(self):
+        from word_chart import read_options
+        for kind in KINDS:
+            filled=kind not in ('line','scatter')
+            colors=['#123c57','#6ba167','#db8b44'][:3 if kind in ('pie','doughnut') else 2]
+            options=dict(colors=colors,patterns=filled)
+            with self.subTest(kind=kind):
+                source=self.fixture(('svg','svg'),'values',kind,options=options)
+                self.assertEqual(self.inspect(source)['errors'],[])
+                raw=source[MAIN]
+                plot=ET.fromstring(raw)
+                self.assertEqual(read_options(plot),
+                                 dict(style='print',colors=[s.upper() for s in colors],patterns=filled))
+                edits=[raw.replace(b'val="123C57"',b'val="998877"'),
+                       raw.replace(b'<c:legendPos val="b"',b'<c:legendPos val="t"'),
+                       raw.replace('借出'.encode(),'续借'.encode(),1)]
+                if filled:
+                    edits.append(re.sub(br'<a:pattFill prst="[^"]+"',b'<a:pattFill prst="pct95"',raw,count=1))
+                else:
+                    edits.append(re.sub(br'<c:symbol val="[^"]+"',b'<c:symbol val="star"',raw,count=1))
+                    if kind=='line':
+                        edits.append(re.sub(br'<a:prstDash val="[^"]+"',b'<a:prstDash val="sysDot"',raw,count=1))
+                self.check_chart_copy(source,kind,'values',edits)
+
+    def test_custom_gray_and_source_style_mismatch(self):
+        from io import BytesIO
+        from media_audit import chart_ranges
+        from word_chart import read_options
+        options=dict(colors=['#121212','#888888'])
+        source=self.fixture(('csv','xlsx'),'values','bar','mono',options)
+        self.assertEqual(self.inspect(source)['errors'],[])
+        plot=ET.fromstring(source[MAIN])
+        self.assertEqual(read_options(plot),dict(style='mono',**options))
+        self.assertEqual(len(plot.findall('.//{*}ser/{*}spPr/{*}pattFill')),2)
+        spec=chart_specs(self.md,base=self.root)['1-2']
+        with ZipFile(BytesIO(source[BOOK])) as book:
+            sheet=ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+        for changes in [dict(style='print'),dict(colors=['#171717','#888888']),dict(patterns=True)]:
+            with self.assertRaises(ValueError):
+                chart_ranges(plot,sheet,dict(spec,**changes))
+        for needle in ['.//{*}tx/{*}strRef/{*}f','.//{*}tx/{*}strRef/{*}strCache/{*}pt/{*}v']:
+            bad=ET.fromstring(source[MAIN])
+            bad.find(needle).text='续借'
+            with self.assertRaises(ValueError):
+                chart_ranges(bad,sheet,spec)
+        self.md=self.md.replace('#121212','#171717')
+        self.assertTrue(self.inspect(source)['errors'])
+
+    def test_print_contrast_warnings(self):
+        from word_chart import color_warnings
+        for kind in ('column','line','scatter'):
+            options=dict(colors=['#EEEEEE','#F6F6F6'])
+            source=self.fixture(('csv','xlsx'),'values',kind,options=options)
+            report=self.inspect(source)
+            self.assertEqual(report['errors'],[])
+            spec=chart_specs(self.md,base=self.root)['1-2']
+            warnings=report['images'][1]['color_warnings']
+            self.assertEqual(warnings,color_warnings(spec))
+            self.assertTrue(all(set(w)=={'first','second','gap'} for w in warnings))
+            self.assertIn({'first':1,'second':2,'gap':8},warnings)
+            self.assertTrue(any(0 in (w['first'],w['second']) for w in warnings))
+
     def test_chart_type_and_direction_are_source_bound(self):
         from io import BytesIO
         from media_audit import chart_ranges
-        for kind in ('column','bar','line'):
+        for kind in KINDS:
             parts=self.fixture(('csv','xlsx'),mode='values',chart_kind=kind)
             self.assertEqual(self.inspect(parts)['errors'],[])
             spec=chart_specs(self.md,base=self.root)['1-2']
@@ -246,13 +344,54 @@ class NativeChartTests(unittest.TestCase):
             with ZipFile(BytesIO(parts[BOOK])) as book:
                 sheet=ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
             plot=ET.fromstring(parts[MAIN])
-            for other in {'column','bar','line'}-{kind}:
+            for other in set(KINDS)-{kind}:
                 with self.assertRaises(ValueError):
                     chart_ranges(plot,sheet,dict(spec,kind=other))
             area=plot.find('.//{*}plotArea')
             ET.SubElement(area,'{'+CHART+'}lineChart')
             with self.assertRaises(ValueError):
                 chart_ranges(plot,sheet,spec)
+
+    def test_scatter_axes_and_cached_coordinates(self):
+        from io import BytesIO
+        from media_audit import chart_ranges
+        parts=self.fixture(('svg','svg'),mode='values',chart_kind='scatter')
+        spec=chart_specs(self.md,base=self.root)['1-2']
+        self.assertEqual(spec['categories'],['-2.5','1.25','-2.5'])
+        self.assertEqual(spec['x_title'],'气温（℃）')
+        with ZipFile(BytesIO(parts[BOOK])) as book:
+            data=book.read('xl/worksheets/sheet1.xml')
+        sheet=ET.fromstring(data)
+        plot=ET.fromstring(parts[MAIN])
+        self.assertEqual(len(plot.findall('.//{*}valAx')),2)
+        self.assertEqual(len(plot.findall('.//{*}xVal/{*}numRef')),2)
+        self.assertEqual(len(plot.findall('.//{*}yVal/{*}numRef')),2)
+        self.assertEqual(sheet.find(".//{*}c[@r='A2']/{*}v").text,'-2.5')
+        for tag in ('xVal','yVal'):
+            for child_tag in ('f','numCache/{*}pt/{*}v'):
+                bad=ET.fromstring(parts[MAIN])
+                bad.find('.//{*}'+tag+'/{*}numRef/{*}'+child_tag).text='0'
+                with self.assertRaises(ValueError):
+                    chart_ranges(bad,sheet,spec)
+        for cell in ("A1","A2"):
+            changed=ET.fromstring(data)
+            target=changed.find(".//{*}c[@r='"+cell+"']")
+            target.find('{*}is/{*}t' if cell=='A1' else '{*}v').text='0'
+            with self.assertRaises(ValueError):
+                chart_ranges(plot,changed,spec)
+        with self.assertRaises(ValueError):
+            chart_ranges(plot,sheet,dict(spec,x_title='湿度（%）'))
+
+    def test_circular_charts_are_single_series_with_nonnegative_shares(self):
+        for kind in ('pie','doughnut'):
+            self.fixture(('svg','svg'),mode='values',chart_kind=kind)
+            for bad in [self.md.replace('["借出"]','["借出","归还"]'),
+                        self.md.replace('100 |','-1 |'),
+                        self.md.replace('100 |','0 |').replace('90 |','0 |').replace('105 |','0 |'),
+                        self.md.replace('"values"','"relative_percent"')]:
+                self.assertNotEqual(self.md,bad)
+                with self.assertRaises(ValueError):
+                    chart_specs(bad,base=self.root)
 
     def test_without_charts(self):
         report = self.inspect(self.fixture((None,)))

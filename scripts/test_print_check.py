@@ -59,6 +59,11 @@ class PrintCheckTests(unittest.TestCase):
         self.assertEqual(report["items"][0]["group"], "chart")
         self.assertEqual(report["colors"], {})
         self.assertIn("内嵌图表", pc.describe(report))
+        self.row["color_warnings"] = [dict(first=1, second=2, gap=7)]
+        flagged = self.run_check()
+        self.assertEqual(flagged["priority"], 1)
+        self.assertIn("1与2差7", pc.describe(flagged))
+        self.assertTrue(flagged["ok"])
         self.row["sha256"] = "0"*64
         self.assertFalse(self.run_check()["ok"])
 

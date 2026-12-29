@@ -195,7 +195,14 @@ def analyze(folder, row, args):
     mm = row["width_mm"], row["height_mm"]
     require(all(type(n) in (int, float) and .01 <= n <= 2000 for n in mm))
     if row.get("native_chart") is True:
-        return dict(native_chart=True, format=name.suffix.lower()[1:], issues=[],
+        pairs = row.get("color_warnings", [])
+        require(isinstance(pairs, list) and all(isinstance(pair, dict)
+                and set(pair) == {"first", "second", "gap"}
+                and all(type(v) is int and 0 <= v <= 100000 for v in pair.values())
+                and pair["gap"] < 25 for pair in pairs))
+        return dict(native_chart=True, format=name.suffix.lower()[1:],
+                    issues=["low_gray_contrast"] if pairs else [],
+                    color_warnings=pairs, palette_checked="color_warnings" in row,
                     width_mm=mm[0], height_mm=mm[1], dpi=None)
     require(name.suffix.lower() not in (".csv", ".xlsx"))
     crop = row.get("crop") or {}
@@ -250,7 +257,7 @@ def check(args):
         except (OSError, Refusal, ValueError, TypeError, AttributeError, KeyError, OverflowError):
             metrics = dict(error="missing_invalid_or_unsupported")
         issues = metrics.get("issues", [])
-        group = ("unavailable" if "error" in metrics else "chart" if metrics.get("native_chart")
+        group = ("unavailable" if "error" in metrics else "chart" if metrics.get("native_chart") and not issues
                  else "unflagged" if not issues else
                  "fine_only" if issues == ["fine_lines"] else "priority")
         items.append(dict(item=label, file=source, group=group, **metrics))
@@ -269,13 +276,21 @@ def check(args):
 
 ORDER = ("low_gray_contrast", "low_dpi", "uniform", "margin", "fine_lines")
 GROUPS = (("priority", "优先复核"), ("unavailable", "无法检查"),
-          ("chart", "内嵌图表（仅核对来源指纹与尺寸）"),
+          ("chart", "内嵌图表（来源指纹、尺寸与构建时的配色提示）"),
           ("fine_only", "仅细线提示，建议抽查"), ("unflagged", "未触发阈值"))
 
 
 def evidence(item, limits):
     if item.get("native_chart"):
-        return "图例、标尺与灰阶效果需在Word中复核"
+        note = "图例、填充纹理和线型仍需在Word中复核"
+        if item.get("color_warnings"):
+            def label(n):
+                return str(n) if n else "白底"
+            pairs = "、".join(f"{label(p['first'])}与{label(p['second'])}差{p['gap']}"
+                            for p in item['color_warnings'][:6])
+            return "图例序号间的灰阶差小于25（构建时检查） " + pairs + "。" + note
+        return ("构建时未发现灰阶差小于25的配色。" if item.get("palette_checked")
+                else "旧回执未记录配色检查。") + note
     if "error" in item:
         return {"fingerprint_mismatch": "原图指纹与回执不符",
                 "install_pillow_and_numpy": "缺少 Pillow 或 NumPy"}.get(item["error"], "原图缺失、路径异常或格式不支持")

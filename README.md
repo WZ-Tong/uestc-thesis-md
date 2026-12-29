@@ -65,6 +65,28 @@ Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核
 
 [![三线表、行内公式、Word 原生分式与右侧编号](assets/screenshots/word-table-equation.png)](assets/screenshots/word-table-equation.png)
 
+## 可编辑的 Word 图表
+
+下列截图来自一份独立的虚构图书馆样稿。点击图片查看大图。每张图都可在 Word 中用“编辑数据”打开内嵌工作簿。源稿支持 [CSV、XLSX 和 Markdown 表格](references/figures.md#word内嵌图表)，可选彩色或灰阶样式。
+
+| 簇状柱形图 · 相对变化 | 簇状条形图 · 分类比较 | 折线图 · 有序变化 |
+| :---: | :---: | :---: |
+| [![簇状柱形图的 Word 截图](assets/screenshots/chart-column.png)](assets/screenshots/chart-column.png) | [![簇状条形图的 Word 截图](assets/screenshots/chart-bar.png)](assets/screenshots/chart-bar.png) | [![折线图的 Word 截图](assets/screenshots/chart-line.png)](assets/screenshots/chart-line.png) |
+| **堆积柱形图 · 比较总量** | **堆积条形图 · 比较构成** | **面积图 · 展示数量变化** |
+| [![堆积柱形图的 Word 截图](assets/screenshots/chart-stacked-column.png)](assets/screenshots/chart-stacked-column.png) | [![堆积条形图的 Word 截图](assets/screenshots/chart-stacked-bar.png)](assets/screenshots/chart-stacked-bar.png) | [![面积图的 Word 截图](assets/screenshots/chart-area.png)](assets/screenshots/chart-area.png) |
+| **饼图 · 份额** | **圆环图 · 占比** | **散点图 · 两个数值变量** |
+| [![饼图的 Word 截图](assets/screenshots/chart-pie.png)](assets/screenshots/chart-pie.png) | [![圆环图的 Word 截图](assets/screenshots/chart-doughnut.png)](assets/screenshots/chart-doughnut.png) | [![散点图的 Word 截图](assets/screenshots/chart-scatter.png)](assets/screenshots/chart-scatter.png) |
+
+[查看示例数据与 Markdown](assets/demo/charts/README.md) · [选择图表类型](references/figures.md#word内嵌图表)
+
+变化率图把基准行留在工作簿中，横轴只列比较项。检查器会提示全零的分类或系列，保留有效零值。
+
+**黑白打印对照**　折线用不同点形和线型，堆积柱和扇区用纹理区分类别。可在单图标记中自定义配色。印前检查会提示转成灰度后过于接近的颜色，实际效果还取决于打印机和缩放比例。
+
+| 点形与线型 | 堆积填充 | 扇区填充 |
+| :---: | :---: | :---: |
+| [![黑白折线图](assets/screenshots/chart-line-mono.png)](assets/screenshots/chart-line-mono.png) | [![黑白堆积柱形图](assets/screenshots/chart-stacked-column-mono.png)](assets/screenshots/chart-stacked-column-mono.png) | [![黑白饼图](assets/screenshots/chart-pie-mono.png)](assets/screenshots/chart-pie-mono.png) |
+
 ## 从扉页到附录
 
 <details>
