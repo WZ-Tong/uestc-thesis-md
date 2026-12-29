@@ -11,6 +11,7 @@ from urllib.parse import unquote
 if __name__ == '__main__':
     sys.dont_write_bytecode = True
 
+import word_config as wc
 import editions
 import labels
 import panel_schema
@@ -92,8 +93,20 @@ class Check:
             return
         self.inputs.add(self.config)
         if self.protection and isinstance(cfg.get("cover"), dict) and any(cfg["cover"].values()):
-            self.report(self.config, line_at(cfgtext, '"cover"'), "public-cover",
+            self.report(self.config, line_at(cfgtext, "cover"), "public-cover",
                         "Git 稿封面字段未留空。请先核对脱敏范围，将个人信息留在作者本机档案中。", True)
+        if self.protection and "preset" not in cfg:
+            self.report(self.config, 1, "word-config-legacy",
+                        "此稿沿用旧版完整 Word 配置。可迁移为引用技能预设的精简配置。", True)
+        try:
+            dependencies = wc.dependencies(cfg)
+            self.inputs.update(self.root / relative(name) for name in dependencies)
+            width_file = cfg.get("column_widths_file")
+            cfg = wc.expand(cfg, self.root)
+        except BAD + (TypeError, KeyError):
+            self.report(self.config, 1, "word-config",
+                        "请核对 Word 预设及分离的列宽、分节检查文件路径和内容。")
+            return
         if cfg['paths'].get('project_root', '.') not in ('.','./'):
             self.report(self.config,line_at(cfgtext,'project_root'),'project-root',
                         '工程根须为配置所在目录，请检查 paths.project_root')
@@ -174,7 +187,9 @@ class Check:
         try:
             labels.widths(cfg.get("column_widths", {}), self.index.numbers, True)
         except ValueError:
-            self.report(self.config, line_at(cfgtext, 'column_widths'), 'width-label', '核对表格列宽的标识和对应题注')
+            location = self.root / relative(width_file) if width_file else self.config
+            self.report(location, 1 if width_file else line_at(cfgtext, 'column_widths'),
+                        'width-label', '核对表格列宽的标识和对应题注')
         for kind, path, item, text in loaded:
             if kind in labels.KINDS:
                 text = self.index.render(text, path)

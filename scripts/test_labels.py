@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 from io import StringIO
 import json
+import word_config as wc
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -124,7 +125,7 @@ class ProjectTests(unittest.TestCase):
         numeric = src.render(text).replace("对照样品记录", "图1-1、1-2，对照样品记录")
         self.chapter.write_bytes(numeric.replace("\n","\r\n").encode("utf-8-sig"))
         self.notes.write_text(json.dumps(src.records(json.loads(self.notes.read_bytes()))), "utf8")
-        cfg = json.loads(self.config.read_bytes())
+        cfg = wc.load(self.config)
         cfg["column_widths"] = {"表1-1":[55,95]}
         self.config.write_text(json.dumps(cfg,ensure_ascii=False), "utf8")
 
@@ -144,15 +145,37 @@ class ProjectTests(unittest.TestCase):
         current = chapter_stats.report(self.manifest)
         for key in stats.keys()-{"source_sha256"}:
             self.assertEqual(stats[key], current[key])
-        cfg = json.loads(self.config.read_bytes())
+        cfg = wc.load(self.config)
         assembly = self.root/"assembly.json"
         assembly.write_text(json.dumps(after), "utf8")
         bind_widths(cfg, self.draft, assembly)
         self.assertEqual(cfg["column_widths"], {"表1-1":[55,95]})
         self.draft.write_text("stale", "utf8")
         with self.assertRaisesRegex(ValueError, "指纹"):
-            bind_widths(json.loads(self.config.read_bytes()), self.draft, assembly)
+            bind_widths(wc.load(self.config), self.draft, assembly)
         self.assertTrue(Check(self.manifest).result(False)["ok"])
+
+    def test_external_widths_round_trip(self):
+        self.numeric()
+        cfg = wc.load(self.config)
+        cfg["structural_sections"] = [{"chapter":1, "titles":["示例"]}]
+        for name, value in wc.split(cfg).items():
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(value), "utf8")
+        before = self.compile()
+        widths = self.root / "source/table-widths.json"
+        rules = self.root / "source/section-checks.json"
+        originals = {p:p.read_bytes() for p in (self.config, widths, rules)}
+        result = migrate(self.manifest, self.notes)
+        self.assertIn("source/table-widths.json", result["files"])
+        self.assertEqual(originals, {p:p.read_bytes() for p in originals})
+        migrate(self.manifest, self.notes, True)
+        self.assertEqual(self.compile(check=True)["sha256"], before["sha256"])
+        self.assertNotEqual(widths.read_bytes(), originals[widths])
+        for p in (self.config, rules):
+            self.assertEqual(p.read_bytes(), originals[p])
+        self.assertEqual(wc.load(self.config)["column_widths"], json.loads(widths.read_bytes()))
 
     def test_failed_replace_rolls_back(self):
         self.numeric()

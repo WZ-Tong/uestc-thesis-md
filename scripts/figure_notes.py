@@ -3,6 +3,7 @@ from pathlib import Path
 from collections import OrderedDict
 import argparse
 import json
+import word_config as wc
 import os
 import re
 import shutil
@@ -119,7 +120,7 @@ def main():
     a=cli.parse_args()
     from assemble_md import resolve,read
     manifest=json.loads(read(a.manifest));root=a.manifest.resolve().parent
-    cfg=json.loads(read(resolve(root,manifest['config'])))
+    cfg=wc.load(resolve(root,manifest['config']))
     draft=resolve(root,cfg['paths']['draft'])
     records=json.loads(read(a.notes),object_pairs_hook=unique)
     if not isinstance(records,dict):

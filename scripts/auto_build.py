@@ -14,6 +14,7 @@ SCRIPT = Path(__file__).resolve(strict=True)
 if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(SCRIPT.parent))
 
+import word_config as wc
 from private_export import Refusal, decode, explicit, ordinary, read, require
 from project import SKILL, repository
 
@@ -107,7 +108,7 @@ def enable(root, mode="word"):
         return
     manifest = decode(read(root / "manifest.json", private=True))
     require(manifest["config"] == "word_config.json", "请核对本机论文仓库及公开配置。")
-    cfg = decode(read(root / "word_config.json", private=True))
+    cfg = wc.load(root / "word_config.json")
     require(not any(cfg["cover"].values()), "仅为已脱敏且封面字段留空的可信稿件开启自动构建。")
     data = hook_bytes(root, mode)
     path.parent.mkdir(exist_ok=True)

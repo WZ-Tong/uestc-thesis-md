@@ -3,6 +3,7 @@ from argparse import ArgumentParser
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import shutil
@@ -37,7 +38,7 @@ class DocxNameTests(unittest.TestCase):
         self.man = self.root / "manifest.json"
         self.source = json.loads(self.man.read_bytes())
         self.config = self.root / self.source["config"]
-        self.cfg = json.loads(self.config.read_bytes())
+        self.cfg = wc.load(self.config)
         self.cfg["paths"]["docx"] = PATTERN
         self.config.write_bytes(private_export.encode(self.cfg))
         self.title = self.root / self.source["title"]
@@ -101,6 +102,33 @@ class DocxNameTests(unittest.TestCase):
                 build_word.main()
         self.assertIn("已存在", err.getvalue())
         self.assertEqual(dest.read_bytes(), b"keep")
+
+    def test_externally_configured_reports_and_fingerprints(self):
+        self.cfg["column_widths"] = {"主要符号表": [1, 2]}
+        self.cfg["structural_sections"] = [{"chapter":1, "titles":["示例"]}]
+        for name, value in wc.split(self.cfg).items():
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(private_export.encode(value))
+        config = self.config.read_bytes()
+        draft = self.root / self.cfg["paths"]["draft"]
+        shutil.copyfile(self.title, draft)
+        args = ["tool", "--config", str(self.config)]
+        with patch.object(sys, "argv", args):
+            audit, _ = audit_word.cli_inputs(ArgumentParser(), True)
+        effective = wc.fingerprint(build_word.load_config(self.config)[1])
+        self.assertEqual(effective, audit.effective_config_sha256)
+        widths = self.root / "source/table-widths.json"
+        rules = self.root / "source/section-checks.json"
+        for flag, path in (("--json", widths), ("--page-cache", rules)):
+            before = path.read_bytes()
+            with patch.object(sys, "argv", args + [flag, str(path)]), redirect_stderr(StringIO()):
+                with self.assertRaises(SystemExit):
+                    build_word.main()
+            self.assertEqual(path.read_bytes(), before)
+        widths.write_text(json.dumps({"主要符号表": [1, 3]}), "utf8")
+        self.assertEqual(config, self.config.read_bytes())
+        self.assertNotEqual(effective, wc.fingerprint(build_word.load_config(self.config)[1]))
 
     def test_standalone_commands_respect_actual_draft(self):
         draft = self.root / "another.md"

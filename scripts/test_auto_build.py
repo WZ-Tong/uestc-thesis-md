@@ -8,6 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
+import word_config as wc
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -140,10 +142,20 @@ class HookTests(unittest.TestCase):
         self.cli("enable", ok=False)
         self.assertFalse(list(outside.iterdir()))
 
-    def test_unsafe_author_fields(self):
+    def test_enable_requires_safe_configuration_dependencies(self):
         self.init()
         cfg = self.root / "word_config.json"
         data = json.loads(cfg.read_bytes())
+        for path in ("profile.json", "source/table-widths.json"):
+            data["column_widths_file"] = path
+            cfg.write_text(json.dumps(data))
+            self.cli("enable", ok=False)
+            self.assertFalse(self.hook.exists())
+
+    def test_unsafe_author_fields(self):
+        self.init()
+        cfg = self.root / "word_config.json"
+        data = wc.load(cfg)
         data["cover"]["author"] = "SyntheticAuthor"
         cfg.write_text(json.dumps(data))
         self.assertNotIn("SyntheticAuthor", self.cli("enable", ok=False)["reason"])

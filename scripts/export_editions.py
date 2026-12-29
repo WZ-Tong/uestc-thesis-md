@@ -4,6 +4,7 @@ import argparse
 from contextlib import nullcontext
 from hashlib import sha256
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import re
@@ -140,6 +141,9 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
             ==build['markdown_sha256'],'合稿摘要不一致')
     require(check['parts']==build['parts'] and digest(cfg_file)==build['config_sha256']==check['config_sha256']
             ==audit['config_sha256'],'配置或部件核对失败')
+    effective = wc.fingerprint(dict(cfg, figure_crops=load_crops(cfg_file, cfg)))
+    require(effective==build['effective_config_sha256']==check['effective_config_sha256']
+            ==audit['effective_config_sha256'],'展开后的版式、列宽、结构检查或裁边设置不一致')
     require(build['pagination']['status']=='disabled' and not build['fields'].get('PAGEREF'),'出现历史页码')
     require(checked['citation_number_by_label']==build['endnote_mapping']
             =={c['key']:c['number'] for c in audit['citations']},'文献首引编号不一致')
@@ -171,7 +175,7 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
     summary={
         'ok':True,'edition':name,'include_appendices':include,
         'draft':spec['draft'],'docx':spec['docx'],'draft_sha256':digest(draft),'docx_sha256':digest(docx),
-        'manifest_sha256':digest(manifest),'config_sha256':digest(cfg_file),
+        'manifest_sha256':digest(manifest),'config_sha256':digest(cfg_file),'effective_config_sha256':effective,
         'scope':'离线文档结构、原文与原图核对。未进行分页、渲染、打印或域刷新。',
         'title_counts':audit['title_counts'],'body_sections':checked['body_sections'],
         'prose_han':body['prose_han'],'abstracts':checked['abstracts'],
@@ -230,7 +234,7 @@ def export(args):
         return data
 
     cfg_file = resolve(root, source['config'])
-    cfg = load(cfg_file)
+    cfg = wc.load(cfg_file)
     specs = profiles(source, cfg, root=root)
     if args.stats_dir:
         dest = chapter_stats.preflight(root, args.stats_dir, source, cfg)

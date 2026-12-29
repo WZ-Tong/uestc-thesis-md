@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
+import word_config as wc
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -40,7 +41,7 @@ class LibraryTests(unittest.TestCase):
         shutil.copytree(STARTER,self.root)
         self.manifest = self.root/"manifest.json"
         self.source = json.loads(self.manifest.read_bytes())
-        self.cfg = json.loads((self.root/self.source["config"]).read_bytes())
+        self.cfg = wc.load(self.root / self.source["config"])
         self.path = self.root/self.source["references_library"]
         self.data = json.loads(self.path.read_bytes())
         self.main = self.root/"chapters/ch01.md"

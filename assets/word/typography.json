@@ -1,0 +1,321 @@
+{
+  "typography": {
+    "latin": "Times New Roman",
+    "east_asia": "宋体",
+    "math": "Cambria Math",
+    "size_half_pt": 24,
+    "header_rule_eighth_pt": 6,
+    "paragraph_defaults": {
+      "name": null,
+      "fs": 24,
+      "align": "both",
+      "before": 0,
+      "after": 0,
+      "heading": false,
+      "indent": 0,
+      "level": null,
+      "east": "宋体",
+      "single": false,
+      "keep": false,
+      "lines": false,
+      "tabs": null,
+      "left": 0,
+      "hanging": 0,
+      "bold": false,
+      "break_word": false
+    },
+    "paragraph_styles": {
+      "Normal": {
+        "indent": 2
+      },
+      "Heading1": {
+        "name": "heading 1",
+        "fs": 30,
+        "align": "center",
+        "before": 24,
+        "after": 18,
+        "heading": true,
+        "level": 0,
+        "east": "黑体"
+      },
+      "Heading2": {
+        "name": "heading 2",
+        "fs": 28,
+        "align": "left",
+        "before": 18,
+        "after": 6,
+        "heading": true,
+        "level": 1,
+        "east": "黑体"
+      },
+      "Heading3": {
+        "name": "heading 3",
+        "fs": 28,
+        "align": "left",
+        "before": 12,
+        "after": 6,
+        "heading": true,
+        "level": 2,
+        "east": "黑体"
+      },
+      "Heading4": {
+        "name": "heading 4",
+        "align": "left",
+        "before": 12,
+        "after": 6,
+        "heading": true,
+        "level": 3,
+        "east": "黑体"
+      },
+      "FrontTitle": {
+        "name": "前置标题",
+        "fs": 30,
+        "align": "center",
+        "before": 24,
+        "after": 18,
+        "heading": true,
+        "east": "黑体"
+      },
+      "Header": {
+        "name": "header",
+        "fs": 21,
+        "align": "center"
+      },
+      "Footer": {
+        "name": "footer",
+        "fs": 18,
+        "align": "center"
+      },
+      "AbstractZH": {
+        "name": "中文摘要正文",
+        "indent": 2
+      },
+      "AbstractEN": {
+        "name": "英文摘要正文",
+        "indent": 2
+      },
+      "KeyZH": {
+        "name": "中文关键词",
+        "align": "left",
+        "before": 20,
+        "lines": true,
+        "tabs": [
+          {
+            "val": "left",
+            "pos": 960
+          }
+        ],
+        "left": 960,
+        "hanging": 960
+      },
+      "KeyEN": {
+        "name": "英文关键词",
+        "align": "left",
+        "before": 20,
+        "lines": true,
+        "tabs": [
+          {
+            "val": "left",
+            "pos": 1220
+          }
+        ],
+        "left": 1220,
+        "hanging": 1220
+      },
+      "AppendixBody": {
+        "name": "附录正文",
+        "fs": 21,
+        "indent": 2
+      },
+      "ReviewStub": {
+        "name": "待补内容",
+        "fs": 21,
+        "align": "left",
+        "before": 6,
+        "after": 6
+      },
+      "PlainBlock": {
+        "name": "命令示例",
+        "fs": 21,
+        "align": "left",
+        "single": true
+      },
+      "FigurePlaceholder": {
+        "name": "图片占位",
+        "fs": 21,
+        "align": "center",
+        "before": 6,
+        "single": true,
+        "keep": true,
+        "lines": true
+      },
+      "FigurePanel": {
+        "name": "分图图件",
+        "fs": 4,
+        "align": "center",
+        "before": 5,
+        "single": true,
+        "keep": true,
+        "lines": true
+      },
+      "PanelPending": {
+        "name": "分图待补",
+        "fs": 21,
+        "align": "center",
+        "before": 5,
+        "single": true,
+        "keep": true,
+        "lines": true
+      },
+      "PanelCaption": {
+        "name": "分图题",
+        "fs": 21,
+        "align": "center",
+        "before": 2,
+        "single": true,
+        "keep": true,
+        "lines": true
+      },
+      "FigureCaption": {
+        "name": "图题",
+        "fs": 21,
+        "align": "center",
+        "before": 6,
+        "after": 12,
+        "single": true,
+        "lines": true
+      },
+      "TableCaption": {
+        "name": "表题",
+        "fs": 21,
+        "align": "center",
+        "before": 12,
+        "after": 6,
+        "single": true,
+        "keep": true,
+        "lines": true
+      },
+      "TableText": {
+        "name": "表格正文",
+        "fs": 21,
+        "align": "center",
+        "single": true,
+        "break_word": true
+      },
+      "TableHeader": {
+        "name": "表头",
+        "fs": 21,
+        "align": "center",
+        "single": true,
+        "keep": true,
+        "break_word": true
+      },
+      "TableNote": {
+        "name": "图表附注",
+        "fs": 21,
+        "align": "left",
+        "before": 6,
+        "after": 6,
+        "single": true
+      },
+      "Equation": {
+        "name": "独立公式",
+        "align": "left",
+        "before": 6,
+        "after": 6,
+        "single": true,
+        "lines": true,
+        "tabs": [
+          {
+            "val": "center",
+            "pos": 4252
+          },
+          {
+            "val": "right",
+            "pos": 8504
+          }
+        ]
+      },
+      "FootnoteText": {
+        "name": "footnote text",
+        "fs": 18,
+        "single": true,
+        "left": 270,
+        "hanging": 270
+      },
+      "TOC1": {
+        "name": "toc 1",
+        "align": "left",
+        "east": "黑体",
+        "lines": true,
+        "tabs": [
+          {
+            "val": "right",
+            "pos": 8494,
+            "leader": "middleDot"
+          }
+        ]
+      },
+      "TOC2": {
+        "name": "toc 2",
+        "align": "left",
+        "lines": true,
+        "tabs": [
+          {
+            "val": "right",
+            "pos": 8494,
+            "leader": "middleDot"
+          }
+        ],
+        "left": 840,
+        "hanging": 432
+      },
+      "TOC3": {
+        "name": "toc 3",
+        "align": "left",
+        "lines": true,
+        "tabs": [
+          {
+            "val": "right",
+            "pos": 8494,
+            "leader": "middleDot"
+          }
+        ],
+        "left": 1464,
+        "hanging": 600
+      },
+      "TOC4": {
+        "name": "toc 4",
+        "align": "left",
+        "lines": true,
+        "tabs": [
+          {
+            "val": "right",
+            "pos": 8494,
+            "leader": "middleDot"
+          }
+        ],
+        "left": 1464,
+        "hanging": 768
+      },
+      "TableofFigures": {
+        "name": "table of figures",
+        "align": "left",
+        "lines": true,
+        "tabs": [
+          {
+            "val": "right",
+            "pos": 8494,
+            "leader": "middleDot"
+          }
+        ]
+      }
+    },
+    "endnotes": {
+      "half_pt": 21,
+      "hanging_twips": 480,
+      "line_twips": 400,
+      "line_rule": "atLeast"
+    }
+  }
+}

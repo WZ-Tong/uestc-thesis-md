@@ -8,6 +8,8 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+
+import word_config as wc
 from unittest.mock import patch
 from urllib.parse import unquote
 
@@ -82,7 +84,7 @@ class ProjectCLI(unittest.TestCase):
     def check_inputs(self):
         manifest = self.root / "manifest.json"
         meta = json.loads(manifest.read_bytes())
-        config = json.loads((manifest.parent / meta["config"]).read_bytes())
+        config = wc.load(manifest.parent / meta["config"])
         self.assertFalse(any(config["cover"].values()))
         self.assertEqual(config["paths"]["template_dir"], "source/templates")
         self.assertEqual(config["paths"]["draft"], "draft.md")
@@ -139,11 +141,16 @@ class ProjectCLI(unittest.TestCase):
         for name in names:
             source, copy = starter / name.removeprefix("source/"), manifest.parent / name
             if name == meta["config"]:
-                expected = json.loads(source.read_bytes())
+                expected = wc.load(source)
                 self.assertEqual(expected["paths"]["docx"], "build/thesis.docx")
                 expected["paths"]["docx"] = "build/{title}.docx"
                 expected["paths"]["template_dir"] = "source/templates"
-                self.assertEqual(json.loads(copy.read_bytes()), expected)
+                raw = json.loads(copy.read_bytes())
+                self.assertEqual(raw["preset"], "uestc-master-v1")
+                self.assertEqual(wc.dependencies(raw), [])
+                self.assertNotIn("template", raw)
+                self.assertNotIn("cover", raw)
+                self.assertEqual(wc.load(copy), expected)
             elif name == "manifest.json":
                 expected = json.loads(source.read_bytes())
                 expected["title"] = "source/" + expected["title"]
@@ -250,6 +257,7 @@ class ProjectCLI(unittest.TestCase):
                    "source/templates/template.docx", "build/preview-abc/chapters.json",
                    "validation/word.json", "generated/toc.md", "draft.md"]
         tracked = ["build/index.html", "README.md", "HANDOFF.md", "manifest.json", "word_config.json",
+                   "source/table-widths.json", "source/section-checks.json",
                    "source/chapters/ch01.md", "source/chapters/draft.md", "references/metadata.json",
                    "references/validation/results.json", "references/build/report.pdf", "notes.tmp",
                    "figures/index.json", "figures/group.svg", "figures/source.pdf", "figures/drawing.drawio",

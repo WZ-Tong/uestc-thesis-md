@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 
+import word_config as wc
+
 from test_edition_fixture import enable_dual_editions
 
 from check_project import Check
@@ -77,7 +79,7 @@ class ProjectTests(unittest.TestCase):
         import project
         secret = "OnlySyntheticDoNotPrint"
         cfg = self.root / "word_config.json"
-        options = json.loads(cfg.read_bytes())
+        options = wc.load(cfg)
         options["cover"]["author"] = secret
         cfg.write_text(json.dumps(options, ensure_ascii=False), "utf8")
         self.assertNotIn("public-cover", str(self.check()))
@@ -86,6 +88,7 @@ class ProjectTests(unittest.TestCase):
         report = self.check()
         self.assertNotIn(secret, str(report))
         self.assertEqual(report["profile_protection"]["state"], "not_ignored")
+        self.assertIn("word-config-legacy", [i["code"] for i in report["issues"]])
         alerts = [i for i in report["issues"] if i["code"] in ("profile-protection", "public-cover")]
         self.assertEqual(len(alerts), 2)
         self.assertEqual({i["level"] for i in alerts}, {"warning"})
@@ -244,9 +247,26 @@ class ProjectTests(unittest.TestCase):
         self.assertTrue(result['ok'],result)
         self.assertNotIn('placeholder',[i['code'] for i in result['issues']])
 
+    def test_external_width_file_is_an_input_and_diagnostics_are_local(self):
+        config = self.root / "word_config.json"
+        raw = {"preset": "uestc-master-v1", "column_widths_file": "source/table-widths.json"}
+        config.write_text(json.dumps(raw), "utf8")
+        self.issue("word-config")
+        path = self.root / raw["column_widths_file"]
+        path.parent.mkdir()
+        path.write_text(json.dumps({"表{未定义}": [70, 75]}), "utf8")
+        self.assertEqual(self.issue("width-label")["file"], raw["column_widths_file"])
+        path.write_text(json.dumps({"表{样品分组}": [70, 75]}), "utf8")
+        probe = Check(self.man)
+        self.assertTrue(probe.result(False)["ok"])
+        self.assertIn(path, probe.inputs)
+        raw["column_widths_file"] = "profile.json"
+        config.write_text(json.dumps(raw), "utf8")
+        self.issue("word-config")
+
     def test_templates(self):
         config = self.root/'word_config.json'
-        cfg = json.loads(config.read_text('utf8'))
+        cfg = wc.load(config)
         folder = self.root/'templates'
         folder.mkdir(exist_ok=True)
         for file in cfg['template']['sha256']:

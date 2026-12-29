@@ -8,6 +8,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
+import word_config as wc
+
 from migrate_project import migrate
 from private_export import Refusal, decode, encode
 from project import STARTER, SKILL
@@ -81,8 +83,10 @@ class MigrationTests(unittest.TestCase):
         (self.src / "build").mkdir()
         (self.src / "build/profile.example.json").write_bytes(b"do not copy existing examples")
         config = self.src / "word_config.json"
-        cfg = decode(config.read_bytes())
+        cfg = wc.load(config)
         cfg["cover"]["additional_field"] = ""
+        cfg["column_widths"] = {"表{样品分组}": [70, 75]}
+        cfg["structural_sections"] = [dict(chapter=1, titles=["试验"])]
         config.write_bytes(encode(cfg))
         before = snapshot(self.src)
         result = migrate(self.src, self.dst, True)
@@ -115,10 +119,25 @@ class MigrationTests(unittest.TestCase):
         self.assertTrue((self.dst / "figures").is_dir())
         self.assertFalse((self.dst / "figures/index.json").exists())
         self.assertNotIn("figures/index.json", (self.dst / "README.md").read_text("utf8"))
+        short = decode((self.dst / "word_config.json").read_bytes())
+        self.assertEqual(short["preset"], "uestc-master-v1")
+        external = {"source/table-widths.json", "source/section-checks.json"}
+        self.assertEqual(set(wc.dependencies(short)), external)
+        self.assertNotIn("column_widths", short)
+        self.assertNotIn("structural_sections", short)
+        self.assertNotIn("template", short)
+        restored = wc.load(self.dst / "word_config.json")
+        for key in ("cover", "column_widths", "structural_sections"):
+            self.assertEqual(restored[key], cfg[key])
+        self.assertEqual(restored["paths"]["template_dir"], "source/templates")
+        self.assertEqual(restored["paths"]["docx"], "build/{title}.docx")
         next_dest = self.base / "another"
         migrated = migrate(self.dst / "manifest.json", next_dest, True)
         self.assertEqual(migrated["preflight"]["errors"], 0)
         self.assertFalse((next_dest / "source/source").exists())
+        for name in external:
+            self.assertEqual(migrated["inputs"][name], sha256((self.dst / name).read_bytes()).hexdigest())
+            self.assertEqual((next_dest / name).read_bytes(), (self.dst / name).read_bytes())
 
     def test_keep_only_nonreproducible_index(self):
         shutil.copytree(STARTER, self.src, dirs_exist_ok=True)

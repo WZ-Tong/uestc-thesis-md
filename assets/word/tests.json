@@ -1,0 +1,19 @@
+{
+  "tests": {
+    "word_token": "试",
+    "split_token": "例",
+    "english_token": "Example",
+    "caption": "校徽占位",
+    "placeholder": "示例说明",
+    "bad_paths": [
+      "../a.png",
+      "//invalid/share.png",
+      "http://example.invalid/link.jpg",
+      "C:\\demo.png",
+      "\\\\invalid\\share\\a.png",
+      "test.png:stream",
+      "CON.png"
+    ],
+    "chapter_prefix": "第{number}章 "
+  }
+}

@@ -41,9 +41,9 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 ### 只取空白示例
 
-新建项目和写入迁移稿时自动生成 `build/profile.example.json`，中英文题名和封面值均为空，不创建真实档案。`word_config.json` 受 Git 跟踪，`cover` 只定义字段并保留空值，切勿填写个人资料。
+新建项目和写入迁移稿时自动生成 `build/profile.example.json`，中英文题名和封面值均为空，不创建真实档案。`word_config.json` 受 Git 跟踪，封面字段由[模板预设](../assets/word/template.json)定义。切勿在这两处填写个人资料。
 
-初次克隆或旧项目缺少示例时，用下方命令补建。它只读取清单同目录的 `manifest.json` 和 `word_config.json`，无需个人档案、正文或 Word 模板。
+初次克隆或旧项目缺少示例时，用下方命令补建。它使用清单和[配置输入](word-config.md)，无需个人档案、正文或 Word 模板。
 
 ~~~powershell
 & $python -B -X utf8 $tool template @project
@@ -65,7 +65,7 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 **题名**　填最外层的 `title_zh` 和 `title_en`，两项都必填，直接写题名，不加 Markdown 标题符。定稿改题时更新这两项即可。导出时在临时副本替换公开题名文件里的中英文题名，自动分行。公开稿保留旧题名或占位，摘要和正文中手写的旧题名不会随之替换，需另行核对。
 
-**封面与扉页**　展开 `cover`。按[起步配置](../assets/starter/word_config.json)，以下 19 项仅 `discipline_en_2` 可留空。其他工程以自己的 `template.required_fields` 和 `template.unfilled_tokens` 为准。按校方核定的内容和格式填写，未确认的项目请先核实。
+**封面与扉页**　展开 `cover`。按[模板字段](../assets/word/template.json)的 `cover_fields`，以下 19 项仅 `discipline_en_2` 可留空。其他工程以自己的 `template.required_fields` 和 `template.unfilled_tokens` 为准。按校方核定的内容和格式填写，未确认的项目请先核实。
 
 | 填写内容 | `cover` 下的键 |
 | --- | --- |

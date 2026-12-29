@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import shutil
@@ -45,7 +46,7 @@ class ExportOptions(unittest.TestCase):
         return out.getvalue()
 
     def test_short_toc_titles_reach_the_page_tab(self):
-        cfg = json.loads(self.config.read_bytes())
+        cfg = wc.load(self.config)
         notes = Notes('# 第一章 示例\n正文[^ref-01]。\n# 参考文献\n[^ref-01]: 示例。', cfg)
         for hanging in (0, 840):
             with self.subTest(hanging=hanging):
@@ -101,6 +102,14 @@ class ExportOptions(unittest.TestCase):
         self.invoke('--stats-only', '--edition', 'no_appendix', '--stats-dir', 'reserved/a.md', fail=True)
         self.assertFalse((self.root/'reserved').exists())
 
+    def test_missing_external_configuration(self):
+        cfg = wc.load(self.config)
+        cfg["structural_sections"] = [{"chapter":1, "titles":["示例"]}]
+        self.config.write_text(json.dumps(wc.split(cfg)["word_config.json"]), "utf8")
+        self.invoke("--assemble-only", fail=True)
+        self.assertFalse((self.root / cfg["paths"]["draft"]).exists())
+        self.assertIn("full", json.loads(self.invoke("--stats-only"))["summary"])
+
     def test_only_stats(self):
         self.config.unlink()
         before = set(self.root.rglob('*'))
@@ -155,7 +164,7 @@ class ExportOptions(unittest.TestCase):
 
     @unittest.skipUnless(TEMPLATES, 'Set UESTC_TEST_TEMPLATES to the public template directory')
     def test_word(self):
-        cfg = json.loads(self.config.read_text('utf8'))
+        cfg = wc.load(self.config)
         cfg['paths']['template_dir'] = str(Path(TEMPLATES).resolve())
         self.config.write_text(json.dumps(cfg), 'utf8')
         for options, names in [((), ['full']), (('--all-editions',), list(self.source['editions']))]:

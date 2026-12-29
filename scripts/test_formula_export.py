@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import shutil
@@ -35,7 +36,7 @@ class FormulaExportTest(unittest.TestCase):
         self.chapter = self.root / next(r['file'] for r in source['body'] if r['kind'] == 'chapter')
         self.refs = self.root / next(r['file'] for r in source['body'] if r['kind'] == 'references')
         self.cfg = self.root / source['config']
-        paths = json.loads(self.cfg.read_bytes())['paths']
+        paths = wc.load(self.cfg)['paths']
         self.draft = self.root / paths['draft']
         self.docx = self.root / paths['docx']
 
@@ -110,7 +111,7 @@ class FormulaExportTest(unittest.TestCase):
 
     @unittest.skipUnless(TEMPLATES, 'Explicit public test templates required')
     def test_native_inline_display_audit_and_strict_check(self):
-        cfg = json.loads(self.cfg.read_bytes())
+        cfg = wc.load(self.cfg)
         cfg['paths']['template_dir'] = str(Path(TEMPLATES).resolve())
         self.cfg.write_text(json.dumps(cfg, ensure_ascii=False), 'utf8')
         self.chapter.write_text(self.chapter.read_text('utf8') +

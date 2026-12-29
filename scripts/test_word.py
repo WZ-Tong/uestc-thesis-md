@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 from collections import Counter
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import re
@@ -134,7 +135,7 @@ def main():
         parser.error(str(e))
     a.from_draft=a.from_draft or paths["draft"]
     a.json=a.json or paths["test_report"]
-    if a.json.suffix.lower()!='.json' or a.json.resolve() in {a.config.resolve(),a.from_draft.resolve()}:
+    if a.json.suffix.lower()!='.json' or a.json.resolve() in {*wc.input_paths(a.config),a.from_draft.resolve()}:
         parser.error('测试记录需要单独的JSON路径')
     from labels import bind_widths
     bind_widths(cfg, a.from_draft, a.assembly)

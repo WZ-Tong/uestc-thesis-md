@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from urllib.parse import quote
 
+import word_config as wc
 from check_project import Check
 from markdown_paths import PROTECTED, TOKENS
 from private_export import (EXAMPLE, Refusal, blank_profile, decode, encode, explicit,
@@ -58,7 +59,8 @@ class Import:
         self.assets = {}
         self.docs = []
         self.default = decode(self.files[Path("manifest.json")])
-        self.options = decode(self.files[Path("word_config.json")])
+        self.options = wc.expand(decode(self.files[Path("word_config.json")]), root,
+                                 read_bytes=lambda name: self.files[relative(name)])
         self.files[Path("references/metadata.json")] = encode(dict(records={}))
 
     def take(self, name):
@@ -88,7 +90,7 @@ class Import:
         require(m.get("source_link_base", "source") == "source", "请确认分章相对链接的起点。")
         self.files = {p: data for p, data in self.files.items() if p.parts[0] != "source"}
         require(safe(m["config"]).suffix == ".json")
-        cfg = decode(self.take(m["config"]))
+        cfg = wc.expand(decode(self.take(m["config"])), self.root, read_bytes=self.take)
         require(not any(cfg["cover"].values()), "请只使用已脱敏且封面字段留空的工程。")
         cfg["paths"] = self.options["paths"]
         m["config"] = "word_config.json"
@@ -233,7 +235,8 @@ class Import:
         for field in ("config", "title"):
             safe(manifest[field])
         self.files[Path("manifest.json")] = encode(manifest)
-        self.files[Path("word_config.json")] = encode(self.options)
+        for name, value in wc.split(self.options).items():
+            self.files[safe(name)] = encode(value)
         # The imported public configuration can have its own cover field names.
         self.files[EXAMPLE] = blank_profile(self.options)
         self.files[Path("README.md")] = (

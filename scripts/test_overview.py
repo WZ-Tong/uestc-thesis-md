@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import subprocess
@@ -178,7 +179,7 @@ class ProjectTest(unittest.TestCase):
                 load_sections(self.file)
 
     def test_both_editions_and_preview(self):
-        cfg = json.loads((STARTER / "word_config.json").read_text("utf8"))
+        cfg = wc.load(STARTER / "word_config.json")
         self.data = dual_editions(json.loads((STARTER / "manifest.json").read_bytes()))
         cfg["sections"]["front_order"] = ["abstract_zh"]
         self.data["front"] = {"abstract_zh": {"file": "abstract.md", "keywords": "keywords_zh",

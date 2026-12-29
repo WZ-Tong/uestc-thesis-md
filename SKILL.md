@@ -102,7 +102,8 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 - **写作与定位**　[分章概览](references/overview.md)读取全部正文和附录。用[稳定标识](references/markdown.md#自动编号)写分章中的图、表和公式，如 `图{样品分组}`。按 [Markdown 约定](references/markdown.md)处理标题、文献和公式。如 `$n=a+b$` 或独立一行的 `$$ n=a+b \tag{总数} $$`。[图片路径](references/figures.md)相对分章。
 - **文献与原件**　按[文献库](references/library.md)添加来源，使用 `[^ref-作者年份主题]` 复引。只让用到的条目参与当前版本的排序。附件只用于核查。题录尚未核实时用[显式文献占位](references/library.md#暂时无法核实的来源)。未知引用键需纠正。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
-- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 空白示例，忽略根目录的 `profile.json`。`word_config.json` 的 `cover` 只保留字段和空值。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建空白示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
+- **版式与检查**　[按修改目标选择文件](references/word-config.md)。`word_config.json` 选择预设并记录本稿例外。表格列宽和章节检查独立保存。不要把展开的默认值写回项目。
+- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 空白示例，忽略根目录的 `profile.json`。封面字段由技能预设定义，个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通构建不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建空白示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
 - **协作与归档**　按[跨稿归档](references/iterations.md#跨稿共享与归档)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
 - **维护技能**　用[技能自检](references/maintenance.md)核对分发文件，无需打开论文。
 

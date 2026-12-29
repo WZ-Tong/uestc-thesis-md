@@ -124,8 +124,10 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 ├─ HANDOFF.md                  目标、下一步与修订记录
 ├─ .gitignore                  本机档案、模板与产物
 ├─ manifest.json               分章顺序、版别与输出
-├─ word_config.json            模板、样式与默认路径
-├─ source/                     论文文字
+├─ word_config.json            版式预设与本稿设置
+├─ source/                     论文文字与配套设置
+│  ├─ table-widths.json        可选，表格列宽权重
+│  ├─ section-checks.json      可选，各章必备的二级标题
 │  ├─ frontmatter/             题名和摘要等
 │  ├─ chapters/ch01.md         正文，每章一份
 │  ├─ appendices/              附录分章
@@ -144,13 +146,15 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
    └─ <提交号前12位>/           每次提交独立保留
 ~~~
 
+按[版式文件分工](word-config.md)添加本稿设置，列宽和章节检查仅在需要时创建并引用。
+
 根目录的忽略规则只列出本项目的作者资料、模板、文献 PDF 与生成物。添加其他格式的受限材料时先检查授权和路径，提交前逐项确认差异。
 
 在 `source/chapters/ch01.md` 中用 `../../figures/samples/group-a.svg` 引图。地址相对分章目录，装配为根目录下的 `draft.md` 时自动改为 `figures/samples/group-a.svg`。可[复现演示](../assets/demo/README.md)查看实际效果。图件按稳定主题分子目录，正文和附录可引用同一文件。直接使用原始导出时无需重复备份同字节图片。修改过的版本应能追溯原件和处理过程。原始证据按出处保留，插入论文的图件放在仓库内。详见[图件路径](figures.md)和[跨稿归档](iterations.md#跨稿共享与归档)。
 
 ## 私有资料由作者在本机合入
 
-新建和迁入工程生成 `build/profile.example.json`，自动忽略 `/profile.json`，不会创建真实档案。`word_config.json` 的 `cover` 只保留字段和空值。作者按[本机填写步骤](private.md)另存档案。作者检查和导出优先用项目根的 `profile.json`，仅在缺失时回退到 `~/.uestc/profile.json`。普通构建不读取档案。
+新建和迁入工程生成 `build/profile.example.json`，自动忽略 `/profile.json`，不会创建真实档案。封面字段由预设定义，根配置不填个人资料。作者按[本机填写步骤](private.md)另存档案。作者检查和导出优先用项目根的 `profile.json`，仅在缺失时回退到 `~/.uestc/profile.json`。普通构建不读取档案。
 
 `status.py`、`project.py inspect` 和整稿预检会核对项目档案的 Git 保护。致谢和科研成果分章受 Git 跟踪，普通合稿和 Word 也会带入。提交、共享或交给 Agent 前先脱敏分章和衍生文件，个人档案和实名成品留在本机。
 

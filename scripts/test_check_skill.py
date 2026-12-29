@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout, redirect_stderr
 from io import StringIO
 import json
+import word_config as wc
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
@@ -52,6 +53,10 @@ class SkillTest(unittest.TestCase):
         self.assertEqual(report["stats"], dict(documents=2, local_links=4, anchors=2,
                                                screenshots=1, embedded=1))
         self.assertEqual(before, snapshot())
+
+    def test_missing_preset_files(self):
+        self.write("assets/starter/word_config.json", json.dumps({"preset": wc.PRESET}))
+        self.assertEqual(self.errors(), [("assets/word/"+name, 1, "preset") for name in wc.PRESET_FILES])
 
     def test_headings_relative_links_code_and_comments(self):
         self.write("references/topic guide.md",

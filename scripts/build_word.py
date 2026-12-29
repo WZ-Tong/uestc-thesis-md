@@ -4,6 +4,7 @@ import argparse
 from collections import Counter
 from hashlib import sha256
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import posixpath
@@ -608,9 +609,8 @@ def inspect_file(path,expected_parts):
 def load_config(path):
     if not path: raise ValueError("请通过--config或THESIS_CONFIG指定配置文件")
     path=physical_path(Path(path).expanduser())
-    cfg=json.loads(read(path))
-    if "figure_crops" in cfg:
-        cfg["figure_crops"]=load_crops(path,cfg)
+    cfg=wc.load(path)
+    cfg["figure_crops"]=load_crops(path,cfg)
     return path,cfg
 
 
@@ -647,6 +647,8 @@ def main():
     a=ap.parse_args()
     try:
         a.config,config=load_config(a.config)
+        inputs=wc.input_paths(a.config)
+        effective=wc.fingerprint(config)
         from docx_name import TOKEN
         paths=configured_paths(a.config,config,a.project_root,draft=a.from_draft,docx=a.check or a.out)
         named=TOKEN in config["paths"]["docx"] and not (a.check or a.out)
@@ -666,13 +668,13 @@ def main():
     page_cache=(a.page_cache or paths["page_cache"]).resolve() if a.page_cache or a.pages_from or a.require_pages else None
     if a.assembly and a.assembly.resolve() in {report.resolve(),page_cache,target}:
         ap.error("装配报告不可与输出重叠")
-    if page_cache and (page_cache.suffix.lower()!=".json" or page_cache in {a.config.resolve(),report.resolve(),a.from_draft.resolve()}):
+    if page_cache and (page_cache.suffix.lower()!=".json" or page_cache in {*inputs,report.resolve(),a.from_draft.resolve()}):
         ap.error("请为目录缓存指定独立的JSON文件")
     if a.pages_from and (a.check or a.pages_from.resolve() in {target,report.resolve(),page_cache} or a.pages_from.suffix.lower()!=".docx"):
         ap.error("仅生成时可导入只读Word源，且不得覆盖该源")
     if (target.suffix.lower()!=".docx" or report.suffix.lower()!=".json" or
         raw in target.parents or raw in report.resolve().parents or
-        report.resolve() in [a.config.resolve(),a.from_draft.resolve()]):
+        report.resolve() in {*inputs,a.from_draft.resolve()}):
         ap.error("禁止覆盖模板、配置或输入，输出必须为DOCX和JSON")
     result={"ok":False,"scope":"结构和源稿一致性校验。未经Word刷新、渲染或目视检查。",
             "file":target.name,"mode":"check" if a.check else "build"}
@@ -680,7 +682,7 @@ def main():
         if not a.check: target.parent.mkdir(exist_ok=True,parents=True)
         report.parent.mkdir(exist_ok=True,parents=True)
         with TemporaryDirectory(dir=report.parent if a.check else target.parent) as work:
-            result.update(markdown_sha256=digest(a.from_draft),config_sha256=digest(a.config))
+            result.update(markdown_sha256=digest(a.from_draft),config_sha256=digest(a.config),effective_config_sha256=effective)
             builder=Builder(read(a.from_draft),config,raw,
                             a.from_draft.parent if a.embed_images else None)
             result["cover_layout"]=builder.cover_info
@@ -700,7 +702,7 @@ def main():
                 raise ValueError("分页缓存缺失、已失效或不完整，未发布DOCX")
             result.update(inspect_file(target if a.check else tmp,builder.pkg.parts))
             if (result['markdown_sha256']!=digest(a.from_draft) or result['config_sha256']!=digest(a.config)
-                    or load_config(a.config)[1].get("figure_crops",{})!=builder.crops):
+                    or wc.fingerprint(load_config(a.config)[1])!=effective):
                 raise ValueError("生成期间输入发生变化，请重试")
             if not a.check:
                 if builder.export_cache is not None:

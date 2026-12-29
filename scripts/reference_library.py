@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from hashlib import sha256
 from html import escape
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import re
@@ -357,7 +358,10 @@ def migrate(manifest, *, keys=None, metadata=None, write=False):
     else:
         changes[path] = encode(data)
         new_path = path
-    cfg = read_json(root/public(src["config"]))
+    config = root / public(src["config"])
+    cfg = wc.expand(read_json(config), config.parent)
+    if path in wc.input_paths(config):
+        raise ValueError("参考文献库与排版配置文件重叠")
     draft = root/public(cfg["paths"]["draft"])
     kinds = {public(item["file"]): item["kind"] for item in src["body"]}
     rows = [(kinds[p], p, source(root/p)) for p in chapters]

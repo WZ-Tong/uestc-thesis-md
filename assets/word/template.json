@@ -1,0 +1,292 @@
+{
+  "title_break_before": {
+    "zh": "auto",
+    "en": "auto"
+  },
+  "template": {
+    "cover_file": "uestc-master-cover.docx",
+    "declaration_file": "uestc-thesis-guidelines-zh.docx",
+    "sha256": {
+      "uestc-master-cover.docx": "1cd10f4187003134b1f47bd7c4c9e34d72bcb8cb476bbce928514a1fd9ef3d36",
+      "uestc-thesis-guidelines-zh.docx": "05551ec1f13a0c9c1ff12492518da6828cc202bad31192b30dfc27a649f7187b"
+    },
+    "cover_slice": [
+      0,
+      7
+    ],
+    "declaration_slice": [
+      1,
+      8
+    ],
+    "logo_part": "word/media/image1.png",
+    "skip_rows": {
+      "1": [],
+      "2": [
+        20
+      ],
+      "3": []
+    },
+    "spacer_rows": {
+      "1": [
+        7,
+        4
+      ],
+      "2": [
+        8,
+        14,
+        13
+      ],
+      "3": [
+        3
+      ]
+    },
+    "declaration_anchors": [
+      "独创性声明",
+      "论文使用授权"
+    ],
+    "placeholder": "[待填]",
+    "unfilled_tokens": [
+      "待填",
+      "待补"
+    ],
+    "cover_fields": {
+      "classification": true,
+      "security": true,
+      "udc": true,
+      "student_id": true,
+      "discipline": true,
+      "author": true,
+      "supervisor_name": true,
+      "supervisor_title": true,
+      "school": true,
+      "date_submit": true,
+      "date_defense": true,
+      "date_award": true,
+      "chair": true,
+      "reviewers": true,
+      "discipline_en_1": true,
+      "discipline_en_2": false,
+      "author_en": true,
+      "supervisor_en": true,
+      "school_en": true
+    },
+    "computed": {
+      "supervisor_full": "{supervisor_name}　{supervisor_title}",
+      "udc_label": "UDC"
+    },
+    "title_max_chars": 25,
+    "width_safety": 0.96,
+    "slots": [
+      {
+        "page": 1,
+        "row": 5,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "title_zh"
+      },
+      {
+        "page": 1,
+        "row": 6,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "title_zh_line2"
+      },
+      {
+        "page": 1,
+        "row": 8,
+        "cell": 3,
+        "paragraph": 1,
+        "key": "discipline"
+      },
+      {
+        "page": 1,
+        "row": 9,
+        "cell": 3,
+        "paragraph": 1,
+        "key": "student_id"
+      },
+      {
+        "page": 1,
+        "row": 10,
+        "cell": 3,
+        "paragraph": 1,
+        "key": "author"
+      },
+      {
+        "page": 1,
+        "row": 11,
+        "cell": 3,
+        "paragraph": 1,
+        "key": "supervisor_full"
+      },
+      {
+        "page": 1,
+        "row": 12,
+        "cell": 3,
+        "paragraph": 1,
+        "key": "school"
+      },
+      {
+        "page": 2,
+        "row": 1,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "classification"
+      },
+      {
+        "page": 2,
+        "row": 1,
+        "cell": 4,
+        "paragraph": 1,
+        "key": "security"
+      },
+      {
+        "page": 2,
+        "row": 2,
+        "cell": 1,
+        "paragraph": 1,
+        "key": "udc_label"
+      },
+      {
+        "page": 2,
+        "row": 2,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "udc"
+      },
+      {
+        "page": 2,
+        "row": 4,
+        "cell": 1,
+        "paragraph": 1,
+        "key": "title_zh"
+      },
+      {
+        "page": 2,
+        "row": 4,
+        "cell": 1,
+        "paragraph": 2,
+        "key": "title_zh_line2"
+      },
+      {
+        "page": 2,
+        "row": 6,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "author"
+      },
+      {
+        "page": 2,
+        "row": 9,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "supervisor_name"
+      },
+      {
+        "page": 2,
+        "row": 9,
+        "cell": 3,
+        "paragraph": 1,
+        "key": "supervisor_title"
+      },
+      {
+        "page": 2,
+        "row": 15,
+        "cell": 4,
+        "paragraph": 1,
+        "key": "discipline"
+      },
+      {
+        "page": 2,
+        "row": 16,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "date_submit"
+      },
+      {
+        "page": 2,
+        "row": 16,
+        "cell": 4,
+        "paragraph": 1,
+        "key": "date_defense"
+      },
+      {
+        "page": 2,
+        "row": 17,
+        "cell": 3,
+        "paragraph": 1,
+        "key": "date_award"
+      },
+      {
+        "page": 2,
+        "row": 18,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "chair"
+      },
+      {
+        "page": 2,
+        "row": 19,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "reviewers"
+      },
+      {
+        "page": 3,
+        "row": 1,
+        "cell": 1,
+        "paragraph": 1,
+        "key": "title_en_1"
+      },
+      {
+        "page": 3,
+        "row": 1,
+        "cell": 1,
+        "paragraph": 2,
+        "key": "title_en_2"
+      },
+      {
+        "page": 3,
+        "row": 4,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "discipline_en_1"
+      },
+      {
+        "page": 3,
+        "row": 5,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "discipline_en_2"
+      },
+      {
+        "page": 3,
+        "row": 6,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "student_id"
+      },
+      {
+        "page": 3,
+        "row": 7,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "author_en"
+      },
+      {
+        "page": 3,
+        "row": 8,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "supervisor_en"
+      },
+      {
+        "page": 3,
+        "row": 9,
+        "cell": 2,
+        "paragraph": 1,
+        "key": "school_en"
+      }
+    ]
+  }
+}

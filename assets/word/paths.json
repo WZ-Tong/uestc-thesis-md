@@ -1,0 +1,13 @@
+{
+  "paths": {
+    "project_root": ".",
+    "template_dir": "templates",
+    "draft": "draft.md",
+    "docx": "build/thesis.docx",
+    "build_report": "validation/word.json",
+    "check_report": "validation/word_check.json",
+    "test_report": "validation/build_tests.json",
+    "audit_dir": "validation",
+    "page_cache": "generated/word_pages.json"
+  }
+}

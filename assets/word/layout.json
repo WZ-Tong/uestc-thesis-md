@@ -1,0 +1,26 @@
+{
+  "image_max_mm": [
+    150,
+    170
+  ],
+  "even_header": "电子科技大学硕士学位论文",
+  "layout": {
+    "page_width": 11906,
+    "page_height": 16838,
+    "margin": 1701,
+    "header_offset": 1134,
+    "footer_offset": 1134,
+    "column_spacing": 425,
+    "table_outer_eighth_pt": 12,
+    "table_inner_eighth_pt": 6,
+    "min_row_height": 340,
+    "small_table_twips": 2600,
+    "small_table_rows": 7,
+    "table_gap_twips": 120,
+    "caption_space": "　",
+    "placeholder_image_limit_mm": [
+      150,
+      210
+    ]
+  }
+}

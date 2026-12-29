@@ -7,6 +7,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+
+import word_config as wc
 from unittest.mock import patch
 
 import checkpoint as cp
@@ -79,6 +81,38 @@ class CheckpointTests(unittest.TestCase):
         meta.write_bytes(cp.encode(current))
         self.git("add", "manifest.json")
         self.commit()
+        self.cli("--assemble-only", ok=False)
+        self.assertFalse(self.dest.exists())
+
+    def test_split_configuration_uses_committed_bytes_and_seals_preset(self):
+        config = self.root / "word_config.json"
+        cfg = wc.load(config)
+        cfg["column_widths"] = {"表{样品分组}": [70, 75]}
+        cfg["structural_sections"] = [dict(chapter=1, titles=["试验"])]
+        chunks = wc.split(cfg)
+        expected = {}
+        for name, obj in chunks.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            raw = cp.encode(obj)
+            expected[name] = cp.digest(raw)
+            path.write_bytes(raw)
+        self.assertEqual(set(chunks), {"word_config.json", "source/table-widths.json", "source/section-checks.json"})
+        self.git("add", *chunks)
+        self.commit()
+        (self.root / "source/table-widths.json").write_text(CANARY)
+        (self.root / "source/section-checks.json").unlink()
+        self.assertEqual(self.cli("--assemble-only")["status"], "created")
+        summary = cp.decode((self.dest / cp.SUMMARY).read_bytes())
+        self.assertEqual(summary["tool"]["preset_sha256"], wc.preset_hash())
+        for name, fingerprint in expected.items():
+            self.assertEqual(summary["inputs"][name], fingerprint)
+        with patch.object(wc, "preset_hash", return_value="0"*64):
+            with self.assertRaises(cp.Refusal):
+                cp.checkpoint(self.root, assemble_only=True)
+        self.git("add", "source/section-checks.json")
+        self.commit()
+        (self.root / "source/section-checks.json").write_bytes(cp.encode(chunks["source/section-checks.json"]))
         self.cli("--assemble-only", ok=False)
         self.assertFalse(self.dest.exists())
 
@@ -219,7 +253,7 @@ class CheckpointTests(unittest.TestCase):
 
     def test_upgrade_uses_verified_inputs(self):
         cfg_file = self.root / "word_config.json"
-        cfg = cp.decode(cfg_file.read_bytes())
+        cfg = wc.load(cfg_file)
         folder = self.root / cfg["paths"]["template_dir"]
         folder.mkdir()
         for name in cfg["template"]["sha256"]:

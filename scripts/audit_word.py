@@ -7,6 +7,7 @@ from zipfile import ZipFile
 from xml.etree import ElementTree as X
 import argparse
 import json
+import word_config as wc
 import os
 import posixpath
 import re
@@ -30,7 +31,7 @@ def cli_inputs(parser, with_source=False):
         parser.error('请指定--config或THESIS_CONFIG')
     a.config=a.config.expanduser().resolve()
     from word_media import load_crops
-    config=json.loads(a.config.read_text(encoding='utf-8-sig'))
+    config=wc.load(a.config)
     config['figure_crops']=load_crops(a.config,config)
     from docx_name import from_draft
     try:
@@ -43,7 +44,8 @@ def cli_inputs(parser, with_source=False):
     for key,path_key in [('docx','docx'),('out','audit_dir')]+([('source','draft')] if with_source else []):
         path=getattr(a,key) or a.config.parent/config['paths'][path_key]
         setattr(a,key,path.expanduser().resolve())
-    if any(a.config==a.out/name for name in ('word_audit.json','page_risk.json')):
+    a.effective_config_sha256=wc.fingerprint(config)
+    if wc.input_paths(a.config) & {a.out/name for name in ('word_audit.json','page_risk.json')}:
         parser.error('报告不能覆盖配置')
     return a,config
 
@@ -915,6 +917,7 @@ def main():
         parser.error('报告不能覆盖输入')
     audit=Audit(a.docx,a.source,config)
     audit.data['config_sha256']=sha256(a.config.read_bytes()).hexdigest()
+    audit.data['effective_config_sha256']=a.effective_config_sha256
     audit.structural()
     audit.typography()
     audit.endnotes()

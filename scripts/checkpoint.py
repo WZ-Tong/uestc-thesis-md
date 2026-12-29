@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 
 from markdown_paths import TOKENS, source_base
 from overview import strip_overview
+import word_config as wc
 from private_export import (Refusal, TEMPLATE_KEYS, decode, encode, explicit, ordinary,
                             read, relative, require, selected_profiles, write)
 from project import SKILL, git, repository
@@ -89,7 +90,11 @@ def snapshot(root, stage, commit):
     cfg_path = public_path(source["config"])
     require(cfg_path.suffix == ".json" and len(cfg_path.parts) == 1)
     fetch([source["config"]])
-    cfg = decode(read(stage / cfg_path))
+    raw = decode(read(stage / cfg_path))
+    dependencies = wc.dependencies(raw)
+    if dependencies:
+        fetch(dependencies)
+    cfg = wc.expand(raw, stage, read_bytes=lambda name: read(stage / public_path(name), private=True))
     require(not any(cfg["cover"].values()), "请先提交封面字段留空的脱敏稿。")
     for key, value in cfg["paths"].items():
         if key == "project_root":
@@ -169,6 +174,7 @@ def tool_version():
     scripts = [p for p in sorted((SKILL / "scripts").glob("*.py")) if not p.name.startswith("test_")]
     code = {p.name: digest(read(p)) for p in scripts}
     version = {"version": read(SKILL / "VERSION").decode().strip(), "scripts_sha256": digest(encode(code))}
+    version["preset_sha256"] = wc.preset_hash()
     if (SKILL / ".git").exists():
         repository(SKILL, empty=False)
         version["commit"] = git(SKILL, "rev-parse", "--verify", "HEAD^{commit}").strip()

@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 import json
+import word_config as wc
 import shutil
 import struct
 import unittest
@@ -32,7 +33,7 @@ class EditionsTest(unittest.TestCase):
         shutil.copytree(STARTER,self.root)
         self.file=self.root/'manifest.json'
         self.man=enable_dual_editions(self.file)
-        self.cfg=load(self.root/self.man['config'])
+        self.cfg=wc.load(self.root/self.man['config'])
         self.spec=profiles(self.man,self.cfg)
 
     def compile(self, name, check=False, preview=None):

@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from contextlib import ExitStack
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import re
@@ -126,16 +127,32 @@ def migrate(manifest, notes=None, write=False):
 
     config = root/relative(data["config"])
     raw = load(config, ".json")
-    cfg = decode(originals[config])
+    source = decode(originals[config])
+    def dependency(name):
+        path = config.parent / relative(name)
+        load(path, ".json")
+        return originals[path]
+
+    cfg = wc.expand(source, config.parent, read_bytes=dependency)
+    widths_file = source.get("column_widths_file")
+    target = config.parent / relative(widths_file) if widths_file else config
+    if widths_file:
+        raw = originals[target].decode("utf-8-sig")
     old = cfg.get("column_widths", {})
-    for key in old:
-        if re.fullmatch("表"+NUMBER, key):
-            raw = raw.replace('"'+key+'"', '"'+names[key]+'"')
+
+    def rename(match):
+        key = json.loads(match[0])
+        if key in old and re.fullmatch("表"+NUMBER, key):
+            return json.dumps(names[key], ensure_ascii=False)
+        return match[0]
+
+    # Replace only object keys. Preserve whitespace, encoding and other project overrides.
+    raw = re.sub(r'"(?:[^"\\]|\\.)*"(?=\s*:)', rename, raw)
     updated = json.loads(raw)
-    updated["column_widths"] = widths(updated.get("column_widths", {}), index.numbers, True)
-    if updated != cfg:
+    restored = widths(updated if widths_file else updated.get("column_widths", {}), index.numbers, True)
+    if restored != old or (not widths_file and dict(updated, column_widths=restored) != dict(source, column_widths=old)):
         raise ValueError("列宽配置反向还原不一致")
-    store(config, raw)
+    store(target, raw)
     if notes:
         raw = load(notes, ".json")
         records = decode(originals[notes])

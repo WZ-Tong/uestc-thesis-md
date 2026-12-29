@@ -13,6 +13,7 @@ import sys
 if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import word_config as wc
 from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require
 
 
@@ -168,11 +169,12 @@ def starter():
     manifest = decode(data)
     config = relative(manifest["config"])
     require(config == Path("word_config.json"), "起步配置路径异常。")
-    options = decode(read(STARTER / config, private=True))
+    options = wc.load(STARTER / config)
     options["paths"]["docx"] = "build/{title}.docx"
     options["paths"]["template_dir"] = "source/templates"
     from private_export import EXAMPLE, blank_profile
-    files = {config: encode(options), EXAMPLE: blank_profile(options)}
+    files = {relative(name): encode(value) for name, value in wc.split(options).items()}
+    files[EXAMPLE] = blank_profile(options)
     inputs = [manifest["title"]]
     inputs.extend(item["file"] for item in manifest["front"].values() if "file" in item)
     inputs.extend(item["file"] for item in manifest["body"])

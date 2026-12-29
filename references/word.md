@@ -14,9 +14,10 @@
 $python = 'python'
 $work = (Resolve-Path -LiteralPath (Read-Host '脱敏工作目录')).Path
 $config = Join-Path $work 'word_config.json'
-$cfg = Get-Content -LiteralPath $config -Encoding utf8 -Raw | ConvertFrom-Json
-$draft = [IO.Path]::GetFullPath($cfg.paths.draft, $work)
-$docx = [IO.Path]::GetFullPath($cfg.paths.docx, $work)
+$paths = & $python -B -X utf8 scripts/word_config.py --config $config --paths | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $paths) { throw '请核对版式配置及其引用的文件。' }
+$draft = [IO.Path]::GetFullPath($paths.draft, $work)
+$docx = [IO.Path]::GetFullPath($paths.docx, $work)
 $build = @('--config', $config, '--from-draft', $draft, '--embed-images', '--strict-cover')
 ~~~
 
@@ -65,19 +66,19 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 | 中国学生研究生学位论文撰写规范，提取独创性声明与论文使用授权页 | `template.declaration_file` | `uestc-thesis-guidelines-zh.docx` |
 
 1. 新下载的文件可按表命名。若保留下载原名，在新稿配置中填写实际文件名，同步修改 `template.sha256` 中的键，单纯改名不改变指纹值。
-2. `paths.template_dir` 相对 `paths.project_root`。文件和目录各级路径均不得经过联接或符号链接。单篇构建可用绝对模板目录。为兼顾工程预检和作者本机导出，建议 `project_root` 为 `.`，新建工程的模板使用稿内 `source/templates/`，单独试用公开示例时以该示例的配置为准。
+2. `paths.template_dir` 相对 `paths.project_root`。文件和目录各级路径均不得经过联接或符号链接。使用预设时 `project_root` 为 `.`，模板目录使用稿内相对路径，新建工程的模板使用稿内 `source/templates/`，单独试用公开示例时以该示例的配置为准。
 3. 用 `Get-FileHash -Algorithm SHA256 -LiteralPath $file` 逐份核对，`$file` 为模板实际路径。若不匹配，先核实来源、模板版本、提取范围、说明行和 `slots` 字段位置，再决定是否更新新稿配置。封面按页、行、单元格、段落定位，序号从 1 开始。
 
 ## 配置
 
-保留[起步配置](../assets/starter/word_config.json)的完整键名。公开稿的 `cover` 字段使用空字符串或脱敏占位，空值按模板规则显示待填标记。题名取合稿开头的两级标题。
+从[最小配置](../assets/starter/word_config.json)开始，按[文件分工](word-config.md)补充本稿设置。公开稿由预设生成空白封面字段，空值按模板规则显示待填标记。题名取合稿开头的两级标题。
 
 - **封面**　`title_break_before.zh` 和 `.en` 默认 `auto`，按栏宽、字号和估算字宽分行。可指定第二行开头的唯一文本固定断点，空字符串保留单行。英文专业第二行为空时自动拆分长名称。不用制表符、手工换行或空格定位。预估折行时会适当缩减模板空行。
 - **必填与容量**　`--strict-cover` 在 `cover_layout.overflow` 非空时拒绝生成或复核，题名长度建议等一般警告不触发拒绝。改用 `--require-cover` 会同时核查 `template.required_fields` 是否为空或含 `unfilled_tokens` 列出的标记。字段齐全仍需作者核对内容。
 - **目录与分节**　Word 的 `toc_depth` 可选 1 至 4，起步值为 3。各章使用“下一页”Word 分节符，章首另起页，不强制奇数页。章内二至四级标题不因此另起页。中文摘要起用大写罗马数字编页，第一章改用阿拉伯数字从 1 重新起算。正文偶页页眉取 `even_header`。单面印刷、空白背面及实际起纸位置需另行核对。
-- **图表**　`column_widths` 可按表标识指定列宽比例，如 `{"表{样品分组与检测结果}":[2,3,4]}`。使用数字合稿单篇导出时，按展开的表号设置列宽或[传入装配报告](editions.md#输出路径)。权重为正，数量须与列数相同。起步配置的 `image_max_mm` 为 `[150, 170]`，上限由 `layout.placeholder_image_limit_mm` 指定。改变图幅或 [PNG 裁边](figures.md#png-的可见范围与限宽)后重新预检和导出。
+- **图表**　`source/table-widths.json` 可按表标识指定列宽比例，如 `{"表{样品分组与检测结果}":[2,3,4]}`。使用数字合稿单篇导出时，按展开的表号设置列宽或[传入装配报告](editions.md#输出路径)。权重为正，数量须与列数相同。起步配置的 `image_max_mm` 为 `[150, 170]`，上限由 `layout.placeholder_image_limit_mm` 指定。改变图幅或 [PNG 裁边](figures.md#png-的可见范围与限宽)后重新预检和导出。
 
-如需单独核查必须保留的二级栏目，在 `structural_sections` 数组中按章填写章序 `chapter`、按顺序排列的无编号标题数组 `titles` 和可选布尔值 `last`。后者为真时，末项须为该章最后一个二级标题。独立审查只核对，不改稿。
+如需单独核查必须保留的二级栏目，在 `source/section-checks.json` 数组中按章填写章序 `chapter`、按顺序排列的无编号标题数组 `titles` 和可选布尔值 `last`。后者为真时，末项须为该章最后一个二级标题。独立审查只核对，不改稿。
 
 ## 编号与交叉引用
 
@@ -94,7 +95,7 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 - **重建不一致**　先核对源、配置、模板、嵌图选项和页码缓存。`--check` 逐部件比较，Word 另存或刷新域后部件可能变化，应使用首次导出的原件。
 - **标题、题注或引文异常**　`audit_word.py` 独立核对标题与段落、Office Math 符号、分节眉脚、编号、三线表、题注、书签、尾注和引文键。原文比对忽略部分空白并统一圆括号，符号核对不判断推导是否正确。查看 `directory_entries`、`caption_styles` 和 `artwork`。图目录只收父题，各分题单独居中。表格统计含前置符号表和缩略词表。`cover_pending_fields` 列出未填源字段，`cover_pending_positions` 统计实际占位次数，同一字段可能出现多次。
 - **估算跨页风险**　仅在用户明确要求估算时运行 `& $python -B -X utf8 scripts/page_risk.py --config $config --docx $docx`。它根据版心、字号、图高和表格列宽估算跨页及留白风险。版心高度 25% 等阈值仅供排查。实际页码、字体替代、目录换行、跨页表格、双面印刷和封面居中须在获准排版后另查。
-- **额外的导出回归**　`test_word.py` 可在已装配的工作副本运行回归，用配置的 `tests`、模板及临时文件检查封面、原生图片、域和错误路径。它会按源稿地址复制本地图件到临时目录。实际稿件仍须单独复核。
+- **额外的导出回归**　`test_word.py` 可在已装配的工作副本运行回归，用[预设用例](../assets/word/tests.json)、模板及临时文件检查封面、原生图片、域和错误路径。它会按源稿地址复制本地图件到临时目录。实际稿件仍须单独复核。
 
 ## 单独请求时可选的页码复核流程
 
@@ -104,7 +105,7 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 
 ~~~powershell
 $saved = (Resolve-Path -LiteralPath (Read-Host '刷新三个目录后另存的 DOCX')).Path
-$cache = [IO.Path]::GetFullPath($cfg.paths.page_cache, $work)
+$cache = [IO.Path]::GetFullPath($paths.page_cache, $work)
 if ((Test-Path -LiteralPath $docx) -or (Test-Path -LiteralPath $cache)) { throw '请为新成品和缓存选择未用路径' }
 & $python -B -X utf8 scripts/build_word.py @build --out $docx --pages-from $saved --page-cache $cache --require-pages
 & $python -B -X utf8 scripts/build_word.py @build --check $docx --page-cache $cache --require-pages

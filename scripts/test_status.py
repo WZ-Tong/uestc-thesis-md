@@ -64,6 +64,13 @@ class StatusTests(unittest.TestCase):
                                           "--root", self.root, "--json"], env=self.env)
         self.assertEqual(json.loads(output), row)
 
+    def test_split_word_files_are_public_inputs(self):
+        (self.root / "source").mkdir()
+        names = ["source/section-checks.json", "source/table-widths.json"]
+        for name in names:
+            (self.root / name).write_text(CANARY)
+        self.assertEqual(self.inspect()["change_paths"]["untracked"], names)
+
     def test_untracked_source_text_stays_private(self):
         source = self.root / "source"
         source.mkdir()

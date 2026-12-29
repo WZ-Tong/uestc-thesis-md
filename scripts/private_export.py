@@ -332,11 +332,19 @@ def perform(args):
     config = relative(source["config"])
     require(config.parent == Path(".") and config.suffix.lower() == ".json"
             and config.name.casefold() not in (manifest.name.casefold(), PROFILE))
+    import word_config as wc
     if example:
         require(config.name == "word_config.json", "生成公开示例须使用清单同目录的 word_config.json。")
-        public_example(root, decode(read(root / config, private=True)), args.out)
-        return
-    cfg = decode(read(root / config))
+    raw = decode(read(root / config, private=True))
+    if example or args.operation == "init":
+        # An empty author form depends on the public cover schema alone.
+        fields = {key: raw[key] for key in ("preset", "cover") if key in raw}
+        cfg = wc.expand(fields, root) if "preset" in fields else fields
+        if example:
+            public_example(root, cfg, args.out)
+            return
+    else:
+        cfg = wc.expand(raw, root)
     profile = identity(project, protected, args.scope)
     if args.operation == "init":
         init_profile(profile, cfg)

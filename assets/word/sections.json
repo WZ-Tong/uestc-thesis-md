@@ -1,0 +1,42 @@
+{
+  "toc_depth": 3,
+  "sections": {
+    "abstract_zh": "摘要",
+    "abstract_en": "ABSTRACT",
+    "toc": "目录",
+    "figure_list": "图目录",
+    "table_list": "表目录",
+    "symbols": "主要符号表",
+    "abbreviations": "缩略词表",
+    "acknowledgements": "致谢",
+    "references": "参考文献",
+    "achievements": "攻读硕士学位期间取得的成果",
+    "chapter_pattern": "^第([〇零一二三四五六七八九十百0-9]+)章\\s+",
+    "appendix_pattern": "^附录\\s*([A-Z])\\s+",
+    "keywords_zh": "关键词：",
+    "keywords_en": "Keywords:",
+    "front_order": [
+      "abstract_zh",
+      "abstract_en",
+      "toc",
+      "figure_list",
+      "table_list",
+      "symbols",
+      "abbreviations"
+    ],
+    "figure_placeholder": "【待绘】",
+    "table_note": "注：",
+    "review_stub": "【待补】"
+  },
+  "numbering": {
+    "chapter": "ThesisChapter",
+    "appendix": "ThesisAppendix",
+    "level_prefix": "ThesisLevel",
+    "chapter_format": "CHINESENUM3",
+    "captions": {
+      "图": "图",
+      "表": "表",
+      "式": "Equation"
+    }
+  }
+}

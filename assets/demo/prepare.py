@@ -3,6 +3,10 @@ import argparse
 import json
 from pathlib import Path
 import shutil
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+import word_config as wc
 
 
 def write(path, data):
@@ -20,7 +24,7 @@ def prepare(destination, templates=None, *, with_no_appendix=False):
     manifest = json.loads((starter / "manifest.json").read_bytes())
     if with_no_appendix:
         manifest["editions"].update(json.loads((demo / "no_appendix.json").read_bytes()))
-    cfg = json.loads((starter / manifest["config"]).read_bytes())
+    cfg = wc.load(starter / manifest["config"])
     fmt = json.loads((demo / "format.json").read_bytes())
     if fmt["cover"].keys() != cfg["cover"].keys():
         raise ValueError("演示封面与起步配置字段不符")

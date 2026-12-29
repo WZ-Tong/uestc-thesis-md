@@ -1,6 +1,7 @@
 """Offline checks for this skill's distribution. No project or profile arguments."""
 import argparse
 import json
+import word_config as wc
 from pathlib import Path
 import posixpath
 import re
@@ -90,7 +91,7 @@ def inventory(root, error):
             elif stat.S_ISDIR(info.st_mode):
                 if folder == root and name not in PUBLIC_DIRS:
                     continue
-                if folder == root / "assets" and name not in {"starter", "demo", "screenshots", "project"}:
+                if folder == root / "assets" and name not in {"starter", "demo", "screenshots", "project", "word"}:
                     continue
                 dirs.add(rel)
                 pending.append(path)
@@ -143,7 +144,15 @@ def check(root):
             docs[name] = markdown(text)
         if name == "assets/starter/word_config.json":
             try:
-                fields = json.loads(text)["cover"]
+                raw = json.loads(text)
+                if "preset" in raw:
+                    for item in wc.PRESET_FILES:
+                        location = "assets/word/" + item
+                        if location not in files:
+                            error(location, 1, "preset", "缺少 Word 预设文件")
+                    if wc.dependencies(raw):
+                        raise ValueError
+                fields = wc.expand(raw, path.parent)["cover"]
                 if not isinstance(fields, dict) or any(fields.values()):
                     error(name, 1, "cover", "起步配置的 cover 字段应全部留空")
             except (ValueError, KeyError, TypeError):

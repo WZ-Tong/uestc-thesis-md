@@ -9,6 +9,8 @@ import sys
 import tempfile
 import unittest
 
+import word_config as wc
+
 from test_edition_fixture import dual_editions
 from unittest import mock
 from xml.etree import ElementTree as ET
@@ -79,7 +81,7 @@ class PrivateTest(unittest.TestCase):
                      if row["kind"] in ("chapter", "acknowledgements", "achievements")}
         self.title = self.root / source["title"]
         self.title.write_text("# 公开样稿题名\n\n## Public Example\n", encoding="utf-8")
-        self.config = json.loads(self.cfg.read_bytes())
+        self.config = wc.load(self.cfg)
         self.profile = self.root / "profile.json"
         self.user = self.home / ".uestc/profile.json"
         self.exports = self.user.parent / "exports"
@@ -124,6 +126,16 @@ class PrivateTest(unittest.TestCase):
             data = (Path(TEMPLATES) / name).read_bytes()
             self.assertEqual(sha256(data).hexdigest(), expected)
             (folder / name).write_bytes(data)
+
+    def test_public_example_ignores_optional_config_files(self):
+        write_json(self.cfg, dict(preset="uestc-master-v1", column_widths_file="source/table-widths.json",
+                                  structural_sections_file="source/section-checks.json"))
+        with mock.patch.object(private_export, "identity", side_effect=AssertionError), \
+             mock.patch.object(private_export, "read", wraps=private_export.read) as reads:
+            self.assertEqual(private_export.main(["template", "--manifest", str(self.manifest)]), 0)
+            self.assertEqual([call.args[0] for call in reads.call_args_list], [self.manifest, self.cfg])
+        example = json.loads((self.root / "build/profile.example.json").read_bytes())
+        self.assertEqual(example["cover"], self.config["cover"])
 
     def test_public_example_is_exclusive_and_never_resolves_identity(self):
         self.config["cover"]["author"] = SECRET
@@ -366,6 +378,11 @@ class PrivateTest(unittest.TestCase):
     def test_selection_and_private_paths(self):
         self.fill()
         source = self.configured_editions()
+        self.config["column_widths"] = {"表{样品分组}": [70, 75]}
+        for name, obj in wc.split(self.config).items():
+            target = self.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write_json(target, obj)
         public = snapshot(self.root)
         for options, expected in (([], ["book"]), (["--edition", "full"], ["full"]),
                                   (["--all-editions"], ["full", "book"]),
@@ -381,6 +398,12 @@ class PrivateTest(unittest.TestCase):
                     self.assertEqual(Path(kw["env"][key]), self.home)
                 for key in ("TEMP", "TMP", "TMPDIR"):
                     self.assertEqual(Path(kw["env"][key]), cwd)
+                staged = json.loads((cwd/"word_config.json").read_bytes())
+                # Exercise the real loader under the isolated author's default .uestc/exports tree.
+                self.assertEqual(wc.load(cwd / "word_config.json"), staged)
+                self.assertEqual(staged["column_widths"], self.config["column_widths"])
+                self.assertNotIn("preset", staged)
+                self.assertNotIn("column_widths_file", staged)
                 (cwd/"unpublished.json").write_bytes(b"internal")
                 for name in editions:
                     target = cwd / source["editions"][name]["docx"]

@@ -1,0 +1,192 @@
+"""Synthetic and public fixtures. No personal files, Office or real thesis needed."""
+from contextlib import redirect_stdout, redirect_stderr
+from hashlib import sha256
+from io import StringIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+import word_config as wc
+
+
+STARTER = wc.PRESET_DIR.parent / "starter/word_config.json"
+
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+class WordConfigTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.path = self.root / "word_config.json"
+        self.raw = {"preset": wc.PRESET}
+        self.cfg = wc.load(STARTER)
+
+    def save(self, files):
+        for name, obj in files.items():
+            target = self.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(encoded(obj))
+
+    def test_starter_reconstructs_original_field_values_and_order(self):
+        # Canonical serialization of the 21.7 public starter before preset extraction.
+        self.assertEqual(sha256(encoded(self.cfg)).hexdigest(),
+                         "a95dbfda08d48ebc057c1a6baff5ed74b42e6167a70d658e698f58db1df1781d")
+        self.assertEqual(wc.split(self.cfg), {"word_config.json": self.raw})
+        self.assertEqual(wc.dependencies(self.raw), [])
+        self.assertEqual(len(self.cfg["cover"]), 19)
+        self.assertFalse(any(self.cfg["cover"].values()))
+        self.cfg["paths"].clear()
+        self.assertTrue(wc.load(STARTER)["paths"])
+
+    def test_overrides_and_sidecars_restore_in_order(self):
+        cfg = self.cfg
+        cfg["paths"].update(template_dir="source/templates", docx="build/{title}.docx")
+        cfg["image_max_mm"] = [150, 200]
+        cfg["typography"]["paragraph_styles"]["TOC1"].update(left=840, hanging=840)
+        cfg["column_widths"] = {f"表{{编号{i}}}": [45, 105] for i in range(116)}
+        cfg["structural_sections"] = [dict(chapter=i, titles=["验证"], last=True) for i in range(1, 8)]
+        cfg["figure_crops"] = "figures/crops.json"
+        files = wc.split(cfg)
+        raw = files["word_config.json"]
+        self.assertEqual(raw["typography"], {"paragraph_styles": {"TOC1": {"left":840, "hanging":840}}})
+        self.assertEqual(raw["paths"], {"template_dir":"source/templates", "docx":"build/{title}.docx"})
+        self.assertEqual(wc.dependencies(raw), ["source/table-widths.json", "source/section-checks.json"])
+        self.assertNotIn("cover", raw)
+        self.assertNotIn("template", raw)
+        calls = []
+        def committed(name):
+            calls.append(name)
+            return encoded(files[name])
+        self.assertEqual(encoded(wc.expand(raw, self.root, read_bytes=committed)), encoded(cfg))
+        self.assertEqual(calls, wc.dependencies(raw))
+        with self.assertRaises(ValueError):
+            wc.expand(raw, self.root)
+        files["figures/crops.json"] = {}
+        self.save(files)
+        self.assertEqual(encoded(wc.load(self.path)), encoded(cfg))
+        self.assertEqual(wc.input_paths(self.path), {self.root / name for name in files})
+
+    def test_template_renaming_preserves_hash_bindings(self):
+        tpl = self.cfg["template"]
+        tpl["cover_file"] = "学位论文封面.docx"
+        a, b = tpl["sha256"].values()
+        tpl["sha256"] = {tpl["cover_file"]:a, tpl["declaration_file"]:b}
+        raw = wc.split(self.cfg)["word_config.json"]
+        self.assertEqual(raw["template"]["sha256"], tpl["sha256"])
+        self.assertEqual(wc.expand(raw, self.root), self.cfg)
+        for bad in ("../cover.docx", "CON.docx", "bad/name.docx", "bad.docx:stream", tpl["declaration_file"]):
+            with self.subTest(name=bad), self.assertRaises(ValueError):
+                wc.expand(dict(self.raw, template={"cover_file":bad}), self.root)
+        del raw["template"]["sha256"][tpl["declaration_file"]]
+        with self.assertRaises(ValueError):
+            wc.expand(raw, self.root)
+
+    def test_private_values_never_serialized_into_a_project(self):
+        self.cfg["cover"]["extra_field"] = ""
+        files = wc.split(self.cfg)
+        self.assertEqual(files["word_config.json"]["cover"], {"extra_field":""})
+        self.cfg["cover"]["author"] = "SyntheticCanary"
+        self.assertEqual(wc.expand(self.cfg, self.root), self.cfg)
+        with self.assertRaises(ValueError):
+            wc.split(self.cfg)
+        with self.assertRaises(ValueError):
+            wc.expand(dict(self.raw, cover={"author":"SyntheticCanary"}), self.root)
+
+    def test_unsafe_inputs_and_unknown_keys_rejected_before_dependency_io(self):
+        for change in (dict(preset="../other"), dict(unrecognized=True), dict(layout={"typo":0}),
+                       dict(typography={"paragraph_styles":{"TOC1":{"typo":840}}}),
+                       dict(figure_crops="../private.json"), dict(figure_crops="profile.json"),
+                       dict(paths={"docx":"../outside.docx"}), dict(paths={"template_dir":"C:/outside"}),
+                       dict(paths={"draft":".git/config"}), dict(structural_sections_file="wrong.json"),
+                       dict(column_widths_file="source/../profile.json"), dict(column_widths={}),
+                       dict(column_widths_file="source/section-checks.json"), dict(image_max_mm=[0,1])):
+            with self.subTest(keys=change), self.assertRaises(ValueError):
+                wc.expand(self.raw | change, self.root, read_bytes=lambda name: self.fail(name))
+
+    def test_duplicate_keys_invalid_widths_and_rules_rejected(self):
+        self.path.write_text('{"preset":"one","preset":"two"}', "utf8")
+        with self.assertRaises(ValueError):
+            wc.load(self.path)
+        for key, data in (("column_widths", [b'{"a":[1],"a":[2]}', b'{"a":[false]}',
+                                       b'{"a":[0]}', b'{"a":[1e400]}', b'{"a":[NaN]}', b'[]']),
+                          ("structural_sections", [b'{}', b'[{}]', b'[{"chapter":2,"titles":"x"}]',
+                                                   b'[{"chapter":1,"titles":["a"],"other":1}]'])):
+            raw = self.raw | {key + "_file": wc.EXTERNAL[key]}
+            for value in data:
+                with self.subTest(key=key, data=value), self.assertRaises(ValueError):
+                    wc.expand(raw, self.root, read_bytes=lambda _: value)
+
+    def test_author_export_stage_can_read_expanded_config_only(self):
+        stage = self.root / ".uestc/exports/.work-public-fixture"
+        stage.mkdir(parents=True)
+        config = stage / "word_config.json"
+        self.cfg["paths"]["template_dir"] = str(self.root / "templates")
+        config.write_bytes(encoded(self.cfg))
+        self.assertEqual(wc.load(config), self.cfg)
+        self.assertEqual(wc.input_paths(config), {config})
+        with patch.object(Path, "read_bytes", side_effect=AssertionError):
+            with self.assertRaises(ValueError):
+                wc.load(stage / "profile.json")
+
+    def test_reserved_paths_rejected_before_open(self):
+        for name in ("PROFILE.json", "profile.example.json", ".uestc/other.json", ".git/config"):
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(encoded(self.raw))
+            with self.subTest(name=name), patch.object(Path, "read_bytes", side_effect=AssertionError):
+                for fn in (wc.load, wc.input_paths):
+                    with self.assertRaises(ValueError):
+                        fn(path)
+
+    def test_linked_sidecar_is_refused(self):
+        name = "source/table-widths.json"
+        self.save({"word_config.json": dict(self.raw, column_widths_file=name)})
+        target = self.root / name
+        target.parent.mkdir()
+        original = self.root / "outside.json"
+        original.write_bytes(b"{}")
+        try:
+            target.hardlink_to(original)
+        except OSError:
+            self.skipTest("Hard links unavailable")
+        for fn in (wc.input_paths, wc.load):
+            with self.assertRaises(ValueError):
+                fn(self.path)
+
+    def test_hash_scope(self):
+        before = wc.preset_hash()
+        self.assertRegex(before, r"^[a-f0-9]{64}$")
+        for name in wc.PRESET_FILES:
+            item = wc.PRESET_DIR / name
+            (self.root / name).write_bytes(item.read_bytes())
+        with patch.object(wc, "PRESET_DIR", self.root):
+            self.assertEqual(wc.preset_hash(), before)
+            path = self.root / "sections.json"
+            path.write_bytes(path.read_bytes() + b"\n")
+            self.assertNotEqual(wc.preset_hash(), before)
+        self.assertEqual(wc.fingerprint(self.cfg), wc.fingerprint(dict(reversed(self.cfg.items()))))
+        self.assertNotEqual(wc.fingerprint(self.cfg), wc.fingerprint(dict(self.cfg, toc_depth=2)))
+
+    def test_cli_reports_paths_only(self):
+        for obj in (dict(self.raw, even_header="SyntheticCanary"), self.cfg):
+            self.path.write_bytes(encoded(obj))
+            output = StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(wc.main(["--config", str(self.path), "--paths"]), 0)
+            self.assertEqual(json.loads(output.getvalue()), self.cfg["paths"])
+        self.path.write_bytes(b'{"preset":"SyntheticCanary"}')
+        output, errors = StringIO(), StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            self.assertEqual(wc.main(["--config", str(self.path), "--paths"]), 1)
+        self.assertFalse(output.getvalue())
+        self.assertNotIn("SyntheticCanary", errors.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

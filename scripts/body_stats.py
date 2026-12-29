@@ -4,6 +4,7 @@ from pathlib import Path
 from zipfile import ZipFile
 import argparse
 import json
+import word_config as wc
 import os
 import re
 import xml.etree.ElementTree as ET
@@ -187,7 +188,7 @@ def main():
     a=ap.parse_args()
     if not a.config:
         ap.error('需要--config或THESIS_CONFIG')
-    cfg=json.loads(a.config.read_text(encoding='utf-8-sig'))
+    cfg=wc.load(a.config)
     base=a.config.resolve().parent
     from docx_name import from_draft
     try:
@@ -205,7 +206,7 @@ def main():
         d['previous']=inspect(a.previous_docx,cfg['sections'])
     snapshot=out/'body_snapshot.json'
     targets={p.resolve() for p in (snapshot,out/'body_stats.json',out/'BODY_STATS.md')}
-    if any(p and p.resolve() in targets for p in (a.config,current,a.previous_docx,a.saved_docx)):
+    if any(p and p.resolve() in targets for p in (*wc.input_paths(a.config),current,a.previous_docx,a.saved_docx)):
         ap.error('统计输出不能覆盖输入')
     out.mkdir(exist_ok=True,parents=True)
     if not with_pages:

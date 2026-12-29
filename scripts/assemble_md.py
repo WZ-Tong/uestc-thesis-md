@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import hashlib
 import json
+import word_config as wc
 import os
 from pathlib import Path
 import re
@@ -171,7 +172,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     manifest = json.loads(read(manifest_path))
     root = manifest_path.parent
     config_path = config_override.resolve() if config_override else resolve(root, manifest['config'])
-    config = json.loads(read(config_path))
+    config = wc.load(config_path)
     edits=[]
     choices=profiles(manifest,config,root=root)
     edition, = select_editions(choices, [edition] if edition is not None else None)

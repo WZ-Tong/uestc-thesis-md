@@ -2,6 +2,7 @@
 from argparse import ArgumentParser
 from hashlib import sha256
 import json
+import word_config as wc
 import os
 import re
 from pathlib import Path
@@ -77,7 +78,7 @@ def main():
     ap.add_argument('--manifest',type=Path,help='分章清单，默认取THESIS_MANIFEST或配置旁的manifest.json')
     ap.add_argument('--figure',action='append',default=[],help='可重复指定图号，如 2-7、F2-8')
     args=ap.parse_args()
-    cfg=json.loads(args.config.read_text(encoding='utf-8-sig'))
+    cfg=wc.load(args.config)
     manifest_arg=args.manifest or os.environ.get('THESIS_MANIFEST')
     manifest_path=Path(manifest_arg).resolve() if manifest_arg else args.config.resolve().with_name('manifest.json')
     manifest=json.loads(manifest_path.read_text(encoding='utf-8-sig')) if manifest_arg or manifest_path.is_file() else {}

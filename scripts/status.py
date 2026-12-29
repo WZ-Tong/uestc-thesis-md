@@ -82,7 +82,8 @@ def public_paths(root):
     """Only fixed project paths and explicitly listed source names. Never read chapter text."""
     names = {"README.md", "HANDOFF.md", "manifest.json", "word_config.json",
              ".gitattributes", ".gitignore", "build/index.html", "references/metadata.json",
-             "figures/index.json", "figures/sources.json", "figures/crops.json"}
+             "figures/index.json", "figures/sources.json", "figures/crops.json",
+             "source/table-widths.json", "source/section-checks.json"}
     try:
         path = root / "manifest.json"
         require(ordinary(path).st_size <= 2 * 1024 * 1024)

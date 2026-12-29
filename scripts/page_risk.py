@@ -34,7 +34,8 @@ def main():
     pg=sections[0][1]
     width=pt(val(pg,'pgSz','w'))-pt(val(pg,'pgMar','left'))-pt(val(pg,'pgMar','right'))
     height=pt(val(pg,'pgSz','h'))-pt(val(pg,'pgMar','top'))-pt(val(pg,'pgMar','bottom'))
-    out={'docx_sha256':sha256(a.docx.read_bytes()).hexdigest(),'config_sha256':sha256(a.config.read_bytes()).hexdigest(),'body_pt':[round(width,1),round(height,1)],
+    out={'docx_sha256':sha256(a.docx.read_bytes()).hexdigest(),'config_sha256':sha256(a.config.read_bytes()).hexdigest(),
+         'effective_config_sha256':a.effective_config_sha256,'body_pt':[round(width,1),round(height,1)],
          'scope':'无渲染。字宽按字号、东西文字符类别和标点估算，仅作排版风险排序。'}
     def metrics(p,available=width,factor=1.0):
         sid=val(p,'pPr/pStyle') or 'Normal'
