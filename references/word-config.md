@@ -1,6 +1,6 @@
 # 修改论文版式
 
-新建论文直接用默认值。改稿时先按下表找到唯一需要编辑的文件。分章项目从 `manifest.json` 的 `config` 找到根配置，单篇稿件用 `--config` 指定同一类文件。
+新建论文先选学位类型。改稿时先按下表找到唯一需要编辑的文件。分章项目从 `manifest.json` 的 `config` 找到根配置，单篇稿件用 `--config` 指定同一类文件。
 
 | 要改的内容 | 修改位置 |
 | --- | --- |
@@ -11,6 +11,29 @@
 | 按需自动检查的必备二级标题及顺序 | `source/section-checks.json` |
 | 原图的可见范围 | [裁边表](figures.md#png-的可见范围与限宽) `figures/crops.json` |
 | 姓名、学号、导师等 | 作者本机的 [profile.json](private.md)，不提交 |
+
+## 学位类型
+
+本Skill支持电子科技大学中国学生用中文撰写的硕士学位论文。按研究生管理信息系统中的学位类型及专业代码选[研究生院模板](https://gr.uestc.edu.cn/info/1074/4090.htm)。博士、留学生专用版和英文正文不在此范围内。
+
+| 学籍情况 | 新建时给 `project.py init` 的选项 | 中文扉页 |
+| --- | --- | --- |
+| 学术学位硕士 | `--degree academic`（默认） | 学科专业 |
+| 专业学位硕士，按类别招生，未设具体领域 | `--degree professional` | 只列专业学位类别 |
+| 专业学位硕士，设有具体领域 | `--degree professional-field` | 列专业学位类别和专业学位领域 |
+
+例如，在Skill根目录运行 `python -B -X utf8 scripts/project.py init --root "D:/论文工作区" --degree professional-field`。先按[文件名与指纹](word.md#模板文件名与指纹)安装所选封面和共用规范文件。学校附件不随仓库分发。
+
+已有稿保留原设置，学术学位用 `"preset": "uestc-master-v1"`，不设置领域开关。专业学位在根目录 `word_config.json` 中使用以下两项。按类别招生且未设具体领域的改为 `false`，如校方示例中代码末两位为00的情况。专业学位必须明确填入布尔值，避免误删领域行。
+
+~~~json
+{
+  "preset": "uestc-professional-master-v1",
+  "include_professional_field": true
+}
+~~~
+
+切换前备份本地档案，核对原配置中是否有手写封面字段、模板文件名、指纹或栏位覆盖。用[当前类型的填写示例](private.md#只取填写示例)调整个人档案中的类别和领域字段。英文扉页填写**专业学位类别**的英文名。正文偶页仍按中文撰写规范使用“电子科技大学硕士学位论文”。导出后复核学位类型、领域行、日期、主席、评阅人及中英文题名。必须用匹配的校方模板，不能直接替换封面文字。
 
 ## 整篇图表样式
 
@@ -90,6 +113,7 @@ python -B -X utf8 scripts/checkpoint.py --root $root --chart-style auto
 | [typography.json](../assets/word/typography.json) | 字体、段落、标题与目录样式 |
 | [sections.json](../assets/word/sections.json) | 文稿组成、目录层级、编号与域 |
 | [template.json](../assets/word/template.json) | 封面字段与必填性、题名断行、模板定位和指纹 |
+| [professional.json](../assets/word/professional.json) | 专业学位封面指纹、可选领域栏位及虚构类别示例 |
 | [paths.json](../assets/word/paths.json) | 单篇默认路径、报告和缓存位置 |
 | [tests.json](../assets/word/tests.json) | 导出回归测试用例 |
 

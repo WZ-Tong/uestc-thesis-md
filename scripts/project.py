@@ -163,13 +163,18 @@ def detect(root):
     return layout(root, "根清单与独立 Git 工作树同级。", MANIFEST, last_version(root))
 
 
-def starter():
+def starter(degree="academic"):
     """Collect just the named public inputs. Never walk or clone an example tree."""
     data = read(STARTER / MANIFEST, private=True)
     manifest = decode(data)
     config = relative(manifest["config"])
     require(config == Path("word_config.json"), "起步配置路径异常。")
-    options = wc.load(STARTER / config)
+    if degree == "academic":
+        options = wc.load(STARTER / config)
+    else:
+        require(degree in ("professional", "professional-field"))
+        options = wc.expand({"preset": wc.PROFESSIONAL,
+                             "include_professional_field": degree == "professional-field"}, None)
     options["paths"]["docx"] = "build/{title}.docx"
     from private_export import EXAMPLE, example_profile
     files = {relative(name): encode(value) for name, value in wc.split(options).items()}
@@ -217,8 +222,8 @@ def undo(path, created):
         pass
 
 
-def initialize(root, *, auto_build=False):
-    files = starter()
+def initialize(root, *, auto_build=False, degree="academic"):
+    files = starter(degree)
     dirs = {Path("figures"), Path("build")}
     for path in files:
         dirs.update(path.parents)
@@ -268,6 +273,8 @@ def main(argv=None):
         sub.add_argument("--root", required=True, help="论文根目录")
         sub.add_argument("--json", action="store_true")
         if name == "init":
+            sub.add_argument("--degree", choices=("academic", "professional", "professional-field"),
+                             default="academic", help="学术学位（默认）、专业学位不设领域、专业学位设领域")
             sub.add_argument("--auto-build", action="store_true", help="仅为获准、可信、脱敏的本地仓库启用提交后自动构建")
     args = cli.parse_args(argv)
     creating = args.action == "init"
@@ -282,7 +289,7 @@ def main(argv=None):
         root = root.resolve()
         require(not root.is_relative_to(SKILL), "请在技能安装目录之外使用论文根。")
         from auto_build import state as hook_state
-        report.update(initialize(root, auto_build=args.auto_build) if creating else detect(root))
+        report.update(initialize(root, auto_build=args.auto_build, degree=args.degree) if creating else detect(root))
         from build_index import viewer_status
         report["viewer"] = viewer_status(root)
         report["profile_protection"] = profile_protection(root)

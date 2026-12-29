@@ -1,6 +1,6 @@
 # 论文工作区
 
-电子科技大学学术硕士学位论文 · [中英文题名](source/frontmatter/title.md) · [分章清单](manifest.json)
+电子科技大学硕士学位论文 · [学位类型与版式](word_config.json) · [中英文题名](source/frontmatter/title.md) · [分章清单](manifest.json)
 
 ## 接手
 

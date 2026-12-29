@@ -1,0 +1,12 @@
+{
+  "professional": {
+    "cover_file": "uestc-professional-master-cover.docx",
+    "sha256": "557b66567fc9c1cc84c427aefa34e5d92c2c4e47b41d0ebbe00eb5b94742533d",
+    "field_slot": {"page": 2, "row": 16, "cell": 2, "paragraph": 1, "key": "professional_field"},
+    "examples": {
+      "degree_category_zh": "【示例】电子信息",
+      "degree_category_en": "【示例】Electronic Information",
+      "professional_field": "【示例】通信工程"
+    }
+  }
+}

@@ -16,6 +16,8 @@ $uestc-thesis-md "D:/论文工作区"
 
 ## 首次建稿
 
+请先[选择学位类型](word-config.md#学位类型)。以下示例默认学术学位。专业学位未设领域时给 `init` 加 `--degree professional`，设有领域时加 `--degree professional-field`。
+
 一篇论文使用一个独立 Git 仓库。使用 Git、Python 3.10 或更高版本。给 Agent 一句即可。
 
 ~~~text
@@ -217,7 +219,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 
 ### 3. 准备模板，导出 DOCX
 
-从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在技能安装目录的 `assets/templates/` 一次性放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
+从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在技能安装目录的 `assets/templates/` 放入所选封面及扉页（学术学位用 `uestc-master-cover.docx`，专业学位用 `uestc-professional-master-cover.docx`）和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
 
 这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成分章统计 JSON，第二条只读核对已有成品。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
 

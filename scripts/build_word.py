@@ -1,4 +1,4 @@
-"""从项目Markdown全文新建学术硕士论文DOCX，不触发Word或渲染程序。"""
+"""从项目Markdown全文新建硕士论文DOCX，不触发Word或渲染程序。"""
 from __future__ import annotations
 import argparse
 from collections import Counter

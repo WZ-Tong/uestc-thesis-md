@@ -53,4 +53,4 @@ def load(root, cfg):
         raw = read(path, private=True)
     except OSError:
         raise Refusal('无法读取本机封面资料。') from None
-    return _parse(raw, cfg, samples())
+    return _parse(raw, cfg, samples(cfg))

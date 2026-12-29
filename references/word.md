@@ -63,7 +63,10 @@ if (Test-Path -LiteralPath $docx) { throw '请使用新输出路径，保留原�
 | 校方文档及用途 | 配置字段 | 起步文件名 |
 | --- | --- | --- |
 | 学术学位硕士研究生学位论文封面及扉页 | `template.cover_file` | `uestc-master-cover.docx` |
+| 专业学位硕士研究生学位论文封面及扉页 | `template.cover_file` | `uestc-professional-master-cover.docx` |
 | 中国学生研究生学位论文撰写规范，提取独创性声明与论文使用授权页 | `template.declaration_file` | `uestc-thesis-guidelines-zh.docx` |
+
+[按学位类型](word-config.md#学位类型)选上述两份封面之一，另备共用撰写规范。专业学位封面使用[单独的指纹与领域行](../assets/word/professional.json)。
 
 1. 新下载的文件可按表命名。若保留下载原名，在新稿配置中填写实际文件名，同步修改 `template.sha256` 中的键，单纯改名不改变指纹值。
 2. 默认使用技能本机 `assets/templates/` 的两份校方原件。原件不随 Git 分发，在新机器上核验后安装一次，多个项目共用。项目根已有 `templates/` 时优先使用该目录。若显式配置其他 `paths.template_dir`，只采用指定目录，分章工程路径相对项目根。覆盖目录缺件或指纹异常时先修复，不能混搭两处原件。使用真实目录和文件，不经符号链接或联接。

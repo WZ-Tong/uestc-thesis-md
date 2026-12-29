@@ -1,4 +1,4 @@
-"""独立于导出器，按WordprocessingML和电子科技大学学术硕士规范检查成稿。全程只读输入。"""
+"""独立于导出器，按WordprocessingML和电子科技大学硕士论文规范检查成稿。全程只读输入。"""
 from word_notes import LABEL
 from collections import Counter
 from hashlib import sha256
@@ -270,6 +270,23 @@ class Audit:
         s=''.join(text(x) for x in blocks)
         tpl=self.config['template']
         tables=[b for b in blocks if b.tag==W+'tbl']
+        professional = 'degree_category_zh' in self.config['cover']
+        field = 'professional_field' in self.config['cover']
+        # Match labels, not user text that may itself mention a degree type.
+        def label(page, row, cell):
+            if len(tables) < page:
+                return ''
+            rows = tables[page - 1].findall(W+'tr')
+            if len(rows) < row:
+                return ''
+            cells = rows[row - 1].findall(W+'tc')
+            return text(cells[cell - 1]) if len(cells) >= cell else ''
+        kind = '专业学位类别' if professional else '学科专业'
+        heading = ('专业学位硕士学位论文MASTER THESIS FOR PROFESSIONAL DEGREE'
+                   if professional else '硕士学位论文MASTER THESIS')
+        self.check('封面学位类型与中文扉页的类别、领域一致',
+                   label(1, 2, 1) == heading and label(1, 8, 2) == label(2, 15, 3) == kind
+                   and label(2, 16, 1) == ('专业学位领域' if field else '提交论文日期'))
         slots=tpl['slots']
         pages={slot['page'] for slot in slots}
         active={};bad=[]
@@ -871,7 +888,7 @@ class Audit:
         t=d['title_counts']; tables=d['table_counts']; headers=d['header_counts']
         charts=d['artwork'].get('native_charts',0)
         objects=f'个图形对象，其中可编辑图表{charts}个' if charts else '个图片对象'
-        rows=['# 学术硕士论文Word独立核验','',
+        rows=['# 硕士论文Word独立核验','',
               '仅进行离线结构和内容对照，尚未在Word中目视检查。'+
               f'共{len(self.logs)}项，其中{sum(r["passed"] for r in self.logs)}项通过。','',
               '稿件SHA-256为'+d['source_sha256']+'。','', 'Word文件SHA-256为'+d['sha256']+'。','',

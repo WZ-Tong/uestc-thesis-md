@@ -11,8 +11,9 @@ import sys
 
 
 PRESET = "uestc-master-v1"
+PROFESSIONAL = "uestc-professional-master-v1"
 PRESET_DIR = Path(__file__).resolve().parents[1] / "assets/word"
-PRESET_FILES = ("layout.json", "typography.json", "sections.json", "template.json", "paths.json", "tests.json")
+PRESET_FILES = ("layout.json", "typography.json", "sections.json", "template.json", "paths.json", "tests.json", "professional.json")
 EXTERNAL = {"column_widths": "source/table-widths.json",
             "structural_sections": "source/section-checks.json"}
 ORDER = ("cover", "title_break_before", "toc_depth", "image_max_mm", "even_header", "column_widths",
@@ -110,7 +111,35 @@ def _positive(value):
     return type(value) in (float, int) and value > 0 and value < math.inf
 
 
-def _preset():
+def _professional(template, spec, include_field):
+    """The official title page inserts an optional row before the dates."""
+    old = template["cover_file"]
+    template["cover_file"] = spec["cover_file"]
+    del template["sha256"][old]
+    template["sha256"][spec["cover_file"]] = spec["sha256"]
+    field = spec["field_slot"]
+    page, row = field["page"], field["row"]
+    skipped = template["skip_rows"][str(page)]
+    skipped[:] = [i + (i >= row) for i in skipped]
+    if not include_field:
+        skipped.append(row)
+    else:
+        for slot in template["slots"]:
+            if slot["page"] == page and slot["row"] >= row:
+                slot["row"] += 1
+        template["slots"].append(field)
+    # Do not silently reuse an academic student's discipline as a degree category.
+    names = {"discipline": "degree_category_zh", "discipline_en": "degree_category_en"}
+    fields = {}
+    for key, required in template["cover_fields"].items():
+        fields[names.get(key, key)] = required
+        if key == "discipline_en" and include_field:
+            fields[field["key"]] = True
+    template["cover_fields"] = fields
+    template["computed"].update({k: "{" + v + "}" for k, v in names.items()})
+
+
+def _preset(preset=PRESET, include_field=False):
     data = {"column_widths": {}, "structural_sections": []}
     for name in PRESET_FILES:
         group = _parse(_read(PRESET_DIR / name))
@@ -118,6 +147,9 @@ def _preset():
         data.update(group)
     template = data.get("template")
     _require(isinstance(template, dict) and isinstance(template.get("cover_fields"), dict))
+    spec = data.pop("professional")
+    if preset == PROFESSIONAL:
+        _professional(template, spec, include_field)
     fields = template["cover_fields"]
     _require(fields and all(type(v) is bool for v in fields.values()))
     data["cover"] = dict.fromkeys(fields, "")
@@ -150,7 +182,11 @@ def dependencies(raw):
         _require(not any(key.endswith("_file") for key in raw))
         return []
     allowed = (set(ORDER) - EXTERNAL.keys()) | {"preset"} | OPTIONAL | {k+"_file" for k in EXTERNAL}
-    _require(raw["preset"] == PRESET and raw.keys() <= allowed)
+    if raw["preset"] == PROFESSIONAL:
+        allowed.add("include_professional_field")
+        if type(raw.get("include_professional_field")) is not bool:
+            raise ValueError("专业学位请用 include_professional_field 明确是否设有专业学位领域。")
+    _require(raw["preset"] in (PRESET, PROFESSIONAL) and raw.keys() <= allowed)
     files = []
     for key, name in EXTERNAL.items():
         if key + "_file" in raw:
@@ -206,10 +242,17 @@ def expand(raw, root, *, read_bytes=None):
         # Internal Word staging may contain an absolute template directory or author-only values.
         _require(raw.keys() <= set(ORDER) | OPTIONAL)
         return deepcopy(raw)
-    cfg = _preset()
-    delta = {k: v for k, v in raw.items() if k != "preset" and not k.endswith("_file")}
+    cfg = _preset(raw["preset"], raw.get("include_professional_field", False))
+    delta = {k: v for k, v in raw.items()
+             if k not in ("preset", "include_professional_field") and not k.endswith("_file")}
     _merge(cfg, delta, cfg["typography"]["paragraph_defaults"])
     _settings(cfg)
+    # A project may override layout settings, never silently substitute a degree type.
+    if "degree_category_zh" in cfg["cover"] or "degree_category_en" in cfg["cover"]:
+        _require(raw["preset"] == PROFESSIONAL)
+    if raw["preset"] == PROFESSIONAL:
+        _require(not {"discipline", "discipline_en"} & cfg["cover"].keys())
+        _require(("professional_field" in cfg["cover"]) == raw["include_professional_field"])
     for key, name in EXTERNAL.items():
         if name in files:
             try:
@@ -237,8 +280,12 @@ def split(cfg):
     _require(isinstance(cfg, dict) and set(ORDER) <= cfg.keys() <= set(ORDER) | OPTIONAL)
     _require(isinstance(cfg["cover"], dict) and all(v == "" for v in cfg["cover"].values()))
     _require(isinstance(cfg["template"], dict) and isinstance(cfg["template"].get("sha256"), dict))
-    base = _preset()
-    raw = {"preset": PRESET, **_delta(base, {k: v for k, v in cfg.items() if k not in EXTERNAL})}
+    professional = "degree_category_zh" in cfg["cover"]
+    raw = {"preset": PROFESSIONAL if professional else PRESET}
+    if professional:
+        raw["include_professional_field"] = "professional_field" in cfg["cover"]
+    base = _preset(raw["preset"], raw.get("include_professional_field", False))
+    raw.update(_delta(base, {k: v for k, v in cfg.items() if k not in EXTERNAL}))
     if cfg["template"]["sha256"].keys() != base["template"]["sha256"].keys():
         # A renamed input needs a new complete key set, not an extra obsolete mapping.
         raw["template"]["sha256"] = deepcopy(cfg["template"]["sha256"])

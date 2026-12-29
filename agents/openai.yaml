@@ -1,4 +1,4 @@
 interface:
-  display_name: "电子科技大学学术硕士论文"
+  display_name: "电子科技大学硕士论文（学术学位及专业学位）"
   short_description: "接手论文、推荐下一步、落实修改意见，核查文献与图件并编译 Word"
   default_prompt: '$uestc-thesis-md'

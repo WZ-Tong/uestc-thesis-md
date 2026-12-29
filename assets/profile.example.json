@@ -15,9 +15,9 @@
     "classification": "【示例】TN79",
     "security": "【示例】公开",
     "udc": "【示例】621.3",
-    "date_submit": "【示例】2030年4月10日",
-    "date_defense": "【示例】2030年5月18日",
-    "date_award": "【示例】2030年6月25日",
+    "date_submit": "【示例】2030-4-10",
+    "date_defense": "【示例】2030-5-18",
+    "date_award": "【示例】2030-6-25",
     "chair": "【示例】林远舟",
     "reviewers": "【示例】叶明川、杜清禾"
   }

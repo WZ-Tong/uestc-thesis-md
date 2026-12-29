@@ -75,12 +75,14 @@ $project += @('--root', (Read-Host '迭代根目录的绝对路径'))
 
 **学院名称**　大学中英文校名已在模板中固定。按本人的培养单位填写学院正式名称，英文名称沿用学院官方写法，即使名称以 School 开头也填在 `college_en`。学院沿用旧键的档案在 `cover` 内把 `school` 改为 `college_zh`，把 `school_en` 改为 `college_en`。如新旧字段同时存在，先核对内容再保留新字段，切勿用示例覆盖实填信息。
 
-**封面与扉页**　展开 `cover`。按[模板字段](../assets/word/template.json)的 `cover_fields`，默认18个字段均需填写。示例按封面填写顺序将同一内容的中英文放在一起。其他工程以自己的 `template.required_fields` 和 `template.unfilled_tokens` 为准。按校方核定的内容和格式填写，未确认的项目请先核实。
+**封面与扉页**　展开 `cover`。按[模板字段](../assets/word/template.json)的 `cover_fields`，学术学位默认18个字段均需填写，专业学位按所选类别与领域使用18或19个字段。示例按封面填写顺序将同一内容的中英文放在一起。其他工程以自己的 `template.required_fields` 和 `template.unfilled_tokens` 为准。按校方核定的内容和格式填写，未确认的项目请先核实。
 
 | 填写内容 | `cover` 下的键 |
 | --- | --- |
 | 学号 | `student_id` |
-| 学科专业中文名、英文名 | `discipline`、`discipline_en` |
+| 学术学位的学科专业中英文名 | `discipline`、`discipline_en` |
+| 专业学位的类别中英文名 | `degree_category_zh`、`degree_category_en`，代替上行两项 |
+| 专业学位领域中文名 | 仅在[设有领域](word-config.md#学位类型)时填写 `professional_field`，其余情况不使用该键 |
 | 作者姓名、英文姓名 | `author`、`author_en` |
 | 导师中文姓名、中文职称、完整英文署名 | `supervisor_name`、`supervisor_title`、`supervisor_en` |
 | 学院中文名、英文名 | `college_zh`、`college_en` |

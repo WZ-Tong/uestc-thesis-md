@@ -183,15 +183,23 @@ def validate_example(sample, expected=None):
     return sample
 
 
-def samples():
+def samples(cfg=None):
     import word_config as wc
     schema = wc.expand({"preset": wc.PRESET}, None)["cover"]
-    return validate_example(decode(read(EXAMPLE_SOURCE, private=True)), schema)
+    sample = validate_example(decode(read(EXAMPLE_SOURCE, private=True)), schema)
+    if cfg is not None and "degree_category_zh" in cfg["cover"]:
+        spec = decode(read(wc.PRESET_DIR / "professional.json", private=True))["professional"]
+        fields = dict(sample["cover"], **spec["examples"])
+        expected = wc.expand({"preset": wc.PROFESSIONAL,
+                              "include_professional_field": "professional_field" in cfg["cover"]}, None)["cover"]
+        sample["cover"] = {key: fields[key] for key in expected}
+        validate_example(sample, expected)
+    return sample
 
 
 def example_profile(cfg):
     """Only the schema comes from the manuscript. All values come from the public example."""
-    example = samples()
+    example = samples(cfg)
     # Use the template order even when a project rewrites its JSON in sorted order.
     fields = cover_keys(cfg)
     ordered = [key for key in example["cover"] if key in fields]
@@ -222,7 +230,7 @@ def personal(profile, cfg):
     tpl = cfg["template"]
     required = set(tpl["required_fields"])
     require(required and required <= fields)
-    example = samples()
+    example = samples(cfg)
     # Derive labels only from the public schema, never from a supplied key.
     for key in (*titles, *fields):
         label, val = (key, p[key]) if key in titles else ("cover." + key, p["cover"][key])
@@ -394,7 +402,7 @@ def perform(args):
     raw = decode(read(root / config, private=True))
     if example or args.operation == "init":
         # The sample form depends on the public cover schema alone.
-        fields = {key: raw[key] for key in ("preset", "cover") if key in raw}
+        fields = {key: raw[key] for key in ("preset", "include_professional_field", "cover") if key in raw}
         cfg = wc.expand(fields, root) if "preset" in fields else fields
         if example:
             public_example(root, cfg, args.out)

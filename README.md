@@ -1,6 +1,8 @@
 # 电子科技大学硕士论文写作与排版
 
-`$uestc-thesis-md` 是一款辅助 AI Agent 构思提纲、用 Markdown 分章写作的 Skill，可按电子科技大学学术硕士论文规范生成并核验 Word 文档。由个人维护，非校方发布。
+`$uestc-thesis-md` 是一款辅助 AI Agent 构思提纲、用 Markdown 分章写作的 Skill，可生成并核验电子科技大学中文硕士学位论文 Word 文档。由个人维护，非校方发布。
+
+**适用范围**　支持学术学位硕士（默认）与专业学位硕士。两者使用[不同的校方封面和扉页](https://gr.uestc.edu.cn/info/1074/4090.htm)。专业学位另分设有领域和不设领域两种情况。下方封面截图展示学术学位版。[选择学位类型与模板](references/word-config.md#学位类型)
 
 ## 操作说明
 
@@ -11,6 +13,7 @@ $uestc-thesis-md
 $uestc-thesis-md status
 $uestc-thesis-md build
 $uestc-thesis-md 按第二章的计划和交接意见改正文，再同步概述
+$uestc-thesis-md 新建专业学位硕士论文，设有专业学位领域
 ```
 
 <a name="对话示例"></a>
