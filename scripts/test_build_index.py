@@ -139,7 +139,7 @@ class BuildIndexTests(unittest.TestCase):
 
     def test_recover_first_page_in_fresh_clone(self):
         from project import starter
-        for rel, content in starter().items():
+        for rel, content in starter("academic").items():
             path = self.root / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)

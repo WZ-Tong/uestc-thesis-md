@@ -172,7 +172,7 @@ class ChangeTests(unittest.TestCase):
         env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                    GIT_AUTHOR_NAME="Synthetic", GIT_COMMITTER_NAME="Synthetic",
                    GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid")
-        for name, content in starter().items():
+        for name, content in starter("academic").items():
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)

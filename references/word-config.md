@@ -16,13 +16,15 @@
 
 本Skill支持电子科技大学中国学生用中文撰写的硕士学位论文。按研究生管理信息系统中的学位类型及专业代码选[研究生院模板](https://gr.uestc.edu.cn/info/1074/4090.htm)。博士、留学生专用版和英文正文不在此范围内。
 
-| 学籍情况 | 新建时给 `project.py init` 的选项 | 中文扉页 |
+| 学籍情况 | 新建或迁入单篇Markdown时的必填选项 | 中文扉页 |
 | --- | --- | --- |
-| 学术学位硕士 | `--degree academic`（默认） | 学科专业 |
+| 学术学位硕士 | `--degree academic` | 学科专业 |
 | 专业学位硕士，按类别招生，未设具体领域 | `--degree professional` | 只列专业学位类别 |
 | 专业学位硕士，设有具体领域 | `--degree professional-field` | 列专业学位类别和专业学位领域 |
 
 例如，在Skill根目录运行 `python -B -X utf8 scripts/project.py init --root "D:/论文工作区" --degree professional-field`。先按[文件名与指纹](word.md#模板文件名与指纹)安装所选封面和共用规范文件。学校附件不随仓库分发。
+
+新建或迁入单篇Markdown时，先询问尚未明确的模板类型。`--degree` 只用于写入初始配置。接手、分章迁移、日常构建和提交钩子按清单 `config` 指定的 `word_config.json` 选择版式。请勿用个人档案、环境变量或额外的导出开关覆盖学位类型。
 
 已有稿保留原设置，学术学位用 `"preset": "uestc-master-v1"`，不设置领域开关。专业学位在根目录 `word_config.json` 中使用以下两项。按类别招生且未设具体领域的改为 `false`，如校方示例中代码末两位为00的情况。专业学位必须明确填入布尔值，避免误删领域行。
 

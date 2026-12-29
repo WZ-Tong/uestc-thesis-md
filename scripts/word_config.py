@@ -275,15 +275,22 @@ def _delta(base, cfg):
     return result
 
 
+def degree_of(cfg):
+    """Read the degree from the expanded public cover schema, including older full configurations."""
+    if "degree_category_zh" not in cfg["cover"]:
+        return "academic"
+    return "professional-field" if "professional_field" in cfg["cover"] else "professional"
+
+
 def split(cfg):
     """Return the files to publish, never write to disk or serialize personal cover data."""
     _require(isinstance(cfg, dict) and set(ORDER) <= cfg.keys() <= set(ORDER) | OPTIONAL)
     _require(isinstance(cfg["cover"], dict) and all(v == "" for v in cfg["cover"].values()))
     _require(isinstance(cfg["template"], dict) and isinstance(cfg["template"].get("sha256"), dict))
-    professional = "degree_category_zh" in cfg["cover"]
-    raw = {"preset": PROFESSIONAL if professional else PRESET}
-    if professional:
-        raw["include_professional_field"] = "professional_field" in cfg["cover"]
+    degree = degree_of(cfg)
+    raw = {"preset": PRESET if degree == "academic" else PROFESSIONAL}
+    if degree != "academic":
+        raw["include_professional_field"] = degree == "professional-field"
     base = _preset(raw["preset"], raw.get("include_professional_field", False))
     raw.update(_delta(base, {k: v for k, v in cfg.items() if k not in EXTERNAL}))
     if cfg["template"]["sha256"].keys() != base["template"]["sha256"].keys():

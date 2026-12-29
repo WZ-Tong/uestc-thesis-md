@@ -101,7 +101,7 @@ python -I -S -B -X utf8 scripts/auto_build.py enable --root $root --json
 python -I -S -B -X utf8 scripts/auto_build.py disable --root $root --json
 ~~~
 
-首次在受信环境建稿、已获自动编译授权且会在首次提交前准备好模板时，可用 `project.py init --root <新目录> --auto-build`。只要 Markdown 时，建稿后明确用 `enable --assemble-only`。切换模式先停用。状态为 `enabled` 时核对模式，`disabled` 表示未开启，`blocked` 时查明原因后再处理。
+首次在受信环境建稿、已获自动编译授权且会在首次提交前准备好模板时，可按[已确认的模板类型](word-config.md#学位类型)执行 `project.py init --root <新目录> --degree <类型> --auto-build`。只要 Markdown 时，建稿后明确用 `enable --assemble-only`。切换模式先停用。状态为 `enabled` 时核对模式，`disabled` 表示未开启，`blocked` 时查明原因后再处理。
 
 本机 `post-commit` 用启用时的 Python 和技能路径编译已提交的 HEAD，更新本机版本索引。构建失败时提交仍然存在，应核对失败原因并手动重试。没有生成 Word 不等于提交失败。克隆不继承启用状态，迁移安装前先用原环境停用。打标签、切换分支或快进拉取后另查交付与索引。钩子不提交、推送或联网。
 

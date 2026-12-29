@@ -12,7 +12,7 @@ from check_project import Check
 from markdown_paths import PROTECTED, TOKENS
 from private_export import (EXAMPLE, Refusal, example_profile, decode, encode, explicit,
                             ordinary, read, relative, require, write)
-from project import SKILL, git, repository, starter
+from project import DEGREES, DEGREE_HELP, SKILL, git, repository, starter
 from word_media import dimensions
 
 BAD = (OSError, ValueError, AttributeError, TypeError, KeyError, IndexError, StopIteration, Refusal)
@@ -53,13 +53,16 @@ def split_draft(text):
 class Import:
     def __init__(self, root):
         self.root = root
-        self.files = starter()
         self.info = dict(inputs={}, notices=[], images=0, chapters=0)
         self.locations = {}
         self.assets = {}
         self.docs = []
+
+    def prepare(self, degree):
+        self.files = starter(degree)
+        self.info["degree"] = degree
         self.default = decode(self.files[Path("manifest.json")])
-        self.options = wc.expand(decode(self.files[Path("word_config.json")]), root,
+        self.options = wc.expand(decode(self.files[Path("word_config.json")]), self.root,
                                  read_bytes=lambda name: self.files[relative(name)])
         self.files[Path("references/metadata.json")] = encode(dict(records={}))
 
@@ -88,10 +91,11 @@ class Import:
     def manifest(self, name):
         m = decode(self.take(name))
         require(m.get("source_link_base", "source") == "source", "请确认分章相对链接的起点。")
-        self.files = {p: data for p, data in self.files.items() if p.parts[0] != "source"}
         require(safe(m["config"]).suffix == ".json")
         cfg = wc.expand(decode(self.take(m["config"])), self.root, read_bytes=self.take)
         require(not any(cfg["cover"].values()), "请只使用已脱敏且封面字段留空的工程。")
+        self.prepare(wc.degree_of(cfg))
+        self.files = {p: data for p, data in self.files.items() if p.parts[0] != "source"}
         cfg["paths"] = self.options["paths"]
         m["config"] = "word_config.json"
         m["outputs"] = self.default["outputs"]
@@ -138,7 +142,8 @@ class Import:
         self.options = cfg
         return m
 
-    def single(self, name):
+    def single(self, name, degree):
+        self.prepare(degree)
         m = self.default
         parts = split_draft(self.take(name).decode("utf-8-sig"))
         rows = []
@@ -271,7 +276,7 @@ def local_pages(dst, importer, readme):
     write(dst / "README.md", readme)
 
 
-def migrate(source, destination, apply=False):
+def migrate(source, destination, apply=False, *, degree=None):
     src = explicit(str(source))
     dst = explicit(str(destination))
     ordinary(src)
@@ -287,12 +292,16 @@ def migrate(source, destination, apply=False):
     require(raw or src.name == "manifest.json", "仅接受工程根、manifest.json 或正文 Markdown。")
     require(not dst.is_relative_to(src if raw else root) and not root.is_relative_to(dst))
     require(not any(part.casefold() in HIDDEN for part in src.parts))
+    if raw:
+        require(degree in DEGREES, DEGREE_HELP)
+    else:
+        require(degree is None, "分章迁移沿用源清单指定的配置，请移除 --degree。")
     importer = Import(root)
     info = importer.info
     info.update(mode="body" if raw else "manifest", git=source_control(root), preflight=None)
     if info["git"] and info["git"]["uncommitted"]:
         importer.notice("源仓有未提交改动，迁入的是当前磁盘输入，不能视为该提交的完整快照。")
-    manifest = importer.single(src.name) if raw else importer.manifest(src.name)
+    manifest = importer.single(src.name, degree) if raw else importer.manifest(src.name)
     importer.finish(manifest)
     require(info["git"] == source_control(root), "源仓状态在迁移期间发生变化，请重试。")
     require(not any((root / name).is_relative_to(dst) for name in info["inputs"]))
@@ -321,11 +330,12 @@ def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     cli.add_argument("--source", required=True)
     cli.add_argument("--dest", required=True)
+    cli.add_argument("--degree", choices=DEGREES, help="仅单篇 Markdown 迁移必填。分章工程沿用源配置。" + DEGREE_HELP)
     cli.add_argument("--write", action="store_true")
     cli.add_argument("--json", action="store_true")
     args = cli.parse_args(argv)
     try:
-        result = migrate(args.source, args.dest, args.write)
+        result = migrate(args.source, args.dest, args.write, degree=args.degree)
     except Refusal as exc:
         result = dict(ok=False, error=str(exc))
     except BAD:
@@ -336,7 +346,7 @@ def main(argv=None):
         print(result["error"])
     else:
         print("已写入新工程" if result["written"] else "只读预览，未运行目标预检",
-              "正文章节", result["chapters"], "图件", result["images"])
+              "模板", result["degree"], "正文章节", result["chapters"], "图件", result["images"])
         if result["git"]:
             print("源提交", result["git"]["commit"] or "暂无")
         for note in result["notices"]:

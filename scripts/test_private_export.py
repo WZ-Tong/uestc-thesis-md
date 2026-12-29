@@ -188,7 +188,7 @@ class PrivateTest(unittest.TestCase):
         self.fill("user")
         new = self.base / "public"
         with mock.patch.object(private_export, "identity", side_effect=AssertionError):
-            project.initialize(new)
+            project.initialize(new, degree="academic")
         example = new / "build/profile.example.json"
         self.assert_example(json.loads(example.read_bytes()))
         self.assertEqual(project.git(new, "check-ignore", "--", "build/profile.example.json").strip(),
@@ -197,7 +197,7 @@ class PrivateTest(unittest.TestCase):
         self.assertEqual(private_export.identity(new, [new]), self.user)
         example.write_bytes(b"keep this")
         with self.assertRaises(private_export.Refusal):
-            project.initialize(new)
+            project.initialize(new, degree="academic")
         self.assertEqual(example.read_bytes(), b"keep this")
 
     @unittest.skipUnless(shutil.which("git"), "Git required")
@@ -207,7 +207,7 @@ class PrivateTest(unittest.TestCase):
         draft.write_text("# 第一章 样例\n\n正文。\n", encoding="utf8")
         new = self.base / "migrated"
         with mock.patch.object(private_export, "identity", side_effect=AssertionError):
-            migrate(draft, new, apply=True)
+            migrate(draft, new, apply=True, degree="academic")
         self.assert_example(json.loads((new / private_export.EXAMPLE).read_bytes()))
         self.assertFalse((new / "profile.json").exists())
 

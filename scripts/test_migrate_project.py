@@ -39,6 +39,29 @@ class MigrationTests(unittest.TestCase):
         return subprocess.run(["git", *args], cwd=folder, env=self.env, check=True,
                               capture_output=True).stdout.decode().strip()
 
+    def test_body_requires_template_and_manifest_preserves_it(self):
+        self.draft.write_text("# 第一章 绪论\n\n正文。\n", encoding="utf8")
+        with self.assertRaisesRegex(Refusal, "--degree"):
+            migrate(self.draft, self.dst, True)
+        self.assertFalse(self.dst.exists())
+        for mode in ("professional", "professional-field"):
+            with self.subTest(mode=mode):
+                dest = self.base / mode
+                preview = migrate(self.draft, dest, degree=mode)
+                self.assertEqual(preview["degree"], mode)
+                self.assertFalse(dest.exists())
+                migrated = migrate(self.draft, dest, True, degree=mode)
+                self.assertEqual(migrated["degree"], mode)
+                config = decode((dest / "word_config.json").read_bytes())
+                self.assertEqual(config["preset"], wc.PROFESSIONAL)
+                self.assertIs(config["include_professional_field"], mode == "professional-field")
+                with self.assertRaisesRegex(Refusal, "--degree"):
+                    migrate(dest, self.dst, True, degree="academic")
+                self.assertFalse(self.dst.exists())
+                other = self.base / (mode + "-copy")
+                self.assertEqual(migrate(dest, other, True)["degree"], mode)
+                self.assertEqual(decode((other / "word_config.json").read_bytes()), config)
+
     def test_draft_preview_and_write(self):
         image = self.src / "diagrams" / "sample.svg"
         image.parent.mkdir()
@@ -46,11 +69,11 @@ class MigrationTests(unittest.TestCase):
         self.draft.write_text("# 第一章 原稿\n\n![图{样品}　样品](diagrams/sample.svg)\n\n"
                               "~~~text\n# 第三章 示例\n~~~\n\n# 第二章 方法\n\n正文。\n", encoding="utf8")
         before = snapshot(self.base)
-        preview = migrate(self.draft, self.dst)
+        preview = migrate(self.draft, self.dst, degree="academic")
         self.assertEqual(before, snapshot(self.base))
         self.assertEqual(preview["chapters"], 2)
         self.assertFalse(preview["written"])
-        report = migrate(self.draft, self.dst, True)
+        report = migrate(self.draft, self.dst, True, degree="academic")
         self.assertTrue(report["written"])
         self.assertEqual(report["images"], 1)
         self.assertEqual(self.git(self.dst, "check-ignore", "build/profile.example.json"),
@@ -175,18 +198,18 @@ class MigrationTests(unittest.TestCase):
         for text in ("无标题", "# 摘要\n\n# 第一章 研究", "# 第一章 研究\n\n# 非章节"):
             self.draft.write_text(text, encoding="utf8")
             with self.assertRaises(Refusal):
-                migrate(self.draft, self.dst, True)
+                migrate(self.draft, self.dst, True, degree="academic")
         self.assertFalse(self.dst.exists())
         self.draft.write_text("# 第一章 研究\n\n![原图](../outside.png)\n", encoding="utf8")
         outside = self.base / "outside.png"
         outside.write_bytes(b"outside")
-        report = migrate(self.draft, self.dst, True)
+        report = migrate(self.draft, self.dst, True, degree="academic")
         self.assertEqual(report["images"], 0)
         self.assertNotIn("outside.png", report["inputs"])
         self.assertIn("../outside.png", (self.dst / "source/chapters/ch01.md").read_text("utf8"))
         old = snapshot(self.dst)
         with self.assertRaises(Refusal):
-            migrate(self.draft, self.dst, True)
+            migrate(self.draft, self.dst, True, degree="academic")
         self.assertEqual(old, snapshot(self.dst))
 
     def test_overlap_and_profile_refusal(self):

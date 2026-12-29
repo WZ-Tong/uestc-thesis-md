@@ -16,7 +16,7 @@ $uestc-thesis-md "D:/论文工作区"
 
 ## 首次建稿
 
-请先[选择学位类型](word-config.md#学位类型)。以下示例默认学术学位。专业学位未设领域时给 `init` 加 `--degree professional`，设有领域时加 `--degree professional-field`。
+用户尚未说明时，Agent先问一次采用[哪种模板](word-config.md#学位类型)。学术学位选 `academic`，专业学位设有领域选 `professional-field`，未设领域选 `professional`。建稿必须明确选择。后续构建读取 `word_config.json`，无需再次传参。
 
 一篇论文使用一个独立 Git 仓库。使用 Git、Python 3.10 或更高版本。给 Agent 一句即可。
 
@@ -28,10 +28,11 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 ~~~powershell
 $root = Read-Host '新论文根的绝对路径'
-python -B -X utf8 scripts/project.py init --root $root --json
+$degree = Read-Host '确认的模板类型（academic / professional-field / professional）'
+python -B -X utf8 scripts/project.py init --root $root --degree $degree --json
 ~~~
 
-脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿安装项目 Git 应跟踪的静态 [查看器](iterations.md#如何查阅历次交付) `build/index.html`，本机另生成 `index.json` 和 `data.js`。尚未提交时版本列表为空。具体意见写进相应小节的 [`plan` 注释](overview.md#写概述与计划)，跨节问题记在 `HANDOFF.md`。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
+脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录和忽略规则。核对 `degree` 与 `word_config.json` 的学位类型是否一致，再查 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿安装项目 Git 应跟踪的静态 [查看器](iterations.md#如何查阅历次交付) `build/index.html`，本机另生成 `index.json` 和 `data.js`。尚未提交时版本列表为空。具体意见写进相应小节的 [`plan` 注释](overview.md#写概述与计划)，跨节问题记在 `HANDOFF.md`。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
 
 完成一次可复核的工作后按[提交与编译](iterations.md#每次提交的成品)留存。初始示例不算论文冻结稿。首次建稿无需联网、提交或打标签。
 
@@ -195,7 +196,7 @@ python -B -X utf8 scripts/review.py --manifest assets/starter/manifest.json --ch
 
 ~~~powershell
 $root = Join-Path ([IO.Path]::GetTempPath()) ("uestc-starter-" + [guid]::NewGuid())
-python -B -X utf8 scripts/project.py init --root $root
+python -B -X utf8 scripts/project.py init --root $root --degree academic  # 仅作公开学术学位示例
 if ($LASTEXITCODE -ne 0) { throw '建稿失败，请核对目录' }
 $work = $root
 $manifest = Join-Path $work 'manifest.json'

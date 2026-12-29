@@ -20,7 +20,7 @@ class PreviewTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.base = Path(tmp.name).resolve()
         self.root = self.base / "磁盘预览"
-        for name, content in starter().items():
+        for name, content in starter("academic").items():
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(content)

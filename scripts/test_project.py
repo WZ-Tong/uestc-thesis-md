@@ -48,7 +48,25 @@ class ProjectCLI(unittest.TestCase):
         return subprocess.run(args, cwd=self.base, env=self.env, text=True, encoding="utf-8",
                               capture_output=True, timeout=30)
 
+    def test_init_requires_template_before_creating_files(self):
+        before = snapshot(self.base)
+        result = self.command(sys.executable, "-B", "-X", "utf8", SCRIPTS / "project.py",
+                              "init", "--root", self.root, "--json")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--degree", result.stderr)
+        self.assertEqual(snapshot(self.base), before)
+
+    def test_professional_init_persists_template(self):
+        info = self.cli("init", "--degree", "professional-field")
+        self.assertEqual(info["degree"], "professional-field")
+        raw = json.loads((self.root / "word_config.json").read_bytes())
+        self.assertEqual(raw["preset"], wc.PROFESSIONAL)
+        self.assertIs(raw["include_professional_field"], True)
+        self.cli("inspect")
+
     def cli(self, action, *flags, ok=True):
+        if action == "init" and "--degree" not in flags:
+            flags = (*flags, "--degree", "academic")
         before = snapshot(self.base) if action == "inspect" or not ok else None
         result = self.command(sys.executable, "-B", "-X", "utf8", SCRIPTS / "project.py",
                               action, "--root", self.root, "--json", *flags)
@@ -305,7 +323,7 @@ class ProjectCLI(unittest.TestCase):
                             "inspect", "--root", self.root.name, "--json")
         self.assertEqual(info.returncode, 0, info.stderr)
         self.assertEqual(json.loads(info.stdout)["mode"], "git")
-        for flags in [("inspect",), ("init", "--root", self.root, "--mode", "git")]:
+        for flags in [("inspect",), ("init", "--root", self.root, "--degree", "academic", "--mode", "git")]:
             result = self.command(sys.executable, "-B", "-X", "utf8", SCRIPTS / "project.py", *flags)
             self.assertEqual(result.returncode, 2)
         self.assertEqual({p.name for p in self.root.iterdir()}, {".git"})
@@ -458,7 +476,7 @@ class ProjectCLI(unittest.TestCase):
             return original(path, mode, *args, **kwargs)
 
         with patch.object(Path, "open", competing_open), self.assertRaises(FileExistsError):
-            project.initialize(self.root)
+            project.initialize(self.root, degree="academic")
         self.assertEqual(set(self.root.iterdir()), {owner, self.root / ".git"})
         self.assertEqual(snapshot(self.root / ".git"), before)
         self.assertEqual(owner.read_bytes(), b"independent")

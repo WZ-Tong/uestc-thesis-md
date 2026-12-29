@@ -41,7 +41,7 @@ class HookTests(unittest.TestCase):
         return json.loads(p.stdout)
 
     def init(self, *args):
-        return self.cli("init", *args, tool="project")["auto_build"]
+        return self.cli("init", "--degree", "academic", *args, tool="project")["auto_build"]
 
     def test_opt_in_and_missing_templates(self):
         self.assertEqual(self.init("--auto-build")["state"], "enabled")

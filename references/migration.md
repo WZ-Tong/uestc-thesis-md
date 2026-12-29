@@ -4,14 +4,16 @@
 
 ## 先看计划
 
+分章工程沿用源清单指定的版式配置，不传 `--degree`。迁入单篇Markdown前，如用户未明确模板，先问一次[学位类型](word-config.md#学位类型)。预览和写入都须传入同一个 `--degree`。以下单篇示例假设作者已确认采用设有领域的专业学位模板。
+
 在可信技能目录运行。目标的父目录须存在，目标本身须不存在，放在源工程和其他 Git 工作树之外。请使用绝对路径或不含 `..` 的相对路径。
 
 ```powershell
 python -B -X utf8 scripts/migrate_project.py --source D:\work\old --dest D:\work\paper --json
-python -B -X utf8 scripts/migrate_project.py --source D:\work\draft\body.md --dest D:\work\paper
+python -B -X utf8 scripts/migrate_project.py --source D:\work\draft\body.md --dest D:\work\paper --degree professional-field
 ```
 
-二选一。默认只读预览，检查章数、识别的图片数、输入指纹及未映射提示。预览不创建目标，也不运行目标工程预检。核对源稿授权范围和提示后，用同一条命令追加 `--write`。
+二选一。默认只读预览，先核对模板类型（JSON 中的 `degree`），再检查章数、识别的图片数、输入指纹及未映射提示。预览不创建目标，也不运行目标工程预检。核对源稿授权范围和提示后，用同一条命令追加 `--write`。
 
 ```powershell
 python -B -X utf8 scripts/migrate_project.py --source D:\work\old --dest D:\work\paper --write

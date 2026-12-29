@@ -5,7 +5,9 @@ description: 辅助构思、撰写与审校电子科技大学中文硕士论文�
 
 # 电子科技大学硕士论文
 
-**先确认学位类型。** 接手时先查 `word_config.json` 的 `preset`。新建、迁移或切换前按[学位类型](references/word-config.md#学位类型)选择校方封面和扉页。专业学位须确认是否设有专业学位领域，不能从题目、学院或研究方向推断。学术学位仍为默认值，专业学位缺件时不得回退到学术学位版。
+**首次建稿先问模板，已有项目沿用配置。** 新建或迁入单篇Markdown时，用户尚未明确选择就先问一次「你用哪种硕士论文模板？①学术学位　②专业学位（设有领域）　③专业学位（未设领域）」已知是专业学位时只问是否设有领域。可与路径、写作偏好一起询问。未确认前先处理与模板无关的任务，暂不初始化或迁入。不能从题目、学院、研究方向或已安装模板推断。
+
+接手或迁入分章项目时，沿清单的 `config` 查看 `word_config.json` 的 `preset` 和专业学位的 `include_professional_field`，配置明确就不重复询问。只读局部无需追问。配置缺失、矛盾或用户要求切换时按[学位类型](references/word-config.md#学位类型)核对，切换时同步核对个人档案字段。后续导出沿用项目配置，缺校方模板时报告缺件，不回退到其他类型。
 
 ## 先判断图表是否必要
 
@@ -102,13 +104,13 @@ $uestc-thesis-md "D:/论文工作区"
 
 ## 首次建稿先定目录
 
-用户说“新建论文”并给出空目录或新路径时，直接按[首次建稿](references/getting-started.md#首次建稿)执行。仅唤起技能、未给任务或位置时，先查当前工作目录有无论文入口。没有入口时，只问要新建还是接手及目标路径。不要在安装目录建稿。
+用户说“新建论文”并给出空目录或新路径时，确认模板后按[首次建稿](references/getting-started.md#首次建稿)执行。仅唤起技能、未给任务或位置时，先查当前工作目录有无论文入口。没有入口时，只问要新建还是接手及目标路径。不要在安装目录建稿。
 
 ~~~text
 $uestc-thesis-md 新建论文 "D:/论文工作区"
 ~~~
 
-在技能根运行 `python -B -X utf8 scripts/project.py init --root "<新论文根绝对路径>" --json`。检查成功结果、导航页 README、交接页 HANDOFF、清单、第一章和 .gitignore。按[工作目录](references/getting-started.md#工作目录)将分章放在 `source/`，入稿图和可编辑母版放在 `figures/`，题录与附件放在 `references/`。用 Git 管理同一套工作源。默认不联网、不提交。单独构思或修改片段无需初始化。
+在技能根运行 `python -B -X utf8 scripts/project.py init --root "<新论文根绝对路径>" --degree <类型> --json`。按上述选择将类型替换为 `academic`、`professional-field` 或 `professional`。核对回执的 `degree` 与实际写入的 `word_config.json`。检查成功结果、导航页 README、交接页 HANDOFF、清单、第一章和 .gitignore。按[工作目录](references/getting-started.md#工作目录)将分章放在 `source/`，入稿图和可编辑母版放在 `figures/`，题录与附件放在 `references/`。用 Git 管理同一套工作源。默认不联网、不提交。单独构思或修改片段无需初始化。
 
 ## 何时提交和编译
 
@@ -145,7 +147,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 - **文献与原件**　按[文献库](references/library.md)添加来源，使用 `[^ref-作者年份主题]` 复引。只让用到的条目参与当前版本的排序。附件只用于核查。题录尚未核实时用[显式文献占位](references/library.md#暂时无法核实的来源)。未知引用键需纠正。
 - **统计与排版**　[分章统计](references/chapter-stats.md)读取所有正文，含附录版还读附录。交付字数看[成品统计](references/word.md#正文汉字统计)。按[分版导出](references/editions.md)或[单篇导出](references/word.md#单篇稿件)核对[模板指纹](references/word.md#模板文件名与指纹)，用新工作副本生成成品。
 - **版式与检查**　[按修改目标选择文件](references/word-config.md)。`word_config.json` 选择预设并记录本稿例外。默认自动分配列宽。只为例外表格保存权重。用概述核对结构，仅在要求自动检查指定标题时添加章节规则。不要把展开的默认值写回项目。
-- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。大学校名由模板提供，学院使用 `cover.college_zh` 和 `cover.college_en`。英文专业只填 `cover.discipline_en`。个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通Word构建仅读取项目根档案。单独合稿、统计和状态查询不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
+- **作者资料**　建稿和迁移只生成 `build/profile.example.json` 虚构示例，忽略根目录的 `profile.json`。大学校名由模板提供，学院使用 `cover.college_zh` 和 `cover.college_en`。学术学位用 `cover.discipline_en`，专业学位用 `cover.degree_category_en`。个人资料不写入版式配置。用 `status.py`、`project.py inspect` 或获准的整稿预检核对 Git 保护。普通Word构建仅读取项目根档案。单独合稿、统计和状态查询不读取档案。[个人档案](references/private.md)及 `private_export.py` 的 `init`、`check`、`export` 留给作者本人操作，Agent 可按要求用 `template` 补建虚构示例。致谢和科研成果分章受 Git 跟踪，只用获准的脱敏材料，不推断署名、归属或发表状态。
 - **协作与归档**　按[跨稿归档](references/iterations.md#跨稿共享与归档)保留证据和交付件，仅受明确委托时安排[独立评审](references/iterations.md#审阅交接与回应)。
 - **维护技能**　用[技能自检](references/maintenance.md)核对分发文件，无需打开论文。
 
