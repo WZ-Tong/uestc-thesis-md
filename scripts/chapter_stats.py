@@ -167,7 +167,8 @@ def _without_comments(match):
     # Ignore sample captions and references inside comments before indexing
     # objects. Keep code opaque and preserve edition directives until projection.
     text = match[0]
-    if text.startswith("<!--") and not MARK.fullmatch(text):
+    from section_refs import ANCHOR
+    if text.startswith("<!--") and not MARK.fullmatch(text) and not ANCHOR.fullmatch(text):
         return "\n"*text.count("\n")
     return text
 

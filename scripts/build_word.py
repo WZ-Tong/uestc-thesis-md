@@ -2,6 +2,8 @@
 from __future__ import annotations
 import argparse
 from collections import Counter
+from contextlib import contextmanager
+import section_refs as sr
 from hashlib import sha256
 import json
 import word_config as wc
@@ -30,7 +32,7 @@ HINT=re.compile(r'<!--\s*待绘[：:]\s*(.*?)\s*-->')
 TBL=re.compile(r'\*\*表('+NUM+r')\s+(.+)\*\*')
 EQ=re.compile(r'\$\$\s*(.*?)\s*\\tag\{('+NUM+r')\}\s*\$\$')
 INLINE=re.compile('|'.join([CITATIONS,r'\x60[^\x60]+\x60',r'\\\\(?=\\*\$)|\\\$|\$(?:\\.|[^$\\])+\$',r'\*\*.+?\*\*',
-    r'[图表]'+NUM,r'式[（(]'+NUM+r'[）)]',r'\[\^\d+\]']))
+    sr.MARK.pattern,r'[图表]'+NUM,r'式[（(]'+NUM+r'[）)]',r'\[\^\d+\]']))
 NAMES={'图':'Fig','表':'Tab','式':'Eq'}
 FN_DEF=re.compile(r'^\[\^(\d+)\]:\s+(.+)$',re.M)
 
@@ -182,7 +184,7 @@ class FormulaError(ValueError):
 
 
 class Builder:
-    def __init__(self,md,config,raw,image_dir=None):
+    def __init__(self,md,config,raw,image_dir=None,*,section_refs=None):
         from figure_notes import without_notes
         from word_chart import chart_specs
         try:
@@ -190,6 +192,9 @@ class Builder:
         except ValueError as error:
             raise FormulaError(str(error)) from None
         self.chart_specs=chart_specs(md,base=image_dir, chart_style=config.get('chart_style','auto'))
+        entries=[] if section_refs is None else section_refs
+        md=sr.restore(md,entries)
+        self.heading_refs=Counter(sr.bookmark(k) for _,k in entries)
         md,self.figure_notes=without_notes(md)
         from editions import RESERVED
         if RESERVED.search(md):
@@ -265,7 +270,11 @@ class Builder:
         for mo in INLINE.finditer(value):
             text(p,value[start:mo.start()],bold)
             token=mo.group()
-            if token.startswith("[^ref-"):
+            if mark:=sr.MARK.fullmatch(token):
+                target=sr.bookmark(mark[1])
+                self.uses[target]+=1
+                field(p,rf"REF {target} \h",sr.display(mark[1])[1])
+            elif token.startswith("[^ref-"):
                 self.notes.cite(p,token)
             elif token.startswith("[^"):
                 self.foot(p,token[2:-1])
@@ -311,7 +320,7 @@ class Builder:
         text(p,self.layout["caption_space"])
         self.inline(p,title)
         self.end(p,ident)
-        self.entries[kind].append((anchor,kind+num+self.layout["caption_space"]+title))
+        self.entries[kind].append((anchor,kind+num+self.layout["caption_space"]+sr.visible(title)))
 
     def equation(self,formula,num):
         p=paragraph(self.body,"Equation")
@@ -324,7 +333,8 @@ class Builder:
 
 
     def table(self,rows,key):
-        sizes=widths(rows,self.config["column_widths"].get(key),self.width,self.layout)
+        measured=[[sr.visible(cell) for cell in row] for row in rows]
+        sizes=widths(measured,self.config["column_widths"].get(key),self.width,self.layout)
         self.colspec[key]=sizes
         tbl=child(self.body,"tbl")
         pr=child(tbl,"tblPr")
@@ -340,7 +350,7 @@ class Builder:
             child(margin,edge,w=48 if edge in ("left","right") else 12,type="dxa")
         grid=child(tbl,"tblGrid")
         for size in sizes: child(grid,"gridCol",w=size)
-        estimated=table_widths.estimate(rows,sizes,self.layout["min_row_height"])
+        estimated=table_widths.estimate(measured,sizes,self.layout["min_row_height"])
         self.table_heights[key]=estimated
         # Reserve 760 twips for the caption and avoid forcing a block larger than one quarter-page.
         small=estimated<=self.layout["small_table_twips"] and len(rows)<=self.layout["small_table_rows"]
@@ -367,7 +377,14 @@ class Builder:
         child(p[0],"ind",left=0,leftChars=0,firstLine=0,firstLineChars=0)
         name=f"_TocH{len(self.headings)+1}"
         mark=self.start(p,name)
-        self.numbering.heading(p,title,level)
+        @contextmanager
+        def mark_number(number):
+            name=sr.bookmark(number)
+            identifier=self.start(p,name) if name in self.heading_refs else None
+            yield
+            if identifier is not None:
+                self.end(p,identifier)
+        self.numbering.heading(p,title,level,mark_number)
         self.end(p,mark)
         self.headings.append((level,name,title))
 
@@ -490,11 +507,11 @@ class Builder:
                     raise ValueError('原生图表源文件缺失 '+number)
                 if local:
                     self.last_id+=1
-                    self.single_layout[number]=insert_image(p,self.pkg,local,self.last_id,label,self.width_height,
+                    self.single_layout[number]=insert_image(p,self.pkg,local,self.last_id,sr.visible(label),self.width_height,
                                                            crop=self.crops.get(addr),spec=self.chart_specs.get(number))
                     self.image_status[number]="embedded"
                 else:
-                    self.inline(p,self.labels["figure_placeholder"]+(hint or label))
+                    self.inline(p,self.labels["figure_placeholder"]+sr.visible(hint or label))
                     self.image_status[number]="missing" if self.image_dir else "placeholder"
                 self.caption("图",number,label)
             elif mo:=EQ.fullmatch(line):
@@ -539,6 +556,8 @@ class Builder:
                 self.content(title,body)
             self.end_section(title,j==len(self.front),j==len(self.sections)-1,main>0 and not references)
         if self.foot_used!=set(self.foot_defs): raise ValueError("未使用脚注")
+        if self.heading_refs!=Counter({k:v for k,v in self.uses.items() if k.startswith("Sec_")}):
+            raise ValueError("章节引用数量与装配报告不符，请核对正文、表格与题注位置")
         if bad:=set(self.uses)-self.bookmarks: raise ValueError(f"交叉引用缺目标 {bad}")
         self.pkg.add("media/image1.png","image",self.logo,"rLogo")
         style_part=styles(self.config,self.notes)
@@ -659,7 +678,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--project-root",type=Path,default=os.getenv("THESIS_PROJECT_ROOT"))
     ap.add_argument("--from-draft",type=Path,default=os.getenv("THESIS_DRAFT"))
-    ap.add_argument("--assembly",type=Path,help="本版装配报告（按稳定标识绑定表格列宽）")
+    ap.add_argument("--assembly",type=Path,help="本版装配报告（绑定章节引用和表格列宽）")
     ap.add_argument("--config",type=Path,default=os.getenv("THESIS_CONFIG"))
     ap.add_argument("--embed-images",action="store_true",help="仅加载已有的本地静态SVG、PNG或JPEG")
     ap.add_argument("--strict-cover",action="store_true",help="预计封面或扉页超出空间时不写入成品")
@@ -711,7 +730,8 @@ def main():
         with TemporaryDirectory(dir=report.parent if a.check else target.parent) as work:
             result.update(markdown_sha256=digest(a.from_draft),config_sha256=digest(a.config),effective_config_sha256=effective)
             builder=Builder(read(a.from_draft),config,raw,
-                            a.from_draft.parent if a.embed_images else None)
+                            a.from_draft.parent if a.embed_images else None,
+                            section_refs=sr.load(a.from_draft,a.assembly))
             result["cover_layout"]=builder.cover_info
             pending=[k for k in config["template"]["required_fields"]
                      if not config["cover"][k].strip() or any(x in config["cover"][k] for x in config["template"]["unfilled_tokens"])]

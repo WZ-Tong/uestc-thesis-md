@@ -51,7 +51,7 @@ def select(data, edition=None, cfg=None):
     return out
 
 
-def filter_text(text, name=""):
+def filter_text(text, name="", *, preserve_columns=False):
     """Remove marked spans before dependency discovery, preserving physical line numbers."""
     from editions import MARK
     keep, start, result = 0, None, []
@@ -65,7 +65,8 @@ def filter_text(text, name=""):
             if start is None:
                 raise ValueError(f"{name} 附录条件缺少开始标记")
             keep = match.end()
-            result.append(re.sub(r"[^\r\n]+", "", text[start:keep]))
+            fill = (lambda m: " "*len(m[0])) if preserve_columns else ""
+            result.append(re.sub(r"[^\r\n]+", fill, text[start:keep]))
             start = None
     if start is not None:
         raise ValueError(f"{name} 附录条件未闭合")

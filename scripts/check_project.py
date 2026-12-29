@@ -554,7 +554,8 @@ class Check:
         try:
             self.run()
         except labels.LabelError as exc:
-            self.report(exc.source, exc.line, 'target', '核对图、表、式标识是否重复、未定义、格式错误或混用数字编号')
+            self.report(exc.source, exc.line, 'target', getattr(exc,'reason',
+                        '核对图、表、式标识是否重复、未定义、格式错误或混用数字编号'))
         except BAD + (KeyError, TypeError, AttributeError, IndexError, re.error):
             self.report(self.manifest,1,'config','检查清单及配置的必填项、路径和字段类型')
         issues = list({tuple(d.values()): d for d in self.issues}.values())

@@ -134,6 +134,12 @@ class Review:
         try:
             raw = split_source_notes(raw)[0]
             from labels import local
+            from section_refs import tokens, JOIN
+            for pos, token, _ in tokens(raw):
+                if token['literal']:
+                    msg = ('并列或范围引用请人工改句，逐个引用完整章节'
+                           if re.search(JOIN, token[0]) else '核对手写章节号，外部条款保留原文，稿内引用请用标题键')
+                    self.add(raw.count('\n',0,pos)+1,'section-literal',msg,'warning')
             _, headings = parse_overview(raw)
             if sum(row["level"] == 1 for row in headings) == 1:
                 raw = local(raw, self.file, expected)

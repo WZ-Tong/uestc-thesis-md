@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import labels as refs
+import section_refs
 from figure_notes import without_notes
 from word_notes import KEY, DEF, CITATIONS
 from reference_library import load_records, stub_warning
@@ -198,7 +199,9 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
         protected.add(path)
         raw = chapters[name] if name in chapters else split_source_notes(read(path))[0]
         if name in chapters:
-            raw = registry.render(raw, name, partial=not include)
+            if section_refs.OPEN in raw or section_refs.CLOSE in raw:
+                raise ValueError(name+' 含章节引用保留字符')
+            raw = registry.render(raw, name, partial=not include, trace=True)
         if location:
             # Check physical lines before stripping comments, projecting editions or rebasing links.
             validate_formulas(raw, location, labels=labels)
@@ -260,7 +263,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     headings = re.findall(r'^(#{1,'+str(depth)+r'}) (.+)$',visible,re.M)
     toc = '# '+labels['toc']+'\n\n'+'\n'.join(
         '  '*(len(level)-1)+'- '+name for level,name in headings)
-    figures, tables, native_count, inventory = captions('\n\n'.join(texts), manifest['captions'])
+    figures, tables, native_count, inventory = captions(section_refs.visible('\n\n'.join(texts)), manifest['captions'])
     cache = {'toc':toc}
     for key, rows in [('figure_list', figures), ('table_list', tables)]:
         cache[key] = '# '+labels[key]
@@ -286,6 +289,9 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
         raise ValueError('双语关键词数量不一致')
     parts.extend(s + ('' if item.get('compact') else '\n') for item,s in zip(body,texts))
     draft = '\n\n'.join(parts).rstrip()+'\n'
+    draft, heading_links = section_refs.finish(draft)
+    for edit in edits:
+        edit['text'] = section_refs.visible(edit['text'])
     if re.search(r'<!--\s*图表|!\[[^\]\n]*\]\([^()\n]*\.(?:csv|xlsx)\)', draft, re.I):
         from word_chart import chart_specs
         chart_specs(draft, draft_path.parent, chart_style=config.get('chart_style','auto'))
@@ -294,6 +300,8 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
         no_appendix(draft,'合稿')
     details=dict(edition=edition,include_appendices=include,conditions=edits,label_numbers=registry.numbers,
                  appendix_targets=check_appendix_targets(draft,labels))
+    if heading_links:
+        details['section_refs'] = heading_links
     if stubs.intersection(numbers):
         details["reference_warnings"] = [stub_warning(k) for k in numbers if k in stubs]
     if 'draft' in manifest['outputs']:

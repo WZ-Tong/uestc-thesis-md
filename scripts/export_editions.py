@@ -116,7 +116,7 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
     reports.mkdir(exist_ok=True,parents=True)
     save(reports/'assembly.json',checked)
     base=['--config',cfg_file]
-    mapping = ['--assembly', reports/'assembly.json'] if checked.get('label_numbers') else []
+    mapping = ['--assembly', reports/'assembly.json'] if checked.get('label_numbers') or checked.get('section_refs') else []
     opt=[*base,'--from-draft',draft,*mapping]
     if args.embed_images:
         opt.append('--embed-images')
@@ -127,7 +127,7 @@ def verify(root, manifest, cfg_file, cfg, name, spec, reports, args, assembled):
     if not args.check:
         run(root,'build_word',*opt,'--out',docx,'--json',reports/'word.json')
     run(root,'build_word',*opt,'--check',docx,'--json',reports/'word_check.json')
-    run(root,'audit_word',*base,'--source',draft,'--docx',docx,'--out',reports)
+    run(root,'audit_word',*base,*mapping,'--source',draft,'--docx',docx,'--out',reports)
     run(root,'body_stats',*base,'--docx',docx,'--out',reports)
     inspect_edition(docx,include,cfg)
     audit=load(reports/'word_audit.json')

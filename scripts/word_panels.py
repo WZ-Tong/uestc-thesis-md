@@ -114,7 +114,8 @@ def emit_group(doc,g):
                     data,(x,y)=item
                     doc.last_id+=1
                     p=paragraph(cell,'FigurePanel')
-                    actual=insert_image(p,doc.pkg,path,doc.last_id,title,(width,doc.width_height[1]),
+                    from section_refs import visible
+                    actual=insert_image(p,doc.pkg,path,doc.last_id,visible(title),(width,doc.width_height[1]),
                         prepared=(data,(x*scale,y*scale)),crop=doc.crops.get(addr))
                     if any(report['panels'][ix][k]!=v for k,v in actual.items()):
                         raise ValueError('分图预检与导出尺寸不同 F'+g.number)

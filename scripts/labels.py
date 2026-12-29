@@ -75,6 +75,8 @@ class LabelError(ValueError):
 
 class Index:
     def __init__(self, chapters):
+        self.chapters = chapters = list(chapters)
+        self._headings = None
         self.numbers = {}
         self.panels = {}
         self.types = set()
@@ -97,7 +99,14 @@ class Index:
         for kind in self.types.intersection(legacy):
             raise LabelError(*legacy[kind], kind + "的题注不能混用数字和稳定标识")
 
-    def render(self, text, source="", *, partial=False):
+    @property
+    def headings(self):
+        if self._headings is None:
+            from section_refs import Headings
+            self._headings = Headings(self.chapters)
+        return self._headings
+
+    def render(self, text, source="", *, partial=False, trace=False):
         """Partial scans leave other chapters unresolved. Full scans reject every missing key."""
         def replace(m):
             if m["keep"]:
@@ -139,6 +148,8 @@ class Index:
                 if ord(sub[1])-96 > self.panels[label]:
                     error("未定义分图 " + label + sub[0])
             return "式（"+number+"）" if kind == "式" else kind + number
+        if re.search(r'(?:附录|章|节)\{|<!--\s*anchor\b', text, re.I):
+            text = self.headings.render(text, source, partial=partial, trace=trace)
         return TOKEN.sub(replace, text)
 
     def records(self, records):
@@ -195,6 +206,10 @@ def bind_widths(cfg, draft, assembly):
 
 
 def require_resolved(text, source):
+    from section_refs import tokens, SectionError
+    for pos, token, _ in tokens(text):
+        if token["kind"]:
+            raise SectionError(source,text.count("\n",0,pos)+1,"章节目标不存在、类型不符或未启用")
     for m in TOKEN.finditer(text):
         if m["kind"] or m["bare"] or m["broken"]:
             raise LabelError(source, text.count("\n", 0, m.start())+1, "未定义标识 " + m[0])

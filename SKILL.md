@@ -30,6 +30,8 @@ description: 辅助AI Agent构思、撰写、审读电子科技大学（UESTC）
 | 构建、统计、核验 | [交付流程](references/agent-delivery.md#导出与答复) · [分版](references/editions.md) · [字数树](references/chapter-stats.md) · [Word核验](references/word.md) |
 | 其他表达与维护 | [对话分流](references/agent-start.md#先理解用户想做什么) · [技能自检](references/maintenance.md) |
 
+- **章节引用**　分章稿用[标题键](references/markdown.md#章节交叉引用)引用章、节与附录。遇到手写编号或增删、移动、改名后，在获准读取全部正文时先用 `scripts/check_sections.py --manifest manifest.json --json` 预览迁移。只有获准读取附录时再加 `--include-appendices`。单章仅做原范围审读。保留外部条款号，并列或范围表述人工核对。按版导出与审计共用该版装配报告。
+
 ## 写后自检
 
 缺图、数据和文献要显式留位。保留稳定键，空图下一行紧跟待绘说明。例子见[占位与检查](references/agent-writing.md#写稿遇到缺图缺数据或缺文献)。

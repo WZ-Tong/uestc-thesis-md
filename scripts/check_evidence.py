@@ -233,6 +233,13 @@ def printed(spec, prose):
                 continue
             end = line.find(after, pos + token.end(), pos + 128 + len(after))
             if end >= 0 and end - pos <= 128:
+                # Reject spans crossing punctuation or another measurement before
+                # resolving ambiguity. Never select by the requested unit or value.
+                suffix = line[pos+token.end():end].strip()
+                if suffix and (len(suffix)>32 or not re.fullmatch(
+                        r'(?:[^\W\d_]|[°℃℉%％‰‱¥￥$²³⁰-⁹⁻⁺·⋅/()（） \t]|(?<=[a-zA-Z])[23]|\^[+−-]?[0-9]{1,2})+',
+                        suffix)):
+                    continue
                 need(not hits, 'target_ambiguous')
                 hits.append((i, line[pos:end].strip()))
     return single(hits, 'target')

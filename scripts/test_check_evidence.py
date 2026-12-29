@@ -107,6 +107,24 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(self.call(dict(PERCENT, args=[ROW, {'constant': '0'}]), status=1)
                          ['checks'][0]['status'], 'zero_denominator')
 
+    def test_adjacent_measurement_before_disambiguation(self):
+        spec = dict(MONEY, text='降至{value}，余量充足。', unit='mm')
+        template = BODY.replace('营业额为12.35 元。', '杯高降至8 mm，杯宽降至12.35 mm，余量充足。')
+        self.src.write_text(template, encoding='utf8')
+        self.call(spec)
+        for unit in ('cm^2', 'kg·m^-2', 'm/s²', '元/千克', '℃', 'm3'):
+            with self.subTest(unit=unit):
+                self.src.write_text(template.replace('12.35 mm', '12.35 '+unit), encoding='utf8')
+                self.call(dict(spec, unit=unit))
+                self.assertEqual(self.call(spec, status=1)['checks'][0]['status'], 'unit_mismatch')
+        for value, status in [('12.35 µm²', 'unit_mismatch'), ('−5.60 mm', 'value_mismatch'),
+                              ('1 mm，余量充足。杯宽降至12.35 mm', 'target_ambiguous'),
+                              ('1 cm，余量充足。杯宽降至12.35 mm', 'target_ambiguous'),
+                              ('1到12 mm', 'target_missing')]:
+            with self.subTest(value=value):
+                self.src.write_text(template.replace('12.35 mm', value), encoding='utf8')
+                self.assertEqual(self.call(spec, status=1)['checks'][0]['status'], status)
+
     def test_no_stale_or_ambiguous_targets(self):
         self.src.write_text(BODY.replace('营业额为12.35 元。', '营业额为1 元。营业额为12.35 元。'),
                             encoding='utf8')

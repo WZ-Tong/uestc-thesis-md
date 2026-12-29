@@ -1,6 +1,7 @@
 """Word SEQ numbering. The manuscript IDs are checked against reading order before export."""
 from __future__ import annotations
 from collections import Counter
+from contextlib import nullcontext
 import re
 
 from word_parts import field, text
@@ -71,14 +72,15 @@ class Numbering:
         field(p, rf"SEQ {self.seq} \c \* {self.current_format}", self.key)
         self.counts["current"] += 1
 
-    def heading(self, p, title, level):
+    def heading(self, p, title, level, mark=None):
         if not self.scope:
             text(p, title)
             return
         if level == 1:
             start, unused = self.spans
             text(p, title[:start])
-            field(p, rf"SEQ {self.seq} \* {self.heading_format}", self.display)
+            with mark(self.key) if mark else nullcontext():
+                field(p, rf"SEQ {self.seq} \* {self.heading_format}", self.display)
             text(p, title[start + len(self.display):])
             return
         if level > len(self.parts) + 1:
@@ -90,11 +92,12 @@ class Numbering:
         expected = ".".join(self.parts)
         if not re.match(re.escape(expected)+r"\s+\S", title):
             raise ValueError(f"小节序号不连续，期望{expected}，实际为{title}")
-        self.current(p)
-        for depth in range(2, level+1):
-            text(p, ".")
-            switch = r"\c" if depth < level else rf"\s {depth-1}"
-            field(p, rf"SEQ {self.level_seq[depth]} {switch} \* ARABIC", self.parts[depth-1])
+        with mark(expected) if mark else nullcontext():
+            self.current(p)
+            for depth in range(2, level+1):
+                text(p, ".")
+                switch = r"\c" if depth < level else rf"\s {depth-1}"
+                field(p, rf"SEQ {self.level_seq[depth]} {switch} \* ARABIC", self.parts[depth-1])
         text(p, title[len(expected):])
         self.counts["level"+str(level)] += 1
 

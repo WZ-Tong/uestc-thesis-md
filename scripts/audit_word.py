@@ -25,6 +25,7 @@ def cli_inputs(parser, with_source=False):
     parser.add_argument('--docx',type=Path,default=os.environ.get('THESIS_DOCX'))
     if with_source:
         parser.add_argument('--source',type=Path,default=os.environ.get('THESIS_DRAFT'))
+        parser.add_argument('--assembly',type=Path,help='该版本的章节引用装配报告')
     parser.add_argument('--out',type=Path)
     a=parser.parse_args()
     if not a.config:
@@ -153,12 +154,16 @@ def seq_fields(node):
 
 
 class Audit:
-    def __init__(self, docx, source, config):
+    def __init__(self, docx, source, config, assembly=None):
         from figure_notes import without_notes
         self.config=config
         self.labels=labels=config['sections']
         self.indices={labels[k] for k in ('toc','figure_list','table_list') if k in labels['front_order']}
         original=source.read_text(encoding='utf-8-sig')
+        from section_refs import load,restore
+        links=load(source,assembly)
+        restore(original,links)  # Bind each ordered span to the plain, fingerprinted manuscript.
+        self.heading_refs=['Sec_'+n.replace('.','_') for _,n in links]
         from word_chart import chart_specs
         specs=chart_specs(original,base=source.parent, chart_style=config.get('chart_style','auto'))
         self.md,editorial=without_notes(original)
@@ -538,6 +543,22 @@ class Audit:
                    e.find(W+'pPr/'+W+'keepLines') is not None and
                    val(e,'pPr/ind','hanging')==val(e,'pPr/ind','left')==val(e,'pPr/tabs/tab','pos')!='')
 
+    @staticmethod
+    def number_span(p,name,expected,cached):
+        capture=None
+        part=X.Element(W+'p')
+        for node in p:
+            if node.tag==W+'bookmarkStart' and attr(node,'name')==name:
+                capture=attr(node,'id')
+            elif capture is not None:
+                if node.tag==W+'bookmarkEnd' and attr(node,'id')==capture:
+                    try:
+                        return text(part)==cached and seq_fields(part)==expected
+                    except ValueError:
+                        return False
+                part.append(node)
+        return False
+
     def numbering(self):
         names={attr(b,'id'):attr(b,'name') for b in self.body.iter(W+'bookmarkStart')}
         ends=[attr(e,'id') for e in self.body.iter(W+'bookmarkEnd')]
@@ -552,6 +573,8 @@ class Audit:
         scope={}
         dynamic=[]
         counters=Counter()
+        headings={}
+        targets=set(self.heading_refs)
         ids=self.config['numbering']
         for i,(blocks,_) in enumerate(self.secs):
             title=self.headings[i]
@@ -587,8 +610,18 @@ class Audit:
                         ('SEQ '+ids['level_prefix']+str(n)+' '+(r'\c' if n<level else rf'\s {n-1}')+r' \* ARABIC',str(sections[n]))
                         for n in range(2,level+1)]
                     lead=prefix+''.join('.'+str(t) for t in sections[2:level+1])
+                name='Sec_'+(prefix if level==1 else lead.replace('.','_'))
+                if name in targets:
+                    cached=printed if level==1 else lead
+                    if self.number_span(p,name,expected,cached):
+                        headings[name]=cached
                 if seq_fields(p)!=expected or not plain(text(p)).startswith(lead) or any(t<1 for t in sections[2:level+1]):
                     dynamic.append([text(p),seq_fields(p),expected])
+        actual_refs=[code.split()[1] for code,_ in self.instr if code.startswith('REF Sec_')]
+        self.check('章节书签只包含编号域，逐条核对装配稿与章节REF的顺序',
+                   set(headings)==targets=={k for k in names.values() if k.startswith('Sec_')}
+                   and actual_refs==self.heading_refs,
+                   dict(expected=len(self.heading_refs),fields=len(actual_refs),targets=len(headings)))
         self.data['dynamic_numbers']=counters
         self.check('中文章序、附录字母与节号按实际顺序递增，父级编号只读复用',not dynamic,dynamic[:5])
         for p in self.body.iter(W+'p'):
@@ -627,7 +660,7 @@ class Audit:
             if code.startswith('REF '):
                 t=code.split()[1]
                 refs[t]+=1
-                if wanted.get(t)!=v or r'\h' not in code:
+                if wanted.get(t,headings.get(t))!=v or r'\h' not in code.split():
                     fail.append(t)
             if code.startswith('PAGEREF ') and code.split()[1] not in names.values():
                 fail.append(code)
@@ -849,6 +882,7 @@ class Audit:
         source_refs=re.sub(r'^(!\[[^\]]+\])\([^()]*\)$',r'\1',source_refs,flags=re.M)
         need=Counter(({'图':'Fig','表':'Tab','式':'Eq'}[k]+'_'+n.replace('-','_'))
                      for k,n in re.findall(r'([图表]|式(?=[(（]))[(（]?([A-Z0-9]+-\d+)',source_refs))
+        need.update(self.heading_refs)
         found=Counter(c.split()[1] for c,v in self.instr if c.startswith('REF '))
         self.check('正文、附录及表格内引用编号与REF域逐目标对照',need==found,
                    dict(matches=sum(need.values()),fields=self.data['fields']['REF'],missing=need-found,extra=found-need))
@@ -937,7 +971,9 @@ def main():
     a,config=cli_inputs(parser,with_source=True)
     if a.source.resolve() in [(a.out/f).resolve() for f in ('WORD_AUDIT.md','word_audit.json')]:
         parser.error('报告不能覆盖输入')
-    audit=Audit(a.docx,a.source,config)
+    if a.assembly and a.assembly.resolve() in [(a.out/f).resolve() for f in ('WORD_AUDIT.md','word_audit.json')]:
+        parser.error('报告不能覆盖章节装配记录')
+    audit=Audit(a.docx,a.source,config,a.assembly)
     audit.data['config_sha256']=sha256(a.config.read_bytes()).hexdigest()
     audit.data['effective_config_sha256']=a.effective_config_sha256
     audit.structural()
