@@ -91,7 +91,7 @@ class NativeChartTests(unittest.TestCase):
             md.append((marker+'\n' if kind else '')+f'![图1-{i}　示例{i}]({path.name})')
         self.md = '\n\n'.join(md)
         self.source.write_text(self.md, encoding='utf8')
-        specs = chart_specs(self.md,base=self.root)
+        specs = chart_specs(self.md,base=self.root,chart_style=self.config.get('chart_style','auto'))
         self.assertNotIn('<!-- 图表',without_notes(self.md)[0])
         for i,path in enumerate(filenames,1):
             label = f'示例{i}'
@@ -294,6 +294,39 @@ class NativeChartTests(unittest.TestCase):
                     if kind=='line':
                         edits.append(re.sub(br'<a:prstDash val="[^"]+"',b'<a:prstDash val="sysDot"',raw,count=1))
                 self.check_chart_copy(source,kind,'values',edits)
+
+    def test_global_style_selection_binds_export_and_inspection(self):
+        from word_chart import read_options
+        options=dict(colors=['#125577','#135678'],patterns=False)
+        for assets in [('svg','svg'),('csv','xlsx')]:
+            with self.subTest(assets=assets):
+                self.config['chart_style']='auto'
+                custom=self.fixture(assets,'values','column','print',options)
+                original=self.source.read_bytes()
+                self.assertEqual(read_options(ET.fromstring(custom[MAIN])),dict(style='print',**options))
+                auto=self.inspect(custom)
+                self.assertEqual(auto['errors'],[])
+                self.assertTrue(auto['images'][1]['color_warnings'])
+                self.config['chart_style']='mono'
+                self.assertTrue(self.inspect(custom)['errors'])
+                mono=self.fixture(assets,'values','column','print',options)
+                self.assertEqual(original,self.source.read_bytes())
+                self.assertEqual(read_options(ET.fromstring(mono[MAIN])),dict(style='mono'))
+                self.assertIn(b'<a:pattFill',mono[MAIN])
+                self.assertNotIn(b'125577',mono[MAIN])
+                self.assertEqual(mono[BOOK],custom[BOOK])
+                report=self.inspect(mono)
+                self.assertEqual(report['errors'],[])
+                self.assertEqual(report['images'][1]['color_warnings'],[])
+                self.check_chart_copy(mono,'column','values')
+                self.config['chart_style']='auto'
+                self.assertTrue(self.inspect(mono)['errors'])
+                self.assertEqual(custom[MAIN],self.fixture(assets,'values','column','print',options)[MAIN])
+                self.config['chart_style']='print'
+                printed=self.fixture(assets,'values','column','mono',dict(colors=['#101010','#808080'],patterns=True))
+                self.assertEqual(read_options(ET.fromstring(printed[MAIN])),dict(style='print'))
+                self.assertNotIn(b'<a:pattFill',printed[MAIN])
+                self.assertEqual(self.inspect(printed)['errors'],[])
 
     def test_custom_gray_and_source_style_mismatch(self):
         from io import BytesIO

@@ -427,6 +427,78 @@ class CheckpointTests(unittest.TestCase):
             cp.checkpoint(self.root)
         self.assertFalse(self.dest.exists())
 
+    def test_chart_style_uses_preview_and_keeps_unmodified_delivery(self):
+        config = self.root / "word_config.json"
+        cfg = wc.load(config)
+        cfg["chart_style"] = "print"
+        for name, data in wc.split(cfg).items():
+            path = self.root / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(cp.encode(data))
+        (self.root / ".gitignore").write_bytes(b"/build/*\n")
+        self.git("add", ".")
+        self.commit()
+        before = config.read_bytes()
+        committed = self.cli("--assemble-only")
+        self.assertEqual(committed["chart_style"], "print")
+        self.assertIn("commit", committed)
+        original = (self.dest / cp.SUMMARY).read_bytes()
+        created = []
+        for style in ("auto", "mono", "print"):
+            result = self.cli("--assemble-only", "--style", style)
+            self.assertNotIn("index", result)
+            self.assertNotIn("commit", result)
+            self.assertIn("独立磁盘预览", result["chart_style_notice"])
+            self.assertEqual(result["chart_style"], style)
+            dest = self.root / result["directory"]
+            self.assertEqual(dest, self.root / "build/preview" / result["snapshot"][:12])
+            receipt = cp.decode((dest / cp.SUMMARY).read_bytes())
+            self.assertEqual(receipt["chart_style"], style)
+            created.append(result["snapshot"])
+        self.assertEqual(len(set(created)), 3)
+        again = self.cli("--assemble-only", "--chart-style", "mono", "--preview")
+        self.assertEqual((again["status"], again["snapshot"]), ("reused", created[1]))
+        implicit = self.cli("--assemble-only", "--preview")
+        self.assertEqual(implicit["chart_style"], "print")
+        self.assertNotIn(implicit["snapshot"], created)
+        self.assertEqual(config.read_bytes(), before)
+        self.assertEqual((self.dest / cp.SUMMARY).read_bytes(), original)
+        with self.assertRaises(cp.Refusal):
+            cp.checkpoint(self.root, True, chart_style="invalid")
+
+    def test_chart_style_follows_full_stage_through_local_cover(self):
+        self.setup_local_word()
+        config = self.root / "word_config.json"
+        before = config.read_bytes()
+        review = cp.review_outputs
+        calls = []
+
+        def inspect_stage(stage, step):
+            raw = cp.decode((stage / "word_config.json").read_bytes())
+            self.assertNotIn("preset", raw)
+            self.assertEqual(raw["chart_style"], "mono")
+            self.assertEqual(bool(raw["cover"]["author"]), step == "export")
+            calls.append(step)
+
+        def inspect_review(stage, manifest):
+            inspect_stage(stage, "review")
+            return review(stage, manifest)
+
+        def inspect_word(stage, edition, assemble_only):
+            inspect_stage(stage, "export")
+            return self.local_word(stage, edition, assemble_only)
+
+        with patch.object(cp, "review_outputs", inspect_review), patch.object(cp, "export", inspect_word), \
+                patch.object(cp, "print_inventory", return_value={}), patch.object(cp, "publish_index", side_effect=AssertionError):
+            result = cp.checkpoint(self.root, complete=True, chart_style="mono")
+        self.assertEqual(calls, ["review", "export"])
+        self.assertTrue(result["local_cover"])
+        self.assertEqual(result["chart_style"], "mono")
+        self.assertEqual(result["hidden_sections"], [])
+        self.assertIn("snapshot", result)
+        self.assertEqual(config.read_bytes(), before)
+        self.assertFalse((self.root / "build/complete").exists())
+
     def test_upgrade_uses_verified_inputs(self):
         cfg_file = self.root / "word_config.json"
         cfg = wc.load(cfg_file)

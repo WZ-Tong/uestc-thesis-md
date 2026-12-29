@@ -17,6 +17,8 @@ EXTERNAL = {"column_widths": "source/table-widths.json",
             "structural_sections": "source/section-checks.json"}
 ORDER = ("cover", "title_break_before", "toc_depth", "image_max_mm", "even_header", "column_widths",
          "paths", "sections", "template", "layout", "typography", "tests", "structural_sections", "numbering")
+# Keep absent optional settings out of the canonical preset and its fingerprint.
+OPTIONAL = {"figure_crops", "chart_style"}
 LIMIT = 4 * 1024 * 1024
 
 
@@ -143,10 +145,11 @@ def fingerprint(expanded):
 def dependencies(raw):
     """Additional configuration inputs, excluding the independent image crop manifest."""
     _require(isinstance(raw, dict) and raw and all(isinstance(k, str) for k in raw))
+    _require(raw.get("chart_style", "auto") in ("auto", "print", "mono"))
     if "preset" not in raw:
         _require(not any(key.endswith("_file") for key in raw))
         return []
-    allowed = (set(ORDER) - EXTERNAL.keys()) | {"preset", "figure_crops"} | {k+"_file" for k in EXTERNAL}
+    allowed = (set(ORDER) - EXTERNAL.keys()) | {"preset"} | OPTIONAL | {k+"_file" for k in EXTERNAL}
     _require(raw["preset"] == PRESET and raw.keys() <= allowed)
     files = []
     for key, name in EXTERNAL.items():
@@ -178,7 +181,7 @@ def _merge(target, delta, defaults, path=()):
     for key, value in delta.items():
         if path == ("cover",):
             _require(isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_]*", key) and value == "")
-        elif not path and key == "figure_crops":
+        elif not path and key in OPTIONAL:
             pass
         elif path == ("template",) and key == "sha256":
             _require(isinstance(value, dict))
@@ -201,7 +204,7 @@ def expand(raw, root, *, read_bytes=None):
     files = dependencies(raw)
     if "preset" not in raw:
         # Internal Word staging may contain an absolute template directory or author-only values.
-        _require(raw.keys() <= set(ORDER) | {"figure_crops"})
+        _require(raw.keys() <= set(ORDER) | OPTIONAL)
         return deepcopy(raw)
     cfg = _preset()
     delta = {k: v for k, v in raw.items() if k != "preset" and not k.endswith("_file")}
@@ -231,7 +234,7 @@ def _delta(base, cfg):
 
 def split(cfg):
     """Return the files to publish, never write to disk or serialize personal cover data."""
-    _require(isinstance(cfg, dict) and set(ORDER) <= cfg.keys() <= set(ORDER) | {"figure_crops"})
+    _require(isinstance(cfg, dict) and set(ORDER) <= cfg.keys() <= set(ORDER) | OPTIONAL)
     _require(isinstance(cfg["cover"], dict) and all(v == "" for v in cfg["cover"].values()))
     _require(isinstance(cfg["template"], dict) and isinstance(cfg["template"].get("sha256"), dict))
     base = _preset()

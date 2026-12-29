@@ -271,7 +271,7 @@ def chart_ranges(plot,sheet,spec):
 def inspect_media(docx,source,body,md,targets,config,specs=None):
     from word_media import image_path,dimensions,measured,CHART_FILES
     from word_chart import chart_parts,chart_specs,color_warnings
-    if specs is None: specs=chart_specs(md,base=source.parent)
+    if specs is None: specs=chart_specs(md,base=source.parent, chart_style=config.get('chart_style','auto'))
     items=sources(md)
     groups=[k for k,v in items.items() if v['grid']]
     expected_media=set();rows=[];errors=[];seen=[]

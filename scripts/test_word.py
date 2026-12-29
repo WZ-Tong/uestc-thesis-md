@@ -20,10 +20,10 @@ from word_media import image_path, dimensions
 from media_audit import sources
 
 
-def copy_referenced_images(md,folder,destination):
+def copy_referenced_images(md,folder,destination,*,chart_style='auto'):
     """Copy only explicitly referenced local images. Count actual uses, including repeated paths."""
     from word_chart import chart_parts,chart_specs
-    specs=chart_specs(md,base=folder)
+    specs=chart_specs(md,base=folder,chart_style=chart_style)
     originals=Counter()
     charts=Counter()
     unique={}
@@ -174,7 +174,8 @@ def main():
         scratch=d/'manuscript'
         scratch.mkdir()
         source=scratch/a.from_draft.name
-        originals,charts=copy_referenced_images(md,a.from_draft.parent,scratch)
+        originals,charts=copy_referenced_images(md,a.from_draft.parent,scratch,
+                                                chart_style=cfg.get('chart_style','auto'))
         out=d/paths["docx"].name
         report=d/paths["build_report"].name
         optional_cache=None

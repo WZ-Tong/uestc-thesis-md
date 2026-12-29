@@ -288,7 +288,7 @@ def assemble(manifest_path, config_override, check, sync_source_citations=False,
     draft = '\n\n'.join(parts).rstrip()+'\n'
     if re.search(r'<!--\s*图表|!\[[^\]\n]*\]\([^()\n]*\.(?:csv|xlsx)\)', draft, re.I):
         from word_chart import chart_specs
-        chart_specs(draft, draft_path.parent)
+        chart_specs(draft, draft_path.parent, chart_style=config.get('chart_style','auto'))
     _,editorial=without_notes(draft)
     if not include:
         no_appendix(draft,'合稿')

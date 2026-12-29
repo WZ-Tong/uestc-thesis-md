@@ -189,7 +189,7 @@ class Builder:
             validate_formulas(md, "合稿", labels=config["sections"])
         except ValueError as error:
             raise FormulaError(str(error)) from None
-        self.chart_specs=chart_specs(md,base=image_dir)
+        self.chart_specs=chart_specs(md,base=image_dir, chart_style=config.get('chart_style','auto'))
         md,self.figure_notes=without_notes(md)
         from editions import RESERVED
         if RESERVED.search(md):

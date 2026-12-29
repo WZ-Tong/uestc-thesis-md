@@ -302,6 +302,7 @@ def _options(text, addr):
     keys = {'category', 'series', 'axis_title', 'mode', 'style'}
     if not isinstance(config, dict):
         raise ValueError('图表标记须为JSON对象')
+    config.setdefault('style', 'print')
     keys.update(set(config).intersection({'colors', 'patterns'}))
     if 'kind' in config:
         keys.add('kind')
@@ -390,12 +391,23 @@ def _from_table(config, headers, rows):
     return spec
 
 
-def chart_specs(md, base=None):
+def _apply_chart_style(options, chart_style, count):
+    """Switch only after validating the original source, including sector count."""
+    if chart_style != 'auto' and chart_style != options['style']:
+        options['style'] = chart_style
+        options.pop('colors', None)
+        options.pop('patterns', None)
+        _appearance(options, options.get('kind', 'column'), count)
+
+
+def chart_specs(md, base=None, *, chart_style='auto'):
     """Read chart requests from assembled Markdown, without guessing from an SVG.
 
     With no image directory, external data links are checked lexically and their
     entries have value None. An embedding build must supply the document folder.
     """
+    if chart_style not in ('auto', 'print', 'mono'):
+        raise ValueError('chart_style 须为 auto、print 或 mono')
     lines = md.splitlines()
     tables, markers, figures = {}, [], set()
     for i, text in _visible_lines(lines):
@@ -428,13 +440,18 @@ def chart_specs(md, base=None):
                 from word_media import image_path
                 path = image_path(base, address)
                 if base is None:
+                    count = None if cfg.get('kind') in SECTORS else len(cfg['series'])
+                    _apply_chart_style(cfg, chart_style, count)
                     results[number] = None
                     continue
                 if path is None:
                     raise ValueError('图表数据文件不存在 ' + address)
                 from chart_data import read_table
                 headers, rows = read_table(path, sheet=cfg.get('sheet'))
-            results[number] = _from_table(cfg, headers, rows)
+            spec = _from_table(cfg, headers, rows)
+            count = len(spec['categories']) if spec['kind'] in SECTORS else len(spec['series'])
+            _apply_chart_style(spec, chart_style, count)
+            results[number] = spec
         except ValueError as exc:
             raise ValueError(f'第{i+1}行图{number}：{exc}') from exc
     return results

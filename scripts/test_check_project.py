@@ -84,6 +84,11 @@ class ProjectTests(unittest.TestCase):
         checker.charts([(self.chapter, text.replace('"style":"mono"',
                         '"style":"print","colors":["#704020","#714121"]'))])
         self.assertEqual([issue['code'] for issue in checker.issues], ['chart-gray'])
+        checker.issues.clear()
+        checker.charts([(self.chapter, text.replace('"style":"mono"',
+                        '"style":"print","colors":["#704020","#714121"],"patterns":false'))],
+                       chart_style='mono')
+        self.assertEqual(checker.issues, [])
 
     def test_viewer_advice_is_read_only_and_skips_isolated_stage(self):
         from build_index import viewer_template

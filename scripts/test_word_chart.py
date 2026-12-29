@@ -314,6 +314,47 @@ class TestMarkdownChart(unittest.TestCase):
         with self.assertRaises(ValueError):
             chart_specs(self.marker('library.csv', colors=['#123456']))
 
+    def test_global_chart_style_switch_and_defaults(self):
+        a = self.marker(table='表3-1', colors=['#154360', '#d68910'], patterns=True)
+        b = self.marker(table='表3-1', style='mono', colors=['#333333', '#555555'], patterns=True)
+        no_style = a.replace(', "style": "print"', '')
+        self.assertNotIn('"style"', no_style)
+        md = self.table + no_style + b.replace('图3-2', '图3-3')
+        auto = chart_specs(md)
+        self.assertEqual(chart_specs(md, chart_style='auto'), auto)
+        self.assertEqual(auto['3-2'], chart_specs(self.table + a)['3-2'])
+        for style, keep, change in (('print', '3-2', '3-3'), ('mono', '3-3', '3-2')):
+            override = chart_specs(md, chart_style=style)
+            self.assertEqual(override[keep], auto[keep])
+            expected = dict(auto[change], style=style)
+            del expected['colors'], expected['patterns']
+            self.assertEqual(override[change], expected)
+            self.assertEqual(read_options(ET.fromstring(
+                chart_parts(override[change], 1)['word/charts/chart1.xml'])), {'style': style})
+        self.assertEqual(chart_specs(md), auto)
+        for bad in ('', 'gray', 'AUTO', None, [], 1):
+            with self.assertRaises(ValueError):
+                chart_specs('', chart_style=bad)
+
+    def test_global_style_does_not_mask_errors(self):
+        for options in [dict(style='auto'), dict(style='mono', patterns=False),
+                        dict(style='mono', colors=['#154360', '#D68910']),
+                        dict(style='print', colors=['#555555'])]:
+            md = self.marker('loans.csv', **options)
+            with self.assertRaises(ValueError):
+                chart_specs(md, chart_style='mono' if options['style'] == 'print' else 'print')
+        pie = self.table + self.marker(table='表3-1', kind='pie', mode='values',
+                                      series=['西馆'], colors=['#123456'])
+        with self.assertRaises(ValueError):
+            chart_specs(pie, chart_style='mono')
+        with TemporaryDirectory() as folder:
+            Path(folder, 'loans.csv').write_text('月份,东馆,西馆\n一月,1,2\n二月,2,3\n', encoding='utf8')
+            md = self.marker('loans.csv', colors=['#154360', '#D68910'])
+            self.assertEqual(chart_specs(md, chart_style='mono'), {'3-2': None})
+            spec = chart_specs(md, folder, chart_style='mono')['3-2']
+            self.assertEqual(spec['style'], 'mono')
+            self.assertNotIn('colors', spec)
+
     def test_native_table_errors(self):
         link = self.marker(table='表3-1')
         for t in ['', self.table * 2, self.table.replace('西馆', '东馆'),

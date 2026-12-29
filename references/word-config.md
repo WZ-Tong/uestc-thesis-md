@@ -12,6 +12,32 @@
 | 原图的可见范围 | [裁边表](figures.md#png-的可见范围与限宽) `figures/crops.json` |
 | 姓名、学号、导师等 | 作者本机的 [profile.json](private.md)，不提交 |
 
+## 整篇图表样式
+
+要让以后的本机Word构建和提交钩子都生成黑白图表，在项目根的 `word_config.json` 中加入顶层 `"chart_style": "mono"`，保留原有设置。下面是使用默认预设的最小示例。
+
+~~~json
+{
+  "preset": "uestc-master-v1",
+  "chart_style": "mono"
+}
+~~~
+
+- 省略 `chart_style` 或填 `auto` 时，沿用每幅图的 `style`。单图也没指定时使用彩色 `print`。
+- `print` 统一使用彩色，`mono` 统一使用黑白。单图原先就是目标样式时会保留自定义配色和纹理。切换到另一种样式时使用目标样式的默认配色、纹理或标记，原标记仍留在分章里。
+- 只想看一次效果时，命令行 `--chart-style`（简写 `--style`）优先于项目配置。指定 `auto` 可临时恢复分章原有风格。参数仅影响Word原生图表，普通插图、截图和软件导出的波形保持原样。
+
+在技能根运行下面的命令，按需选择一种。显式覆盖样式时，`checkpoint.py` 自动读取磁盘稿并生成独立预览，包含已保存的未提交修改。输出路径取返回的 `directory`，默认位于 `build/preview/`。该预览不会覆盖按提交交付的Word或更新提交索引。保留相同稿件和参数可复用预览。若要恢复默认隐藏的五项，可另加 `--complete`。
+
+~~~powershell
+$root = Read-Host '论文仓库根的绝对路径'
+python -B -X utf8 scripts/checkpoint.py --root $root --chart-style mono
+python -B -X utf8 scripts/checkpoint.py --root $root --chart-style print
+python -B -X utf8 scripts/checkpoint.py --root $root --chart-style auto
+~~~
+
+更多用法见[单图配色和打印检查](figures.md#彩色和黑白打印)。若要把项目样式用于后续提交，按正常流程提交根配置。只改本地配置时用 `--preview` 先检查效果。
+
 ## 何时需要额外文件
 
 - **表格**　先让脚本按内容分配列宽。它估算中英文字符宽度，尽量让数值和单位保持完整，并调整短表各列以减少跨页风险。若某些表需统一列宽以便对照，或实排后仍有明显断行，只登记这些表的权重。自动计算的尺寸已写入 Word，无需反向抄回源文件。最终分页仍取决于排版软件。

@@ -1,22 +1,205 @@
 # 电子科技大学硕士论文写作与排版
 
-**从构思提纲、分章写作到生成和校验 Word，这款 Skill 帮助 AI Agent 按电子科技大学学术硕士论文规范与你协作。**
+`$uestc-thesis-md` 是一款辅助 AI Agent 构思提纲、用 Markdown 分章写作的 Skill，可按电子科技大学学术硕士论文规范生成并核验 Word 文档。由个人维护，非校方发布。
 
-用 Markdown 写作，图表编号和交叉引用由 Skill 处理。在分章里直接引用 CSV、XLSX 或正文表格，即可生成[带内嵌工作簿的可编辑 Word 图表](references/figures.md#word内嵌图表)。首次动笔时，Agent 会先确认你有没有指定的写作 Skill、导师要求或范文。也可直接采用[内置基础写作指导](references/writing-style.md)，再用[写后审读](references/review.md)检查结构和论据。
+**[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[版本记录](CHANGELOG.md)
 
-在论文目录里，任选一句发给 Codex 等 AI Agent。
+[封面与正文](#word-排版效果)　·　[九种原生图表](#可编辑的-word-图表)　·　[黑白打印](#黑白打印对照)　·　[扉页至附录](#从扉页到附录)
+
+[操作说明](#操作说明)　·　[对话示例](#对话示例)　·　[统一查看器](#统一查看器)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[检查记录](#检查记录)
+
+## Word 排版效果
+
+以下截图取自 Microsoft Word 排版并更新目录后的演示稿。署名、编号和样品记录均为虚构。点击图片可查看原图。
+
+**封面与题名分行**
+
+[![封面与题名分行](assets/screenshots/cover.png)](assets/screenshots/cover.png)
+
+**第一章 · 图表与交叉引用**
+
+[![第一章 · 图表与交叉引用](assets/screenshots/chapter-one.png)](assets/screenshots/chapter-one.png)
+
+**第二章 · 三级标题与脚注**
+
+[![第二章 · 三级标题与脚注](assets/screenshots/chapter-two.png)](assets/screenshots/chapter-two.png)
+
+**图 1-1 · 两幅分图各有分题，共用图号和总题**
+
+[![图 1-1 · 两幅分图、分题和总题](assets/screenshots/word-panels.png)](assets/screenshots/word-panels.png)
+
+**图 2-1 · 单图比较两组样品的合格率**
+
+[![图 2-1 · 单图与比例标注](assets/screenshots/figure-single.png)](assets/screenshots/figure-single.png)
+
+**表 1-1 与式（1-1）· 三线表、可编辑的 Word 公式与右侧编号**
+
+[![三线表、行内公式、Word 原生分式与右侧编号](assets/screenshots/word-table-equation.png)](assets/screenshots/word-table-equation.png)
+
+## 可编辑的 Word 图表
+
+九张图取自独立的虚构图书馆样稿，每张图都带有内嵌工作簿。[示例数据与 Markdown 源稿](assets/demo/charts/README.md)
+
+**簇状柱形图 · 各月图书借阅量相对 1 月的变化**
+
+[![簇状柱形图的 Word 截图](assets/screenshots/chart-column.png)](assets/screenshots/chart-column.png)
+
+**簇状条形图 · 各分馆上半年的图书借阅量**
+
+[![簇状条形图的 Word 截图](assets/screenshots/chart-bar.png)](assets/screenshots/chart-bar.png)
+
+**折线图 · 工作日和周末的月度到馆人次**
+
+[![折线图的 Word 截图](assets/screenshots/chart-line.png)](assets/screenshots/chart-line.png)
+
+**堆积柱形图 · 每月活动总场次与各类活动的场次**
+
+[![堆积柱形图的 Word 截图](assets/screenshots/chart-stacked-column.png)](assets/screenshots/chart-stacked-column.png)
+
+**堆积条形图 · 各分馆的读者活动构成**
+
+[![堆积条形图的 Word 截图](assets/screenshots/chart-stacked-bar.png)](assets/screenshots/chart-stacked-bar.png)
+
+**面积图 · 活动开放名额与实际到场人次**
+
+[![面积图的 Word 截图](assets/screenshots/chart-area.png)](assets/screenshots/chart-area.png)
+
+**饼图 · 纸质馆藏的门类构成**
+
+[![饼图的 Word 截图](assets/screenshots/chart-pie.png)](assets/screenshots/chart-pie.png)
+
+**圆环图 · 上半年新增图书的来源**
+
+[![圆环图的 Word 截图](assets/screenshots/chart-doughnut.png)](assets/screenshots/chart-doughnut.png)
+
+**散点图 · 每场活动的开放名额与实际到场人数**
+
+[![散点图的 Word 截图](assets/screenshots/chart-scatter.png)](assets/screenshots/chart-scatter.png)
+
+### 黑白打印对照
+
+**折线图 · 用标记形状和线型区分工作日与周末**
+
+[![黑白折线图](assets/screenshots/chart-line-mono.png)](assets/screenshots/chart-line-mono.png)
+
+**堆积柱形图 · 用纹理区分三类读者活动**
+
+[![黑白堆积柱形图](assets/screenshots/chart-stacked-column-mono.png)](assets/screenshots/chart-stacked-column-mono.png)
+
+**饼图 · 用扇区纹理区分馆藏门类**
+
+[![黑白饼图](assets/screenshots/chart-pie-mono.png)](assets/screenshots/chart-pie-mono.png)
+
+## 从扉页到附录
+
+### 中英文扉页与授权签字栏
+
+**中文扉页**
+
+[![中文扉页](assets/screenshots/title-zh.png)](assets/screenshots/title-zh.png)
+
+**英文扉页**
+
+[![英文扉页](assets/screenshots/title-en.png)](assets/screenshots/title-en.png)
+
+**授权页签字栏节选**
+
+[![授权页签字栏节选](assets/screenshots/declaration.png)](assets/screenshots/declaration.png)
+
+### 双语摘要、关键词、符号与缩略词
+
+**中文摘要与关键词**
+
+[![中文摘要与关键词](assets/screenshots/abstract-zh.png)](assets/screenshots/abstract-zh.png)
+
+**英文摘要与关键词**
+
+[![英文摘要与关键词](assets/screenshots/abstract-en.png)](assets/screenshots/abstract-en.png)
+
+**主要符号表**
+
+[![主要符号表](assets/screenshots/symbols.png)](assets/screenshots/symbols.png)
+
+**缩略词表**
+
+[![缩略词表](assets/screenshots/abbreviations.png)](assets/screenshots/abbreviations.png)
+
+### 三级目录、图目录与表目录
+
+**三级目录**
+
+[![三级目录](assets/screenshots/toc.png)](assets/screenshots/toc.png)
+
+**图目录 · 两幅分图仅收录一条总题**
+
+[![图目录](assets/screenshots/figures-index.png)](assets/screenshots/figures-index.png)
+
+**表目录**
+
+[![表目录](assets/screenshots/tables-index.png)](assets/screenshots/tables-index.png)
+
+### 页眉页脚、注释与参考文献
+
+**式（2-1）· 加权公式、解释百分点的脚注与页码**
+
+[![加权公式、解释性脚注与页码](assets/screenshots/footnote.png)](assets/screenshots/footnote.png)
+
+**参考文献 · 按正文引用顺序编号**
+
+[![参考文献与顺序编号](assets/screenshots/references.png)](assets/screenshots/references.png)
+
+### 附录、致谢与科研成果
+
+**附录 A · 术语说明**
+
+[![附录 A · 术语说明](assets/screenshots/appendix-a.png)](assets/screenshots/appendix-a.png)
+
+**附录 B · 编号表、表注与文献复引**
+
+[![附录 B · 编号表与表注](assets/screenshots/appendix-b.png)](assets/screenshots/appendix-b.png)
+
+**致谢**
+
+[![致谢](assets/screenshots/acknowledgements.png)](assets/screenshots/acknowledgements.png)
+
+**科研成果页**
+
+[![科研成果页](assets/screenshots/achievements.png)](assets/screenshots/achievements.png)
+
+---
+
+<a name="操作说明"></a>
+
+<details>
+<summary><strong>操作说明 · 写作、图表与 Word 导出</strong></summary>
+
+在论文目录里给 Codex 等 AI Agent 发送 `$uestc-thesis-md`，即可查看下一步建议。在其他目录对话时，附上论文根目录的绝对路径。说“生成 Word”时，Agent 会区分已提交版本与磁盘草稿，并给出文件位置。详见[对话入口与更新](references/intents.md)。
+
+首次动笔时，Agent 会先确认你有没有指定的写作 Skill、导师要求或范文。也可采用[内置基础写作指导](references/writing-style.md)，再用[写后审读](references/review.md)检查结构和论据。
+
+图表编号和交叉引用由 Skill 处理。演示稿中两组共 20 件样品，18 件合格。[第一章](assets/demo/chapters/ch01.md)用两幅 SVG 分别标记每件样品的结果，[第二章](assets/demo/chapters/ch02.md)用一幅比例图比较两组。
+
+分章可直接引用 [CSV、XLSX 和 Markdown 表格](references/figures.md#word内嵌图表)。在 Word 中选择“编辑数据”即可打开内嵌工作簿。变化率图把基准行留在工作簿中，图上只显示比较项。
+
+可为单图指定配色和纹理，也可在 [Word 配置](references/word-config.md)里设置全稿的 `chart_style`。`auto` 沿用单图设置，未指定时使用彩色。`print` 统一使用彩色，`mono` 统一使用黑白。切换风格时改用目标风格的默认配色和纹理，同风格的自定义设置会保留。
+
+只想看一次黑白效果时，在技能目录运行 `python -B -X utf8 scripts/checkpoint.py --root "<论文根>" --chart-style mono`。命令行优先于项目设置，并生成[独立预览](references/word-config.md#整篇图表样式)。
+
+交给 AI 前请先脱敏，真实资料由[作者在本机填写](references/private.md)。本机 Word 构建会使用项目的 `profile.json`，分享前请核对封面。
+
+</details>
+
+<a name="对话示例"></a>
+
+<details>
+<summary><strong>对话示例</strong></summary>
 
 ```text
 $uestc-thesis-md
 $uestc-thesis-md status
 $uestc-thesis-md build
+$uestc-thesis-md 临时把全部原生图表切换为黑白，预览当前磁盘稿
 $uestc-thesis-md 按第二章的计划和交接意见改正文，再同步概述
-```
-
-<details>
-<summary>更多对话示例</summary>
-
-```text
 $uestc-thesis-md 只看前置页，生成一份节选 Word
 $uestc-thesis-md 给我一份省略附录和缩略词表的阅读稿
 $uestc-thesis-md 现在啥情况？先给我最值得做的两件事
@@ -39,164 +222,71 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 </details>
 
-在其他目录对话时，附上论文根目录的绝对路径。只发技能名会得到下一步建议。说“生成 Word”时，Agent 会区分已提交版本与磁盘草稿，给出可打开的文件位置。详见[对话入口与更新](references/intents.md)。
-
-**[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
-
-**统一查看器**　打开 `build/index.html`，先选版本，再选总览、字数、概述与计划、诊断或图件说明。可用 `?view=chapters` 直达字数树。Git 只保存静态入口，本机生成的数据和文档另存。详见[初始化与修复](references/iterations.md#如何查阅历次交付)、[按需节选](references/editions.md#按需导出节选阅读稿)和[自动构建](references/iterations.md#本机自动构建)。
-
-Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核对成品指纹](references/intents.md#核对成品改动)，无需启动 Word 或重新编译。
-
-## Word 排版效果
-
-两组共 20 件样品，18 件合格。以下用这篇短论文展示排版效果，署名、编号与样品记录均为虚构。点击图片可放大。
-
-| 封面与题名分行 | 第一章 · 图表与交叉引用 | 第二章 · 三级标题与脚注 |
-| :---: | :---: | :---: |
-| [![封面与题名分行](assets/screenshots/cover.png)](assets/screenshots/cover.png) | [![第一章 · 图表与交叉引用](assets/screenshots/chapter-one.png)](assets/screenshots/chapter-one.png) | [![第二章 · 三级标题与脚注](assets/screenshots/chapter-two.png)](assets/screenshots/chapter-two.png) |
-
-**单图与分图**　[第一章](assets/demo/chapters/ch01.md)用两幅 SVG 分别标记每件样品的结果，共用一个图号和总题。[第二章](assets/demo/chapters/ch02.md)用一幅比例图比较两组。
-
-| 图 1-1 · 两幅分图、分题和总题 | 图 2-1 · 单图与比例标注 |
-| :---: | :---: |
-| [![图 1-1 · 两幅分图、分题和总题](assets/screenshots/word-panels.png)](assets/screenshots/word-panels.png) | [![图 2-1 · 单图与比例标注](assets/screenshots/figure-single.png)](assets/screenshots/figure-single.png) |
-
-**三线表与公式**　表 1-1 汇总两组数据，式（1-1）计算总体合格率。公式是可编辑的 Word 数学对象，编号靠右。
-
-[![三线表、行内公式、Word 原生分式与右侧编号](assets/screenshots/word-table-equation.png)](assets/screenshots/word-table-equation.png)
-
-## 可编辑的 Word 图表
-
-下列截图来自一份独立的虚构图书馆样稿。点击图片查看大图。每张图都可在 Word 中用“编辑数据”打开内嵌工作簿。源稿支持 [CSV、XLSX 和 Markdown 表格](references/figures.md#word内嵌图表)，可选彩色或灰阶样式。
-
-| 簇状柱形图 · 相对变化 | 簇状条形图 · 分类比较 | 折线图 · 有序变化 |
-| :---: | :---: | :---: |
-| [![簇状柱形图的 Word 截图](assets/screenshots/chart-column.png)](assets/screenshots/chart-column.png) | [![簇状条形图的 Word 截图](assets/screenshots/chart-bar.png)](assets/screenshots/chart-bar.png) | [![折线图的 Word 截图](assets/screenshots/chart-line.png)](assets/screenshots/chart-line.png) |
-| **堆积柱形图 · 比较总量** | **堆积条形图 · 比较构成** | **面积图 · 展示数量变化** |
-| [![堆积柱形图的 Word 截图](assets/screenshots/chart-stacked-column.png)](assets/screenshots/chart-stacked-column.png) | [![堆积条形图的 Word 截图](assets/screenshots/chart-stacked-bar.png)](assets/screenshots/chart-stacked-bar.png) | [![面积图的 Word 截图](assets/screenshots/chart-area.png)](assets/screenshots/chart-area.png) |
-| **饼图 · 份额** | **圆环图 · 占比** | **散点图 · 两个数值变量** |
-| [![饼图的 Word 截图](assets/screenshots/chart-pie.png)](assets/screenshots/chart-pie.png) | [![圆环图的 Word 截图](assets/screenshots/chart-doughnut.png)](assets/screenshots/chart-doughnut.png) | [![散点图的 Word 截图](assets/screenshots/chart-scatter.png)](assets/screenshots/chart-scatter.png) |
-
-[查看示例数据与 Markdown](assets/demo/charts/README.md) · [选择图表类型](references/figures.md#word内嵌图表)
-
-变化率图把基准行留在工作簿中，横轴只列比较项。检查器会提示全零的分类或系列，保留有效零值。
-
-**黑白打印对照**　折线用不同点形和线型，堆积柱和扇区用纹理区分类别。可在单图标记中自定义配色。印前检查会提示转成灰度后过于接近的颜色，实际效果还取决于打印机和缩放比例。
-
-| 点形与线型 | 堆积填充 | 扇区填充 |
-| :---: | :---: | :---: |
-| [![黑白折线图](assets/screenshots/chart-line-mono.png)](assets/screenshots/chart-line-mono.png) | [![黑白堆积柱形图](assets/screenshots/chart-stacked-column-mono.png)](assets/screenshots/chart-stacked-column-mono.png) | [![黑白饼图](assets/screenshots/chart-pie-mono.png)](assets/screenshots/chart-pie-mono.png) |
-
-## 从扉页到附录
+<a name="统一查看器"></a>
 
 <details>
-<summary><strong>中英文扉页与授权签字栏</strong></summary>
+<summary><strong>统一查看器</strong></summary>
 
-中英文题名及对应信息分别排入两张扉页。授权页只展示签字栏局部，签名留空。
-
-| 中文扉页 | 英文扉页 |
-| :---: | :---: |
-| [![中文扉页](assets/screenshots/title-zh.png)](assets/screenshots/title-zh.png) | [![英文扉页](assets/screenshots/title-en.png)](assets/screenshots/title-en.png) |
-
-[![授权页签字栏节选](assets/screenshots/declaration.png)](assets/screenshots/declaration.png)
+打开 `build/index.html`，先选版本，再选总览、字数、概述与计划、诊断或图件说明。可用 `?view=chapters` 直达字数树。Git 只保存静态入口，本机生成的数据和文档另存。详见[初始化与修复](references/iterations.md#如何查阅历次交付)、[按需节选](references/editions.md#按需导出节选阅读稿)和[自动构建](references/iterations.md#本机自动构建)。
 
 </details>
 
-<details>
-<summary><strong>双语摘要、关键词、符号与缩略词</strong></summary>
-
-中英文摘要各有四个关键词。主要符号和缩略词分别成表。
-
-| 中文摘要与关键词 | 英文摘要与关键词 |
-| :---: | :---: |
-| [![中文摘要与关键词](assets/screenshots/abstract-zh.png)](assets/screenshots/abstract-zh.png) | [![英文摘要与关键词](assets/screenshots/abstract-en.png)](assets/screenshots/abstract-en.png) |
-
-| 主要符号表 | 缩略词表 |
-| :---: | :---: |
-| [![主要符号表](assets/screenshots/symbols.png)](assets/screenshots/symbols.png) | [![缩略词表](assets/screenshots/abbreviations.png)](assets/screenshots/abbreviations.png) |
-
-</details>
+<a name="写作概览"></a>
 
 <details>
-<summary><strong>三级目录、图目录与表目录</strong></summary>
+<summary><strong>写作概览 · 章节、目录与图表规划</strong></summary>
 
-主目录按三级标题展开，图表分别编目。两幅分图只用总题占一条图目录记录。
+[第二章概览](references/overview.md)显示章节层级、源文件行号、逐节概述和写作提示。修改意见写进分章的 `plan` 注释或 `HANDOFF.md`。分章标注只保留在源稿和本机笔记中。
 
-[![三级目录](assets/screenshots/toc.png)](assets/screenshots/toc.png)
+**章节概览与写作提示**
 
-| 图目录 | 表目录 |
-| :---: | :---: |
-| [![图目录](assets/screenshots/figures-index.png)](assets/screenshots/figures-index.png) | [![表目录](assets/screenshots/tables-index.png)](assets/screenshots/tables-index.png) |
+[![章节概览与写作提示](assets/screenshots/outline.png)](assets/screenshots/outline.png)
 
-</details>
+**全稿 Markdown 目录与标题层级**
 
-<details>
-<summary><strong>页眉页脚、注释与参考文献</strong></summary>
+[![全稿目录与标题层级](assets/screenshots/directory.png)](assets/screenshots/directory.png)
 
-上方两张正文整页展示奇偶页眉和连续页码。式（2-1）下方的脚注解释百分点，文献尾注集中排在参考文献节。
-
-[![加权公式、解释性脚注与页码](assets/screenshots/footnote.png)](assets/screenshots/footnote.png)
-
-[![参考文献与顺序编号](assets/screenshots/references.png)](assets/screenshots/references.png)
-
-</details>
-
-<details>
-<summary><strong>附录、致谢与科研成果</strong></summary>
-
-附录 A 分节解释术语，附录 B 用表 B-1 复核样品计数，并附表注和文献复引。致谢与成果均为示例文字。
-
-| 附录 A · 术语说明 | 附录 B · 编号表与表注 |
-| :---: | :---: |
-| [![附录 A · 术语说明](assets/screenshots/appendix-a.png)](assets/screenshots/appendix-a.png) | [![附录 B · 编号表与表注](assets/screenshots/appendix-b.png)](assets/screenshots/appendix-b.png) |
-
-| 致谢 | 科研成果页 |
-| :---: | :---: |
-| [![致谢](assets/screenshots/acknowledgements.png)](assets/screenshots/acknowledgements.png) | [![科研成果页](assets/screenshots/achievements.png)](assets/screenshots/achievements.png) |
-
-</details>
-
-演示截图取自 Microsoft Word 排版的副本。脚本生成目录域，截图中的页码由 Word 更新目录、图目录和表目录并重新分页后得到。
-
-## 写作概览
-
-左图是[第二章概览](references/overview.md)，显示章节层级、源文件行号、逐节概述和写作提示。右图是合稿的 Markdown 目录。修改意见写进分章的 `plan` 注释或 `HANDOFF.md`。分章标注保留在源稿和本机笔记中，合稿与 Word 不收录。
-
-| 章节概览与写作提示 | 全稿目录与标题层级 |
-| :---: | :---: |
-| [![章节概览与写作提示](assets/screenshots/outline.png)](assets/screenshots/outline.png) | [![全稿目录与标题层级](assets/screenshots/directory.png)](assets/screenshots/directory.png) |
-
-<details>
-<summary><strong>查看图表规划清单</strong></summary>
-
-每条题注对应一个图号或表号。分图的布局、分题和素材路径集中列在同一行。
+**图表规划清单 · 同一图号下列出分图布局、分题和素材路径**
 
 [![图表规划清单](assets/screenshots/captions.png)](assets/screenshots/captions.png)
 
 </details>
 
-## 分版与统计
+<a name="分版与统计"></a>
 
-日常 Word 保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。需要[完整稿](references/editions.md#日常构建与完整稿)时可单独导出。文件名取自中文题名。下表展示[按需增加第二版](assets/demo/README.md#复现双版-word-与统计)后的对照效果。演示稿保留[第 1.2 节](assets/demo/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/chapters/ch02.md#22-汇总方法)的附录指引。无附录版自动省去这两句，正文少 16 个汉字。
+<details>
+<summary><strong>分版与统计 · 完整版和无附录版</strong></summary>
 
-| 演示稿 | 正文汉字 | 编号图 | 编号表 | 编号公式 | 目录链接 | 文献引用 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 完整版 | 528 | 2 | 2 | 2 | 23 | 2 次 |
-| 无附录版 | 512 | 2 | 1 | 2 | 16 | 1 次 |
+日常 Word 保留正文目录，隐藏图目录、表目录、主要符号表、缩略词表和附录。需要[完整稿](references/editions.md#日常构建与完整稿)时可单独导出。文件名取自中文题名。
 
-[交互统计报告](references/chapter-stats.md)可逐级展开、搜索标题和查看源行。两个附录另计 229 个汉字。两版均通过 [51 项离线核验](references/word.md#报告和排错)。
+[按需增加第二版](assets/demo/README.md#复现双版-word-与统计)后，演示稿两版各含 2 幅编号图和 2 个编号公式。
+
+- **完整版**有 528 个正文汉字、2 张编号表、23 个目录链接和 2 次文献引用。两个附录另计 229 个汉字。
+- **无附录版**有 512 个正文汉字、1 张编号表、16 个目录链接和 1 次文献引用。省去[第 1.2 节](assets/demo/chapters/ch01.md#12-合格率计算)和[第 2.2 节](assets/demo/chapters/ch02.md#22-汇总方法)的附录指引后，正文分别少 7 字和 9 字，共少 16 字。
+
+[交互统计报告](references/chapter-stats.md)可逐级展开、搜索标题和查看源行。
 
 [![第 1.2 节少 7 字，第 2.2 节少 9 字，正文差值共 16 字](assets/screenshots/chapter-stats.png)](assets/screenshots/chapter-stats.png)
 
-<details>
-<summary><strong>查看 Word 正文字数和核验记录</strong></summary>
-
-下列 Markdown 报告取自示例完整版。左图按成品逐章统计普通段落，右图节选文件结构、尾注和图件的检查结果。
-
-| Word 正文字数 | 独立核验记录节选 |
-| :---: | :---: |
-| [![Word 正文字数](assets/screenshots/body-stats.png)](assets/screenshots/body-stats.png) | [![独立核验记录节选](assets/screenshots/word-audit.png)](assets/screenshots/word-audit.png) |
-
 </details>
 
-本项目由个人维护，非电子科技大学官方发布。交给 AI 前请先脱敏，真实资料由[作者在本机填写](references/private.md)。本机Word构建会使用项目的 `profile.json`，分享前请核对封面。
+<a name="检查记录"></a>
+
+<details>
+<summary><strong>检查记录 · 成品指纹、正文字数和独立核验</strong></summary>
+
+Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核对成品指纹](references/intents.md#核对成品改动)，无需启动 Word 或重新编译。
+
+图表检查会提示全零的分类或系列，并保留有效零值。印前检查会提示转成灰度后过于接近的颜色。实际效果还取决于打印机和缩放比例。
+
+演示稿两版均通过 [51 项离线核验](references/word.md#报告和排错)。以下 Markdown 报告取自示例完整版。
+
+**Word 正文字数 · 按章统计普通段落**
+
+[![Word 正文字数](assets/screenshots/body-stats.png)](assets/screenshots/body-stats.png)
+
+**独立核验记录节选 · 文件结构、尾注和图件**
+
+[![独立核验记录节选](assets/screenshots/word-audit.png)](assets/screenshots/word-audit.png)
+
+</details>

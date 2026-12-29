@@ -199,7 +199,7 @@ class Check:
             if kind in labels.KINDS:
                 chart_sources.append((path, split_source_notes(text)[0]))
         if any(re.search(r'<!--\s*图表|!\[[^\]\n]*\]\([^()\n]*\.(?:csv|xlsx)\)', t, re.I) for _,t in chart_sources):
-            self.charts(chart_sources)
+            self.charts(chart_sources, chart_style=cfg.get('chart_style','auto'))
         if len(self.counts) > 1:
             self.report(self.manifest, line_at(self.raw, 'keywords'), 'keywords', '双语关键词数量不一致')
         for include in sorted(self.variants):
@@ -213,7 +213,7 @@ class Check:
                 self.report(self.manifest, line_at(self.raw, output.relative_to(self.root).as_posix()),
                             'collision', f'输出 {key} 与输入或其他输出重叠')
 
-    def charts(self, sources):
+    def charts(self, sources, *, chart_style='auto'):
         """Inspect only requested datasets and visible source tables, without exporting."""
         from markdown_paths import rebase
         import word_chart as wc_chart
@@ -238,7 +238,8 @@ class Check:
         for path, line, marker, image in requests:
             try:
                 target = rebase(image, source_base(self.man, path), folder, folder)
-                spec, = wc_chart.chart_specs(marker+'\n'+target+'\n\n'+context, folder).values()
+                spec, = wc_chart.chart_specs(marker+'\n'+target+'\n\n'+context, folder,
+                                               chart_style=chart_style).values()
                 warnings = wc_chart.zero_warnings(spec)
                 gray = wc_chart.color_warnings(spec)
             except BAD + (TypeError, KeyError, IndexError, ArithmeticError):

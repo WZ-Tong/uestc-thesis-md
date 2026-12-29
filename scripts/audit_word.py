@@ -160,7 +160,7 @@ class Audit:
         self.indices={labels[k] for k in ('toc','figure_list','table_list') if k in labels['front_order']}
         original=source.read_text(encoding='utf-8-sig')
         from word_chart import chart_specs
-        specs=chart_specs(original,base=source.parent)
+        specs=chart_specs(original,base=source.parent, chart_style=config.get('chart_style','auto'))
         self.md,editorial=without_notes(original)
         self.logs = []
         self.data = dict(docx=docx.name, sha256=sha256(docx.read_bytes()).hexdigest(),

@@ -139,6 +139,24 @@ class WordConfigTests(unittest.TestCase):
         self.assertEqual(encoded(wc.load(self.path)), encoded(cfg))
         self.assertEqual(wc.input_paths(self.path), {self.root / name for name in files})
 
+    def test_chart_style_round_trip_with_and_without_preset(self):
+        self.assertNotIn("chart_style", self.cfg)
+        for value in ("auto", "print", "mono"):
+            raw = dict(self.raw, chart_style=value)
+            full = wc.expand(raw, self.root)
+            self.assertEqual(full, dict(self.cfg, chart_style=value))
+            self.assertEqual(wc.expand(full, self.root), full)
+            self.assertEqual(wc.split(full), {"word_config.json": raw})
+            self.assertNotEqual(wc.fingerprint(full), wc.fingerprint(self.cfg))
+            self.save({"word_config.json": raw})
+            self.assertEqual(wc.load(self.path), full)
+        for value in ("", "gray", "AUTO", None, False, {}, []):
+            for base in (self.raw, self.cfg):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    wc.expand(dict(base, chart_style=value), self.root)
+            with self.assertRaises(ValueError):
+                wc.split(dict(self.cfg, chart_style=value))
+
     def test_template_renaming_preserves_hash_bindings(self):
         tpl = self.cfg["template"]
         tpl["cover_file"] = "学位论文封面.docx"

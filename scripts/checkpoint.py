@@ -21,6 +21,7 @@ from private_export import (Refusal, TEMPLATE_KEYS, decode, encode, explicit, or
 from project import SKILL, git, profile_protection, repository
 from word_media import image_path
 
+CHART_STYLES = ("auto", "print", "mono")
 SUMMARY = "checkpoint.json"
 STATS = ("chapters.json",)
 DERIVED = ("outline.md", "notes.md", "notes.json", "figure-notes.json")
@@ -94,7 +95,7 @@ def disk_input(root, name):
     return read(file, private=True)
 
 
-def snapshot(root, stage, commit, *, complete=False, source_manifest=None):
+def snapshot(root, stage, commit, *, complete=False, source_manifest=None, chart_style=None):
     """Enumerate exactly the same declared dependencies for Git and disk snapshots."""
     entries = tree(root, commit) if commit is not None else None
     hashes = {}
@@ -124,6 +125,10 @@ def snapshot(root, stage, commit, *, complete=False, source_manifest=None):
         fetch(dependencies)
     cfg = wc.expand(raw, stage, read_bytes=lambda name: read(stage / public_path(name), private=True))
     require(not any(cfg["cover"].values()), "请使用封面字段留空的脱敏稿。")
+    require(cfg.get("chart_style", "auto") in CHART_STYLES, "配置中的图表样式无效。")
+    if chart_style is not None:
+        require(commit is None and chart_style in CHART_STYLES, "仅可在磁盘预览中指定图表样式。")
+        cfg["chart_style"] = chart_style
     if commit is None:
         preview_path(cfg["paths"]["template_dir"])
     for key, value in cfg["paths"].items():
@@ -188,6 +193,8 @@ def snapshot(root, stage, commit, *, complete=False, source_manifest=None):
                 require(path is None or ordinary(path).st_size <= 2**22, "裁边清单过大。")
                 crops = decode(read(path, private=True)) if path else {}
             cfg["figure_crops"] = {key: row for key, row in crops.items() if key in png}
+    if not complete or chart_style is not None:
+        # All readers use the same expanded stage, including full-edition exports.
         (stage / cfg_path).write_bytes(encode(cfg))
     return cfg, edition, spec, hashes
 
@@ -437,7 +444,11 @@ def public_draft_hash(stage, spec, report, titles):
     return digest(public + draft[len(local):])
 
 
-def checkpoint(value, assemble_only=False, *, complete=False, preview=False, public_cover=False):
+def checkpoint(value, assemble_only=False, *, complete=False, preview=False, public_cover=False,
+               chart_style=None):
+    if chart_style is not None:
+        require(chart_style in CHART_STYLES, "图表样式须为 auto、print 或 mono。")
+        preview = True
     require(not (assemble_only and public_cover), "--public-cover 仅用于 Word，合稿不会读取本机封面。")
     root = explicit(str(value))
     ordinary(root)
@@ -459,12 +470,19 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
         stage = Path(tmp).resolve()
         source_manifest = bytearray()
         cfg, edition, spec, hashes = snapshot(root, stage, commit, complete=complete,
-                                              source_manifest=source_manifest)
+                                              source_manifest=source_manifest, chart_style=chart_style)
+        style = cfg.get("chart_style", "auto")
+        style_notice = (f"已指定图表样式 {style}，自动生成独立磁盘预览，保留原提交交付和索引。"
+                        if chart_style is not None else
+                        "图表样式为 auto，沿用每幅图的标记。" if style == "auto" else
+                        f"使用项目配置的图表样式 {style}。")
         tool = tool_version()
         use_local = not (assemble_only or public_cover)
         profile = load_cover(root, cfg) if use_local else None
         if preview:
             sealed = dict(inputs=dict(sorted(hashes.items())), tool=tool, complete=complete)
+            if chart_style is not None:
+                sealed["chart_style_override"] = chart_style
             if profile:
                 sealed["cover"] = profile["fingerprint"]
             identity = digest(encode(sealed))
@@ -475,7 +493,8 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
             binding = dict(commit=commit)
             schema = "thesis-checkpoint/1"
         dest = build / identity[:12]
-        result = dict(ok=True, **binding, directory=dest.relative_to(root).as_posix(), complete=complete)
+        result = dict(ok=True, **binding, directory=dest.relative_to(root).as_posix(), complete=complete,
+                      chart_style=style, chart_style_notice=style_notice)
         manifest = dict(schema=schema, **binding, edition=edition, inputs=hashes, tool=tool,
                         complete=complete, editorial_scope="selected")
 
@@ -514,6 +533,8 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
         files = {}
         if old is not None:
             previous = decode(old)
+            require(previous.get("chart_style", "auto") == style,
+                    "图表样式与已有交付不同，请用 --chart-style 指定样式另存预览。")
             if previous["mode"] == "word" and not assemble_only:
                 require(previous.get("local_cover", False) == bool(profile)
                         and previous.get("cover_sha256") == manifest.get("cover_sha256"),
@@ -553,7 +574,7 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
         hidden = [] if complete else list(build_scope.HIDDEN)
         require(not old or hidden == result["hidden_sections"], "两次构建的隐藏项不同，未追加。")
         result["hidden_sections"] = manifest["hidden_sections"] = hidden
-        manifest.update(cover)
+        manifest.update(cover, chart_style=style, chart_style_notice=style_notice)
         verify_cover()
         titles = stage_cover(stage, cfg, edition, spec, profile) if profile else None
         report = export(stage, edition, assemble_only)
@@ -644,14 +665,16 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", required=True)
     parser.add_argument("--assemble-only", action="store_true")
+    parser.add_argument("--chart-style", "--style", choices=CHART_STYLES,
+                        help="临时指定图表样式，自动进入独立磁盘预览。省略时读取项目设置，默认 auto")
     parser.add_argument("--public-cover", action="store_true", help="仅 Word，使用公开题名和空白封面，不读取本机档案")
     parser.add_argument("--complete", action="store_true", help="不隐藏图表目录、符号表、缩略词表和附录")
     parser.add_argument("--preview", action="store_true", help="预览磁盘稿至 build/preview/<快照前12位>，不更新版本索引")
     args = parser.parse_args(argv)
     try:
         result = checkpoint(args.root, args.assemble_only, complete=args.complete, preview=args.preview,
-                            public_cover=args.public_cover)
-        if not args.preview:
+                            public_cover=args.public_cover, chart_style=args.chart_style)
+        if "commit" in result:
             result["index"] = publish_index(args.root)
     except Refusal as err:
         result = {"ok": False, "error": str(err)}
