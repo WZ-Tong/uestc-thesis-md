@@ -297,3 +297,9 @@ Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核
 [![独立核验记录节选](assets/screenshots/word-audit.png)](assets/screenshots/word-audit.png)
 
 </details>
+
+## 许可与署名
+
+本项目的原创代码和文档采用[MIT许可证](LICENSE)。欢迎Fork、修改和再发布。分发全部或实质性部分时，请保留原作者[WZTong（WZ-Tong）](https://github.com/WZ-Tong)的版权声明和完整许可文本。
+
+仅使用本Skill撰写论文，无需在论文中署名工具作者。校方模板、标识和第三方材料的权利归各自权利人所有。
