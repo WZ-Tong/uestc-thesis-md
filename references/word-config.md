@@ -22,7 +22,7 @@
 | 专业学位硕士，按类别招生，未设具体领域 | `--degree professional` | 只列专业学位类别 |
 | 专业学位硕士，设有具体领域 | `--degree professional-field` | 列专业学位类别和专业学位领域 |
 
-例如，在Skill根目录运行 `python -B -X utf8 scripts/project.py init --root "D:/论文工作区" --degree professional-field`。先按[文件名与指纹](word.md#模板文件名与指纹)安装所选封面和共用规范文件。学校附件不随仓库分发。
+例如，在Skill根目录运行 `python -B -X utf8 scripts/project.py init --root "D:/论文工作区" --degree professional-field`。[校方原件](../assets/templates/README.md)随Skill提供，导出前核对所选封面和共用规范的[文件名与指纹](word.md#模板文件名与指纹)。
 
 新建或迁入单篇Markdown时，先询问尚未明确的模板类型。`--degree` 只用于写入初始配置。接手、分章迁移、日常构建和提交钩子按清单 `config` 指定的 `word_config.json` 选择版式。请勿用个人档案、环境变量或额外的导出开关覆盖学位类型。
 

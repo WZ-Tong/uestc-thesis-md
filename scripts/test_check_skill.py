@@ -98,6 +98,26 @@ class SkillTest(unittest.TestCase):
     def errors(self):
         return [(e["file"], e["line"], e["code"]) for e in check_skill.check(self.root)["errors"]]
 
+    def test_only_pinned_originals_are_allowed(self):
+        import hashlib
+        names = sorted(check_skill.ORIGINALS)
+        pins = {name: hashlib.sha256(name.encode()).hexdigest() for name in names}
+        for name in names:
+            self.write("assets/templates/" + name, name.encode())
+        self.write("assets/templates/metadata.json", json.dumps({"files": [{"name": n} for n in names]}))
+        self.write("assets/word/template.json", json.dumps({"template": {
+            "sha256": {n: pins[n] for n in (names[0], names[2])}}}))
+        self.write("assets/word/professional.json", json.dumps({"professional": {
+            "cover_file": names[1], "sha256": pins[names[1]]}}))
+        self.assertFalse([x for x in self.errors() if x[-1].startswith("template-")])
+        path = "assets/templates/" + names[0]
+        self.write(path, "modified")
+        self.assertIn((path, 1, "template-original"), self.errors())
+        (self.root / path).unlink()
+        self.assertIn((path, 1, "template-original"), self.errors())
+        self.write("assets/templates/other.docx", b"private")
+        self.assertIn(("assets/templates/*.docx", 1, "private-file"), self.errors())
+
     def test_agent_can_discover_placeholder_contract(self):
         self.write("scripts/check_project.py", "")
         entry = (self.root / "SKILL.md").read_text("utf8")

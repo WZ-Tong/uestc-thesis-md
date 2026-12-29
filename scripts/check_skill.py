@@ -1,5 +1,6 @@
 """Offline checks for this skill's distribution. No project or profile arguments."""
 import argparse
+from hashlib import sha256
 import json
 import word_config as wc
 from pathlib import Path
@@ -16,6 +17,12 @@ from private_export import Refusal, decode, validate_example
 ROOT = Path(__file__).resolve().parents[1]
 GALLERY = "assets/screenshots/"
 PUBLIC_DIRS = {"agents", "assets", "references", "scripts"}
+# Only the university originals at these exact paths may be inspected.
+TEMPLATE_DIR = "assets/templates/"
+ORIGINALS = frozenset({
+    "uestc-master-cover.docx", "uestc-professional-master-cover.docx", "uestc-thesis-guidelines-zh.docx",
+})
+ORIGINAL_PATHS = {TEMPLATE_DIR + n for n in ORIGINALS}
 PRIVATE_SUFFIXES = {".doc", ".docx", ".docm", ".dotx", ".dotm", ".pdf", ".pem", ".key", ".pfx"}
 PRIVATE_TEXT = re.compile(
     r"(?i)(?:[a-z]:[/\\]+(?:users|documents and settings)[/\\]+|/(?:users|home)/)[\w.-]+[/\\]"
@@ -77,10 +84,10 @@ def inventory(root, error):
             if name in {".git", "__pycache__"}:
                 continue
             if (name in {"profile.json", ".uestc", ".env"} or name.startswith((".env.", ".work-", "export-"))
-                    or suffix in PRIVATE_SUFFIXES):
+                    or (suffix in PRIVATE_SUFFIXES and rel not in ORIGINAL_PATHS)):
                 location = folder / ("*" + suffix if suffix in PRIVATE_SUFFIXES else name.split("-")[0])
                 error(location.relative_to(root).as_posix(), 1, "private-file",
-                      "移出个人档案、凭据、模板或成品文件，未读取内容")
+                      "移出个人档案、凭据、未登记模板或成品文件，未读取内容")
                 continue
             try:
                 info = path.lstat()
@@ -92,7 +99,7 @@ def inventory(root, error):
             elif stat.S_ISDIR(info.st_mode):
                 if folder == root and name not in PUBLIC_DIRS:
                     continue
-                if folder == root / "assets" and name not in {"starter", "demo", "screenshots", "project", "word"}:
+                if folder == root / "assets" and name not in {"starter", "demo", "screenshots", "project", "word", "templates"}:
                     continue
                 dirs.add(rel)
                 pending.append(path)
@@ -104,6 +111,32 @@ def inventory(root, error):
     return files, dirs
 
 
+def check_originals(files, error):
+    # Check the package being audited. Never open a path supplied by metadata.
+    index = TEMPLATE_DIR + "metadata.json"
+    try:
+        entries = decode(files[index].read_bytes())["files"]
+        names = [entry["name"] for entry in entries]
+        if len(names) != len(ORIGINALS) or set(names) != ORIGINALS:
+            raise ValueError
+        pins = decode(files["assets/word/template.json"].read_bytes())["template"]["sha256"]
+        pro = decode(files["assets/word/professional.json"].read_bytes())["professional"]
+        pins = {**pins, pro["cover_file"]: pro["sha256"]}
+        if set(pins) != ORIGINALS:
+            raise ValueError
+    except (OSError, KeyError, ValueError, TypeError, Refusal, RecursionError):
+        error(index, 1, "template-index", "核对三份校方原件索引与版式预设中的文件名和指纹")
+        return
+    for name in sorted(ORIGINALS):
+        rel = TEMPLATE_DIR + name
+        try:
+            path = files[rel]
+            if path.stat().st_size > wc.LIMIT or sha256(path.read_bytes()).hexdigest() != pins[name]:
+                raise ValueError
+        except (KeyError, OSError, ValueError):
+            error(rel, 1, "template-original", "缺少校方原件或指纹不匹配，请核对来源和版本")
+
+
 def check(root):
     errors, docs, images = [], {}, set()
     stats = dict(documents=0, local_links=0, anchors=0, screenshots=0, embedded=0)
@@ -112,6 +145,8 @@ def check(root):
         errors.append(dict(file=file, line=line, code=code, message=message))
 
     files, dirs = inventory(root, error)
+    if "scripts/word_config.py" in files or TEMPLATE_DIR.rstrip("/") in dirs:
+        check_originals(files, error)
     for name in ("SKILL.md", "README.md"):
         if name not in files:
             error(name, 1, "entry", "缺少技能入口文件")

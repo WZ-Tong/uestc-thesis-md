@@ -4,6 +4,9 @@ profile.json
 .work-*/
 export-*/
 *.docx
+!/assets/templates/uestc-master-cover.docx
+!/assets/templates/uestc-professional-master-cover.docx
+!/assets/templates/uestc-thesis-guidelines-zh.docx
 
 # Python cache
 __pycache__/

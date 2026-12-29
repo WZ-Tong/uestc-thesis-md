@@ -1,0 +1,21 @@
+{
+  "source": "https://gr.uestc.edu.cn/info/1074/4090.htm",
+  "revision": "2022-01",
+  "files": [
+    {
+      "name": "uestc-master-cover.docx",
+      "url": "https://gr.uestc.edu.cn/__local/1/18/78/D17ABDF2F2FC1D2B103E4467528_CDC0323E_1CAE6.docx?e=.docx",
+      "purpose": "学术学位硕士封面及扉页"
+    },
+    {
+      "name": "uestc-professional-master-cover.docx",
+      "url": "https://gr.uestc.edu.cn/__local/A/72/A8/DAC22C58F959763CB13632FFBD5_05691C45_1D0AA.docx?e=.docx",
+      "purpose": "专业学位硕士封面及扉页"
+    },
+    {
+      "name": "uestc-thesis-guidelines-zh.docx",
+      "url": "https://gr.uestc.edu.cn/__local/C/1F/B7/083C29A7D9A2942F59E854D3698_DCC698F4_396E3.docx?e=.docx",
+      "purpose": "中国学生研究生学位论文撰写规范"
+    }
+  ]
+}

@@ -220,7 +220,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 
 ### 3. 准备模板，导出 DOCX
 
-从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在技能安装目录的 `assets/templates/` 放入所选封面及扉页（学术学位用 `uestc-master-cover.docx`，专业学位用 `uestc-professional-master-cover.docx`）和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
+Skill已附[研究生院三份原件](../assets/templates/README.md)。选用与学位类型匹配的封面及扉页，配合中国学生撰写规范。首次安装或更新后可用 `python -B -X utf8 scripts/check_skill.py` 离线核验。若另用项目模板，请先按[文件名和指纹说明](word.md#模板文件名与指纹)核对SHA-256。
 
 这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成分章统计 JSON，第二条只读核对已有成品。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
 
