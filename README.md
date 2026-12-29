@@ -2,7 +2,7 @@
 
 **从构思提纲、分章写作到生成和校验 Word，这款 Skill 帮助 AI Agent 按电子科技大学学术硕士论文规范与你协作。**
 
-你可以用 Markdown 写作，由 Skill 自动处理图表编号和交叉引用。它提供[结构与行文检查](references/review.md)，不预设特定学科的写作风格。需要统一文风时，可把导师要求或范文一并交给 Agent。
+用 Markdown 写作，图表编号和交叉引用由 Skill 处理。首次动笔时，Agent 会先确认你有没有指定的写作 Skill、导师要求或范文。也可直接采用[内置基础写作指导](references/writing-style.md)，再用[写后审读](references/review.md)检查结构和论据。
 
 在论文目录里，任选一句发给 Codex 等 AI Agent。
 
@@ -41,7 +41,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 
 **[使用入口 · SKILL.md](SKILL.md)**　·　[演示源稿与复现](assets/demo/README.md)　·　[写作概览](#写作概览)　·　[分版与统计](#分版与统计)　·　[版本记录](CHANGELOG.md)
 
-**查阅已构建的论文**　打开论文仓库的 `build/index.html`，按提交查阅完整 Word、[节选阅读稿](references/editions.md#按需导出节选阅读稿)、提纲、计划、字数和诊断。Agent 可读同一索引的 `build/index.json`。这些成品留在本机。详见[按提交编译](references/iterations.md#每次提交的成品)与[可选自动构建](references/iterations.md#本机自动构建)。
+**统一查看器**　打开 `build/index.html`，先选版本，再选总览、字数、概述与计划、诊断或图件说明。可用 `?view=chapters` 直达字数树。Git 只保存静态入口，本机生成的数据和文档另存。详见[初始化与修复](references/iterations.md#如何查阅历次交付)、[按需节选](references/editions.md#按需导出节选阅读稿)和[自动构建](references/iterations.md#本机自动构建)。
 
 Git 工作树干净也可能有人改过本机 Word 或笔记。`status` 会[核对成品指纹](references/intents.md#核对成品改动)，无需启动 Word 或重新编译。
 

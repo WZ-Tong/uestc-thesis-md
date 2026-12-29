@@ -10,6 +10,8 @@
 python -B -X utf8 scripts/check_project.py --manifest assets/starter/manifest.json
 ~~~
 
+在独立 Git 论文仓库检查时，同时核对 `viewer`。静态模板的 `state` 与本机索引的 `data_state` 分开报告。仅缺本机数据时，确认工作目录和已有成品后用 `build_index.py --root <工作根>` 刷新。若数据被改动或无法验证，先保存改动，不要直接覆盖。页面缺失或与模板不同，按[入口恢复步骤](iterations.md#如何查阅历次交付)核对。单独的分章检查不要求整套查看器。
+
 ## 从诊断回到源文件
 
 起步稿即使显示「通过」，仍会列出警告。例如 `chapters/ch01.md:10 [placeholder]` 指向[图 1-1](../assets/starter/chapters/ch01.md)的空地址。写稿时可保留。要嵌图时，在工作副本中按[图件说明](figures.md)补齐相对分章的图片路径，保留相邻素材注释，再跑同一命令。若改报 `image-missing`，核对文件名和实际位置。

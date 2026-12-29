@@ -2,7 +2,8 @@
 /source/templates/
 /references/*.pdf
 /references/catalog.md
-/build/
+/build/*
+!/build/index.html
 /draft.md
 /generated/
 /validation/

@@ -111,7 +111,7 @@ class ExportOptions(unittest.TestCase):
                            '--format', 'csv', '--format', 'md')
         folder = self.root/'build/counts'
         self.assertEqual(set(p.name for p in folder.iterdir()),
-                         {'chapters.json', 'chapters.html', 'chapters.csv', 'chapters.md'})
+                         {'chapters.json', 'chapters.csv', 'chapters.md'})
         self.assertEqual(json.loads(text), json.loads((folder/'chapters.json').read_text('utf8')))
         self.assertEqual(list(json.loads(text)['summary']), list(self.source['editions']))
         self.assertFalse(list(self.root.rglob('*.docx')))
@@ -119,7 +119,7 @@ class ExportOptions(unittest.TestCase):
     def test_assembly_and_stats(self):
         data = self.invoke('--assemble-only', '--stats-dir', 'generated/counts')
         self.assertEqual(list(json.loads(data)), ['full'])
-        self.assertTrue((self.root/'generated/counts/chapters.html').exists())
+        self.assertEqual({p.name for p in (self.root/'generated/counts').iterdir()},{'chapters.json'})
         self.assertFalse(list(self.root.rglob('*.docx')))
 
     def test_preflight(self):

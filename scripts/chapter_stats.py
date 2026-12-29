@@ -25,7 +25,7 @@ from private_export import Refusal, decode, explicit, ordinary, read, relative
 
 METRICS = ("prose_han", "paragraphs", "mixed_units")
 GROUPS = ("chapter", "appendix")
-TEMPLATE = Path(__file__).resolve().parents[1] / "assets/chapter-stats.html"
+DEFAULTS = Path(__file__).resolve().parents[1] / "assets/chapter-stats.json"
 
 
 def combine(values):
@@ -54,7 +54,7 @@ def _inline(match):
 
 @lru_cache(maxsize=1)
 def _defaults():
-    return decode(TEMPLATE.with_suffix(".json").read_bytes())
+    return decode(DEFAULTS.read_bytes())
 
 
 def count_prose(lines, table_note=None, captions=None):
@@ -279,7 +279,7 @@ def serialize(data, format="json"):
             writer.writerow(map(_csv_cell, row.values()))
         return output.getvalue()
     if format == "md":
-        lines = TEMPLATE.with_suffix(".md").read_text(encoding="utf8").splitlines()
+        lines = DEFAULTS.with_suffix(".md").read_text(encoding="utf8").splitlines()
         template = lines.pop()
         labels = _edition_labels(data)
         if comparison := _comparison_text(data, labels):
@@ -290,13 +290,6 @@ def serialize(data, format="json"):
             lines.append(template.format_map({k: _md_cell(v) for k, v in row.items()}))
         return "\n".join(lines) + "\n"
     raise ValueError("未知统计格式")
-
-
-def html_report(data):
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    payload = payload.replace("&", r"\u0026").replace("<", r"\u003c").replace(">", r"\u003e")
-    names = json.dumps(list(_edition_labels(data).values()), ensure_ascii=False)
-    return TEMPLATE.read_text(encoding="utf8").replace("%%NAMES%%", names).replace("%%CHAPTERS%%", payload)
 
 
 def check_outputs(root, dest, source, cfg):
@@ -346,7 +339,7 @@ def preflight(root, directory, source=None, cfg=None):
 
 def publish(root, directory, data, format=None):
     dest = preflight(root, directory)
-    outputs = {"chapters.json": serialize(data), "chapters.html": html_report(data)}
+    outputs = {"chapters.json": serialize(data)}
     extra = [format] if isinstance(format, str) else format or []
     for extension in dict.fromkeys(extra):
         if extension != "json":

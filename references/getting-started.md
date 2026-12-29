@@ -29,7 +29,7 @@ $root = Read-Host '新论文根的绝对路径'
 python -B -X utf8 scripts/project.py init --root $root --json
 ~~~
 
-脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿生成本机 `build/index.html` 与 `build/index.json`。尚未提交时版本列表为空。具体意见写进相应小节的 [`plan` 注释](overview.md#写概述与计划)，跨节问题记在 `HANDOFF.md`。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
+脚本初始化或复用 Git，创建根 README、交接页 HANDOFF.md、分章清单、配置、示例分章、图件目录、本机模板目录和忽略规则。核对 `ok`、`entry`、`handoff`、`manifest` 和 `git status --short`。用实际研究问题替换交接页的目标、收轮条件和下一步。第一章从 `source/chapters/ch01.md` 开始。替换示例文字、图位和题录，未核实的内容标为待补。首次建稿安装项目 Git 应跟踪的静态 [查看器](iterations.md#如何查阅历次交付) `build/index.html`，本机另生成 `index.json` 和 `data.js`。尚未提交时版本列表为空。具体意见写进相应小节的 [`plan` 注释](overview.md#写概述与计划)，跨节问题记在 `HANDOFF.md`。写作与单章检查无需模板。需要在本机提交后自动编译时，先核实[授权与启用条件](iterations.md#本机自动构建)。
 
 完成一次可复核的工作后按[提交与编译](iterations.md#每次提交的成品)留存。初始示例不算论文冻结稿。首次建稿无需联网、提交或打标签。
 
@@ -99,7 +99,7 @@ $uestc-thesis-md manifest.json 对应工程已整体脱敏，含致谢与科研�
 **统计**
 
 ~~~text
-$uestc-thesis-md 请按 manifest.json 读取脱敏正文和附录，统计各章汉字数，附录单列，在新目录 counts/review/ 生成交互网页和 JSON。
+$uestc-thesis-md 请按 manifest.json 读取脱敏正文和附录，统计各章汉字数，附录单列，在新目录 counts/review/ 生成分章统计 JSON。
 ~~~
 
 **导出**
@@ -108,7 +108,7 @@ $uestc-thesis-md 请按 manifest.json 读取脱敏正文和附录，统计各章
 $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已有本地图件，导出完整版 Word，报告成品路径、正文汉字数和待填项，保留已有输出。
 ~~~
 
-输出路径相对清单目录。示例统计网页在 `counts/review/chapters.html`，完整版 Word 在 `build/thesis.docx`。已有工程以清单和配置为准。
+输出路径相对清单目录。示例统计数据在 `counts/review/chapters.json`，完整版 Word 在 `build/thesis.docx`。已有工程以清单和配置为准。
 
 ## 工作目录
 
@@ -137,8 +137,9 @@ $uestc-thesis-md 请按 manifest.json 核对整套脱敏稿和模板，嵌入已
 │  ├─ metadata.json            唯一可编辑的文献目录
 │  └─ <引用键>.pdf             本机文献原件
 └─ build/                      本机成品
-   ├─ index.html               跨版本查阅入口
-   ├─ index.json               同一索引的机器可读数据
+   ├─ index.html               跨版本查阅入口，随 Git 保存
+   ├─ index.json               本机机器索引
+   ├─ data.js                  离线查阅数据，不提交
    └─ <提交号前12位>/           每次提交独立保留
 ~~~
 
@@ -210,7 +211,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 
 从[电子科技大学研究生院的 2022 年修订版资料页](https://gr.uestc.edu.cn/info/1074/4090.htm)查找附件。下载后先按[文件名和指纹说明](word.md#模板文件名与指纹)核对 SHA-256，在线附件可能已有更新。若与已测模板不一致，先确认版式和适配情况。在 `$root/source/templates/` 放入学术硕士封面及扉页 `uestc-master-cover.docx` 和中国学生论文撰写规范 `uestc-thesis-guidelines-zh.docx`。模板不提交。
 
-这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成交互式分章统计，第二条只读核对已有成品。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
+这里沿用上一步的临时工作区。正式交付或重试时，先按[试导出说明](iterations.md#文件放在哪里)保留原输入和已有成品。已装配的合稿和目录等输出须全部存在且与当前源稿一致，否则请用新工作副本。第一条导出完整版并生成分章统计 JSON，第二条只读核对已有成品。目标 DOCX 须不存在，报告目录须为空或不存在，统计目录须为新路径。
 
 ~~~powershell
 python -B -X utf8 scripts/export_editions.py --manifest $manifest --strict-cover --stats-dir counts/release
@@ -225,7 +226,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --strict-cover
 
 ## 不导出 Word 也能比较章节字数
 
-统计读取清单列出的所有正文。选中任一含附录版时还会读取全部附录。`--section` 仅筛选结果。第一条显示完整版统计 JSON，第二条用 Markdown 列出第 1.1 节及其子节。第三条沿用第 2 步的 `$manifest`，在工作稿内新建 `counts/review-1/`，写出分章统计网页、JSON、CSV 与 Markdown。
+统计读取清单列出的所有正文。选中任一含附录版时还会读取全部附录。`--section` 仅筛选结果。第一条显示完整版统计 JSON，第二条用 Markdown 列出第 1.1 节及其子节。第三条沿用第 2 步的 `$manifest`，在工作稿内新建 `counts/review-1/`，写出分章统计 JSON、CSV 与 Markdown。
 
 ~~~powershell
 python -B -X utf8 scripts/export_editions.py --manifest assets/starter/manifest.json --stats-only
@@ -233,7 +234,7 @@ python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.js
 python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1 --format csv --format md
 ~~~
 
-用浏览器打开 `chapters.html`，搜索标题、展开章节或切换「仅直属」与「含下级」。附录单列。脚本或 AI 可直接读同目录的 `chapters.json`，按节点查字数、段数与源行范围。报告不含原段落和写作计划，分享前仍需检查标题与文件名。详见[分章统计与数据字段](chapter-stats.md)。
+按提交编译后，在项目的 `build/index.html?view=chapters` 查看字数树。单独统计可读 `chapters.json`，按节点查字数、段数和来源。详见[分章统计与数据字段](chapter-stats.md)。
 
 普通 Word 导出始终生成基于成品的 `body_stats.json` 和 `BODY_STATS.md`。`--stats-dir` 生成的报告按分章 Markdown 计算，也可与 `--assemble-only`、`--stats-only` 搭配。详见[导出组合](editions.md#选择产物)。
 

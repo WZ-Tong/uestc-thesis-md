@@ -141,7 +141,8 @@ def post(root, git_bin, mode):
         try:
             result = checkpoint(root, assemble_only=mode == "markdown")
         finally:
-            publish(root)
+            index = publish(root)
+            print(index["viewer"]["message"], file=sys.stderr)
         print("提交已完成，自动构建", result["mode"], result["directory"], "build/index.html", file=sys.stderr)
     except Exception:
         print(RETRY, file=sys.stderr)

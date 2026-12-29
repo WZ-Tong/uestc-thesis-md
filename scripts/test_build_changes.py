@@ -47,6 +47,17 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(code,0,out.getvalue())
         return json.loads(out.getvalue())
 
+    def test_legacy_pages_still_checked_without_rewriting_them(self):
+        self.doc.unlink()
+        self.save(self.folder,self.commit,{"chapters.html":b"old","review.html":b"old"})
+        self.assertEqual(self.cli()["state"],"clean")
+        changed=self.folder/"review.html"
+        changed.write_bytes(b"changed")
+        result=self.cli("--diff")
+        self.assertEqual(result["changed"],[changed.relative_to(self.root).as_posix()])
+        self.assertEqual(result["diffs"],{})
+        self.assertEqual(changed.read_bytes(),b"changed")
+
     def test_access_time_is_not_an_edit(self):
         # A real read can reset atime again on Windows. Supply two stable stat
         # observations while fingerprint() still opens and hashes the actual file.

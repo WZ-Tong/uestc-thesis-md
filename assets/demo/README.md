@@ -21,7 +21,7 @@ Word 同时生成章节目次、图目录、表目录、页眉和页脚。源稿
 
 ## 默认只生成含附录稿
 
-在技能根目录创建演示副本并装配。无需模板，合稿写入 `draft.md`，统计页写入 `counts/report/chapters.html`。如需 Word，按下文准备校方模板，默认成品为 `build/thesis.docx`。
+在技能根目录创建演示副本并装配。无需模板，合稿写入 `draft.md`，统计数据写入 `counts/report/chapters.json`。如需 Word，按下文准备校方模板，默认成品为 `build/thesis.docx`。
 
 ~~~powershell
 $work = Join-Path ([IO.Path]::GetTempPath()) ("uestc-demo-" + [guid]::NewGuid())
@@ -48,7 +48,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --all-editions
 $work
 ~~~
 
-打开 `draft.md` 和 `draft_no_appendix.md` 比较两版。再到 `counts/report/chapters.html` 展开 2.1 节，核对下级标题、直属与累计字数。相同数据可在同目录的 `chapters.json`、`chapters.csv`、`chapters.md` 中查阅。不需要 Word 时到这里即可。
+打开 `draft.md` 和 `draft_no_appendix.md` 比较两版。再到 `counts/report/chapters.md` 查阅 2.1 节，核对下级标题、直属与累计字数。相同数据可在同目录的 `chapters.json`、`chapters.csv`、`chapters.md` 中查阅。不需要 Word 时到这里即可。
 
 ### 同时生成 Word
 
@@ -82,7 +82,7 @@ python -B -X utf8 scripts/overview.py --manifest $manifest --section 2 --output 
 | --- | --- |
 | `overview.md` | [标题、行号和写作提示](../screenshots/outline.png) |
 | `generated/toc.md`、`generated/captions.md` | [全稿目录](../screenshots/directory.png) · [图表规划清单](../screenshots/captions.png) |
-| `counts/report/chapters.html` | [展开正文后的双版字数](../screenshots/chapter-stats.png) |
+| `counts/report/chapters.json` | [展开正文后的双版字数](../screenshots/chapter-stats.png) |
 | `validation/BODY_STATS.md`、`validation/WORD_AUDIT.md` | [成品正文统计](../screenshots/body-stats.png) · [核验表节选](../screenshots/word-audit.png) |
 
-`validation/` 中的成品报告需要完成 Word 导出。Markdown 截图使用本地预览样式，内容来自脚本输出。统计网页直接在浏览器中打开。Word 截图取自演示副本，在 Microsoft Word 中更新三类目录并重新分页，未保存回原始 DOCX。封面为虚构信息，授权页只显示空白签字栏所在局部。
+`validation/` 中的成品报告需要完成 Word 导出。Markdown 截图使用本地预览样式，内容来自脚本输出。统计截图为历史示例，现行查看器按提交读取数据。Word 截图取自演示副本，在 Microsoft Word 中更新三类目录并重新分页，未保存回原始 DOCX。封面为虚构信息，授权页只显示空白签字栏所在局部。

@@ -161,6 +161,8 @@ def starter():
         parts = [read(RESOURCES / name, private=True).decode("utf-8").rstrip() for name in names]
         return ("\n\n".join(parts).replace("{chapter}", first)+"\n").encode("utf8")
 
+    from build_index import viewer_template
+    files[Path("build/index.html")] = viewer_template()
     files[Path(ENTRY)] = page("root.md.in")
     files[Path(HANDOFF)] = page("turn.md.in", "git.md.in")
     for name in ("gitignore", "gitattributes"):
@@ -214,7 +216,7 @@ def initialize(root, *, auto_build=False):
                 handle.write(data)
         from build_index import publish
         publish(root)
-        for generated in ("build/index.html", "build/index.json"):
+        for generated in ("build/index.json", "build/data.js"):
             cleanup.callback(undo, root / generated, ordinary(root / generated))
         if auto_build:
             from auto_build import enable
@@ -246,6 +248,8 @@ def main(argv=None):
         require(not root.is_relative_to(SKILL), "请在技能安装目录之外使用论文根。")
         from auto_build import state as hook_state
         report.update(initialize(root, auto_build=args.auto_build) if creating else detect(root))
+        from build_index import viewer_status
+        report["viewer"] = viewer_status(root)
         report["auto_build"] = hook_state(root)
         report["ok"] = True
     except Refusal as exc:
@@ -259,6 +263,8 @@ def main(argv=None):
         print(f'{label[report["mode"]]}（{report["mode"]}）', report["reason"])
         if creating and report["ok"]:
             print("版本首页 build/index.html　数据 build/index.json")
+        if "viewer" in report:
+            print(report["viewer"]["message"])
         if "auto_build" in report:
             print("自动构建", report["auto_build"]["reason"])
         if report["entry"]:

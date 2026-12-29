@@ -9,9 +9,9 @@ python -B -X utf8 scripts/checkpoint.py --root "<论文仓库绝对路径>"
 python -B -X utf8 scripts/build_index.py --root "<论文仓库绝对路径>"
 ~~~
 
-第一条命令编译已提交的源稿。第二条更新[本机版本首页](build/index.html)和[索引数据](build/index.json)。初次克隆后在本机恢复模板和所需成品，再按需编译并重建索引。
+第一条命令编译已提交的源稿。第二条为[统一查看器](build/index.html)刷新本机 `index.json` 和 `data.js`。初次克隆后在本机恢复模板和所需成品，再按需编译并重建索引。
 
-默认只生成含附录稿。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、分章笔记 `notes.md` 和 `notes.json`、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、字数树 `chapters.html`、审阅报告 `review.html`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
+默认只生成含附录稿。配置中的 `build/{title}.docx` 会用中文题名生成文件名。按提交编译只读取已提交的工作源，在 `build/<提交号前12位>/` 查看 Word、分章笔记 `notes.md` 和 `notes.json`、逐节提纲 `outline.md`、图件说明 `figure-notes.json`、诊断 `review.json`、统计 `chapters.json` 和核验摘要 `checkpoint.json`。缺少模板时可在第一条命令后加 `--assemble-only` 生成合稿与统计，注明尚未生成 Word。离线结果无法确认分页和域刷新。
 
 ## 提交后自动构建
 
@@ -31,6 +31,6 @@ python -I -S -B -X utf8 scripts/auto_build.py disable --root "<论文仓库绝�
 
 用交接页和提交记录验收。默认不为迁入、小版本或收轮打标签。只有用户明确要求，或 Agent 提议后得到用户同意，才可给指定提交加简短版本号标签。推送另需授权。
 
-按需节选时查根目录 `manifest.json` 的 `reading_copies`。默认只生成完整稿。完整稿与节选阅读稿均从本机 `build/index.html` 查阅，生成的页面和数据不提交。
+按需节选时查根目录 `manifest.json` 的 `reading_copies`。默认只生成完整稿。完整稿与节选阅读稿均从本机 `build/index.html` 查阅，项目 Git 在 `build/` 下只跟踪静态的 `index.html`。成品与数据只留本机。
 
 下一轮沿用原工作源，保留历史记录，更新本页的轮次、目标与[下一步](#下一步)。

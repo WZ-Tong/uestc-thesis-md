@@ -259,7 +259,7 @@ def main(argv=None):
     versions.add_argument('--edition',action='append',help='清单内版本名，可重复指定')
     versions.add_argument('--all-editions',action='store_true',help='导出全部版本，默认仅选唯一含附录版')
     parser.add_argument('--stats-only',action='store_true',help='仅统计分章，不加载 Word 配置或模板')
-    parser.add_argument('--stats-dir',type=Path,help='在清单目录内新建统计目录，输出交互 HTML 和 JSON')
+    parser.add_argument('--stats-dir',type=Path,help='在清单目录内新建统计目录，默认只写 chapters.json')
     parser.add_argument('--format',choices=('json','csv','md'),action='append',
                         help='仅统计时指定输出格式，写统计目录时可重复指定附加格式')
     parser.add_argument('--check',action='store_true',help='只读核对已生成合稿和原始导出，诊断写入临时目录')

@@ -1,0 +1,393 @@
+<!-- thesis-viewer/1 -->
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>论文版本 · 本机查阅</title>
+<style>
+:root{--ink:#172f3d;--muted:#526776;--line:#d9e3e5;--teal:#006b62;--tint:#e4f3ee;--paper:#fff;--amber:#89500e}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f4f7f6;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.wrap{width:min(1100px,92%);margin:auto}header{background:#102f3c;color:#fff;border-top:4px solid #54c4af}
+.bar,.row,.tools,.links,.metric,.cardhead,.tabs{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.bar,.cardhead{justify-content:space-between}.bar{padding:1.25rem 0}.brand{font:700 1.45rem/1.3 Georgia,"Songti SC",serif;letter-spacing:.065em}
+header small{color:#b6dcd7}.selectors{display:grid;grid-template-columns:minmax(12rem,25rem) minmax(9rem,13rem);gap:1rem;max-width:100%}
+label{font-size:.86rem}select,input,button,.btn{font:inherit;border:1px solid #c3d2d4;border-radius:7px;color:inherit;background:white;padding:.42rem .76rem;line-height:1.5;min-height:2.55rem}
+select{display:block;margin-top:.2rem;width:100%;text-overflow:ellipsis;background:#214656;color:#fff;border-color:#56717c;font-size:.97rem}
+button,select,.btn,summary{cursor:pointer}button:hover,.btn:hover{background:var(--tint);color:var(--teal)}:focus-visible{outline:3px solid #c88112;outline-offset:3px}
+[disabled]{opacity:.55;cursor:default}a{color:var(--teal);text-underline-offset:.22em}.btn{text-decoration:none;display:inline-block;color:var(--teal)}
+.primary,[aria-pressed="true"]{color:#fff;background:var(--teal);border-color:var(--teal)}
+main{padding:1.65rem 0 3rem}h1,h2,h3,p{margin:0}h1{font-size:clamp(1.48rem,3vw,2rem);line-height:1.35}h2{font-size:1.14rem}h3{font-size:1rem}
+.muted,small,.meta,footer{color:var(--muted)}.meta,small,footer{font-size:.85rem}.meta{margin:.24rem 0 .65rem}code{font: .92em ui-monospace,Consolas,monospace}
+.panel,.notice,.empty{background:var(--paper);border:1px solid var(--line);padding:1.1rem 1.25rem;border-radius:12px;margin:1rem 0}
+.panel>h2,.panel>p,.panel>.links{margin:.45rem 0}.notice{background:#fff6e6;border-color:#e4c47f;color:#78400b}.empty{padding:2.25rem;text-align:center}.empty p{margin:.65rem auto;max-width:44rem}.empty code{white-space:pre-wrap}
+.badge{display:inline-block;font-size:.8rem;padding:.12rem .52rem;background:var(--tint);border-radius:6px;color:var(--teal);font-weight:600}
+.warn{color:#85480d;background:#fff1d5}.error{color:#a32d27;background:#fce9e6}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.85rem;margin:1.1rem 0}
+.metric{display:grid;gap:.16rem;padding:1.05rem 1.2rem;background:#fff;border:1px solid var(--line);border-radius:12px}
+.metric strong{font-size:1.7rem;line-height:1.3;color:var(--teal)}.metric a{font-size:.9rem}
+.tools{padding:1rem 0 .4rem;gap:.6rem}.tools input{min-width:10rem;flex:1 1 13rem}.tools button,.links,.tabs{font-size:.9rem}.tabs{gap:.25rem}
+.entry{padding:1rem 0;border-bottom:1px solid var(--line)}.entry:last-child{border:0}.entry p{margin:.34rem 0}
+.change{border-left:.28rem solid #50a994;padding:.25rem .9rem;margin:.8rem 0}
+.tree{display:grid;grid-template-columns:minmax(0,1fr) 6rem 5.5rem minmax(6rem,18%);align-items:center;gap:.6rem;padding:.68rem .7rem;border-bottom:1px solid var(--line)}
+.top{background:#eff6f4;font-weight:650}.tree>.name{padding-left:calc(var(--depth,0)*1.35rem);display:flex;align-items:baseline;gap:.52rem}
+.name button,.name i{padding:0;width:1.65rem;min-height:1.65rem;flex:none}.name i{text-align:center;color:#7c9899}
+.count{text-align:right}.track{height:.4rem;background:#e5eeec;border-radius:1rem}.track i{display:block;background:#259387;height:100%;border-radius:inherit}
+.history{display:grid;grid-template-columns:minmax(9rem,1fr) 1fr 1fr auto;gap:.5rem;align-items:center}.history a{font-family:ui-monospace,Consolas,monospace}
+.note{padding-left:calc(var(--depth,0)*1.2rem)}.note .todo{color:var(--amber);padding-left:.7rem;border-left:3px solid #dfab55}
+details{margin:.6rem 0}summary{color:var(--teal)}footer{border-top:1px solid var(--line);padding:1.15rem 0 2.2rem}footer a{margin-right:1.2rem}
+@media(max-width:760px){.selectors{width:100%;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:.55rem}.panel{padding:.95rem}.tree{grid-template-columns:minmax(0,1fr) 4.4rem 3.2rem;padding:.6rem .1rem;gap:.35rem;font-size:.91rem}.tree>.name,.note{padding-left:calc(var(--depth,0)*.55rem)}.track,.chart-title{display:none}.history{grid-template-columns:1fr 1fr}.metrics{grid-template-columns:1fr 1fr}.metric{padding:.7rem;min-width:0}.metric strong{font-size:1.28rem}.tools input{flex-basis:100%}.empty{padding:1.2rem}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+<div><div class="brand">论文版本</div><small id="caption">本机查阅</small></div>
+<div class="selectors">
+<label>论文版本<select id="commit" disabled></select></label>
+<label>查阅页面<select id="view" disabled></select></label>
+</div></div></header>
+<main class="wrap" id="main"><section class="empty"><h1>尚未载入版本数据</h1><p>请在本机重新生成版本索引，保留同目录的 data.js，并允许浏览器执行本地脚本。</p></section></main>
+<footer class="wrap"><a href="./index.json">索引数据</a>仅反映本机生成索引时的记录。核验成品变动请运行 status。</footer>
+<script src="./data.js"></script>
+<script>
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const main = $("main"), picker = $("commit"), tabs = $("view");
+  const views = new Map([["overview","版本总览"],["chapters","章节字数"],["notes","概述与计划"],["review","审阅诊断"],["figures","图件说明"]]);
+  const obj = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
+  const arr = x => Array.isArray(x) ? x : [];
+  const str = x => typeof x === "string" ? x : "";
+  const n = x => Number.isSafeInteger(x) && x >= 0 ? x : null;
+  const num = x => n(x) === null ? "—" : x.toLocaleString("zh-CN");
+  const words = x => arr(x).map(str).filter(Boolean).join("、");
+  const matches = (text, q) => text.toLowerCase().includes(q.trim().toLowerCase());
+  function el(tag, cls, text) {
+    const a = document.createElement(tag);
+    if (cls) a.className = cls;
+    if (text != null) a.textContent = String(text);
+    return a;
+  }
+  function add(parent, tag, cls, text) {
+    const node = el(tag, cls, text);
+    parent.append(node);
+    return node;
+  }
+  function button(parent, title, fn) {
+    const b = add(parent, "button", "", title);
+    b.type = "button"; b.onclick = fn;
+    return b;
+  }
+  function anchor(parent, title, href, cls) {
+    const a = add(parent, "a", cls, title);
+    a.href = href;
+    return a;
+  }
+  function option(parent, title, key) { add(parent, "option", "", title).value = key; }
+  function locationOf(row) {
+    const start = n(row.start ?? row.line), end = n(row.end);
+    return str(row.source || row.file) + (start ? " · 第 " + start + (end > start ? "–" + end : "") + " 行" : "");
+  }
+  function blank(parent, title, hint, cmd = "") {
+    const box = add(parent, "section", "empty");
+    add(box, "h2", "", title); add(box, "p", "muted", hint);
+    if (cmd) add(box, "code", "", cmd);
+  }
+  const rebuild = 'python -B -X utf8 scripts/build_index.py --root "<论文根目录>"';
+  const data = obj(window.THESIS_DATA);
+  const validHash = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+  const entries = arr(data.entries).filter(e => validHash.test(str(e?.commit)));
+  const version = e => obj(arr(e.versions)[0]);
+  const short = e => e.commit.slice(0,12);
+  function safeName(name) {
+    return /^[^\\/:*?"<>|\x00-\x1f]+$/u.test(name) && !/^[.~ ]|^(?:aux|con|nul|prn|com\d|lpt\d)\./i.test(name)
+      && /\.(?:docx|json|md)$/i.test(name);
+  }
+  function available(e) {
+    const v = version(e);
+    return ["Word","合稿"].includes(v.state) && short(e) === v.directory &&
+      Object.entries(obj(v.links)).some(([name, label]) => safeName(name) && (v.state === "Word" ?
+        /\.docx$/i.test(name) : label === "合稿" && /\.md$/i.test(name)));
+  }
+  const built = entries.filter(available);
+  const latest = built[0] || entries[0];
+  const tag = e => [e === entries[0] ? "HEAD" : "", words(e.labels), short(e), str(version(e).state)].filter(Boolean).join(" · ");
+  const uri = (e, view) => "?commit=" + (entries.filter(t => short(t) === short(e)).length > 1 ? e.commit : short(e)) + "&view=" + view;
+  function files(parent, e, reading) {
+    const v = version(e);
+    if (v.directory !== short(e)) return;
+    let base = "./" + short(e) + "/";
+    if (reading) {
+      const name = str(reading.name);
+      if (!/^[A-Za-z][A-Za-z0-9_-]{0,48}$/.test(name) || reading.directory !== "reading/" + name) return;
+      base += reading.directory + "/";
+    }
+    const links = Object.entries(obj((reading || v).links)).filter(([name]) => safeName(name))
+      .sort((a,b) => Number(/\.docx$/i.test(b[0])) - Number(/\.docx$/i.test(a[0])));
+    if (!links.length) return;
+    const row = add(parent,"div","links");
+    for (const [name, label] of links) {
+      const doc = /\.docx$/i.test(name);
+      let part;
+      try { part = encodeURIComponent(name); } catch { continue; }
+      const link = anchor(row, doc ? "打开 Word" : (str(label) || name), base + part, doc ? "btn primary" : "");
+      link.title = name;
+    }
+  }
+  function go(e, view) {
+    const query = uri(e, view);
+    try { history.pushState(null, "", query); }
+    catch { location.assign(query); return; }
+    paint();
+  }
+  function nav(parent, title, e, view) {
+    const a = anchor(parent, title, uri(e,view));
+    a.onclick = ev => {
+      if (ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault(); go(e, view);
+    };
+  }
+  function overview(e,v,d) {
+    const change = str(d["notes.json"]?.change);
+    if (change) add(main,"p","change",change);
+    if (available(e)) {
+      const cards = add(main,"div","metrics");
+      const values = [
+        ["正文汉字",num(v.han),"章节字数","chapters"],
+        ["预检警告",num(v.warnings),"审阅诊断","review"],
+        ["待办条数",Array.isArray(d["notes.json"]?.sections) ?
+          num(d["notes.json"].sections.reduce((sum,t) => sum + arr(t?.plan).length,0)) : "—","概述与计划","notes"],
+        ["图件说明",d["figure-notes.json"] ? num(Object.keys(obj(d["figure-notes.json"])).length) : "—","图件明细","figures"]
+      ];
+      for (const [title, count, link, view] of values) {
+        const card = add(cards,"div","metric");
+        add(card,"small","",title); add(card,"strong","",count); nav(card,link,e,view);
+      }
+    }
+    if (Object.keys(obj(v.links)).length) {
+      const panel = add(main,"section","panel");
+      add(panel,"h2","","本版文件"); files(panel,e);
+      for (const item of arr(v.readings).map(obj)) {
+        const block = add(panel,"div","entry");
+        add(block,"h3","",str(item.title) || str(item.state) || "节选记录异常");
+        const hint = [words(item.omitted) && "省略 " + words(item.omitted),
+          words(item.automatic) && "联动省略 " + words(item.automatic), str(item.state)].filter(Boolean);
+        add(block,"p","meta",hint.join(" · ")); files(block,e,item);
+      }
+    }
+    const list = add(main,"section","panel");
+    add(list,"h2","","构建记录");
+    add(list,"p","meta","按提交顺序排列，字数只计正文。未记录的数据以 — 表示。");
+    function row(parent,item) {
+      const target = add(parent,"div","history entry"), record = version(item);
+      nav(target,[short(item),words(item.labels)].filter(Boolean).join(" · "),item,"overview");
+      add(target,"span","",str(record.state) || "待核实");
+      add(target,"span","muted",num(record.han) + " 字");
+      add(target,"span","meta",item === e ? "当前查阅" : item === entries[0] ? "HEAD" : "");
+    }
+    for (const item of built) row(list,item);
+    const other = entries.filter(item => !available(item));
+    if (other.length) {
+      const more = add(list,"details");
+      add(more,"summary","","未构建或成品不完整 · " + other.length);
+      for (const item of other) row(more,item);
+    }
+  }
+  function tools(placeholder) {
+    const bar = add(main,"div","tools"), input = add(bar,"input");
+    input.type = "search"; input.placeholder = placeholder; input.setAttribute("aria-label",placeholder);
+    const info = add(main,"div","meta"), out = add(main,"div");
+    info.setAttribute("aria-live","polite");
+    return {bar,input,info,out};
+  }
+  function absent(file) {
+    blank(main,"该版没有可显示的数据","请核对本机该提交的 " + file + " 和构建回执。若已有文件，请在技能目录重新生成索引。历史版本缺少报告时可回到总览查阅现有成品。",rebuild);
+  }
+  function chapters(d) {
+    const report = obj(d["chapters.json"]);
+    const key = Object.keys(obj(report.editions)).find(k => report.editions[k] === true) || Object.keys(obj(report.editions))[0];
+    const nodes = arr(report.nodes).filter(x => str(x?.id) && str(x.title) && x.editions?.[key] &&
+      (x.kind === "chapter" || x.kind === "appendix"));
+    if (!nodes.length) return absent("chapters.json");
+    const index = new Map(), branches = new Set();
+    for (const x of nodes) {
+      if (index.has(x.id) || (x.parent && index.get(x.parent)?.kind !== x.kind)) {
+        return blank(main,"章节层级异常","请核对该提交的 chapters.json、构建回执与本机索引，避免遗漏或重复统计。",rebuild);
+      }
+      index.set(x.id,x);
+      if (x.parent) branches.add(x.parent);
+    }
+    const expanded = new Set(nodes.filter(x => !x.parent).map(x => x.id));
+    function parents(node) {
+      const ids = [];
+      for (let p = node.parent; p && index.has(p) && !ids.includes(p) && ids.length < 8; p = index.get(p).parent) ids.push(p);
+      return ids;
+    }
+    let mode = "total", source = false;
+    const {bar,input,info,out} = tools("搜索章号、标题或源文件");
+    const group = add(bar,"div","tabs");
+    const direct = button(group,"直属",() => { mode="direct"; draw(); });
+    const total = button(group,"累计",() => { mode="total"; draw(); });
+    const lines = button(bar,"显示出处",() => { source=!source; draw(); });
+    const expand = button(bar,"全部展开",() => { branches.forEach(k => expanded.add(k)); draw(); });
+    const fold = button(bar,"仅看章",() => { expanded.clear(); draw(); });
+    const value = item => obj(item.editions[key]?.[mode]);
+    function draw() {
+      const q = input.value.trim();
+      total.setAttribute("aria-pressed",String(mode==="total"));
+      direct.setAttribute("aria-pressed",String(mode==="direct"));
+      lines.setAttribute("aria-pressed",String(source));
+      expand.disabled = fold.disabled = !!q;
+      const found = nodes.filter(x => matches([x.title,str(x.number),str(x.source)].join(" "),q));
+      const context = new Set(found.flatMap(parents)), hits = new Set(found.map(x => x.id));
+      const visible = nodes.filter(x => q ? (context.has(x.id) || hits.has(x.id)) : parents(x).every(id => expanded.has(id)));
+      info.textContent = (q ? "匹配 " + found.length + " 个标题，含上级 " : "显示 ") + visible.length + " / " + nodes.length +
+        (mode === "total" ? " · 累计包括下级小节，不重复加总。" : " · 直属仅统计本标题下、下一个标题前的段落。");
+      out.replaceChildren();
+      if (!visible.length) return blank(out,"未找到匹配章节","更换关键词或清空搜索框。");
+      for (const kind of ["chapter","appendix"]) {
+        const rows = visible.filter(x => x.kind===kind);
+        if (!rows.length) continue;
+        const max = nodes.reduce((m,x) => x.kind === kind ? Math.max(m,n(value(x).prose_han)||0) : m,1);
+        const box = add(out,"section","panel"), head=add(box,"div","cardhead");
+        const summary = report.summary?.[key]?.[kind];
+        add(head,"h2","",kind==="chapter" ? "正文" : "附录 · 单独统计");
+        add(head,"span","muted",num(summary?.prose_han)+" 字 · "+num(summary?.paragraphs)+" 段");
+        const cols = add(box,"div","tree meta");
+        for (const [label,cls] of [["章节",""],["汉字","count"],["段落","count"],["字数分布","chart-title"]]) add(cols,"span",cls,label);
+        for (const [position,x] of rows.entries()) {
+          const row = add(box,"div","tree" + (!x.parent ? " top" : ""));
+          const col = add(row,"div","name");
+          col.style.setProperty("--depth",String(parents(x).length));
+          if (branches.has(x.id)) {
+            const open = q ? context.has(x.id) : expanded.has(x.id);
+            const toggle = button(col,open ? "−" : "+",() => {
+              if (open) expanded.delete(x.id); else expanded.add(x.id);
+              draw(); $(toggle.id)?.focus({preventScroll:true});
+            });
+            toggle.id = "branch-" + position + kind;
+            toggle.disabled = !!q;
+            toggle.setAttribute("aria-label",(open ? "收起 " : "展开 ") + x.title);
+            toggle.setAttribute("aria-expanded",String(open));
+          } else add(col,"i","","·");
+          const title = add(col,"div","",x.title);
+          title.title = locationOf(x);
+          if (source) add(title,"div","meta",locationOf(x));
+          const count = value(x);
+          add(row,"span","count",num(count.prose_han));
+          add(row,"span","count",num(count.paragraphs));
+          const track = add(row,"div","track");
+          add(track,"i").style.width = (100*(n(count.prose_han)||0)/max) + "%";
+        }
+      }
+    }
+    input.oninput = draw;
+    draw();
+  }
+  function browse(rows, placeholder, options, render) {
+    const {bar,input,info,out} = tools(placeholder);
+    let chosen=0;
+    const buttons = options.map(([label],i) => button(bar,label,() => { chosen=i; draw(); }));
+    function draw() {
+      out.replaceChildren();
+      buttons.forEach((btn,i) => btn.setAttribute("aria-pressed",String(chosen===i)));
+      const shown = rows.filter(item => (!chosen || options[chosen][1](item)) && matches(item.search,input.value));
+      info.textContent = "显示 " + shown.length + " / " + rows.length + " 项";
+      if (!shown.length) return blank(out,"没有符合条件的记录","切换筛选项或清空搜索框。");
+      const box = add(out,"section","panel");
+      for (const item of shown) render(add(box,"article","entry"),item);
+    }
+    input.oninput=draw; draw();
+  }
+  function notes(d) {
+    const sections = arr(d["notes.json"]?.sections).filter(x => str(x?.title));
+    if (!sections.length) return absent("notes.json");
+    const rows = sections.map(s => ({s, search:[s.title,words(s.overview),words(s.plan),str(s.source)].join(" ")}));
+    browse(rows,"搜索标题、概述或计划",[["全部"],["有计划",x => arr(x.s.plan).length],["缺概述",x => !arr(x.s.overview).length]],(parent,{s}) => {
+      const box = add(parent,"div","note");
+      box.style.setProperty("--depth",String(Math.min(5,Math.max(0,(n(s.level)||1)-1))));
+      add(box,s.level===1?"h2":"h3","",s.title);
+      add(box,"div","meta",locationOf(s));
+      if (!arr(s.overview).length) add(box,"p","muted","本节尚无概述。");
+      for (const text of arr(s.overview)) add(box,"p","",str(text));
+      for (const plan of arr(s.plan)) add(box,"p","todo","计划　" + str(plan));
+    });
+  }
+  function review(e,d) {
+    const r = obj(d["review.json"]);
+    if (!Array.isArray(r.issues) || (r.commit && r.commit!==e.commit)) return absent("review.json");
+    const box = add(main,"section","panel");
+    add(box,"h2","","错误 " + num(r.errors) + "　警告 " + num(r.warnings) + "　建议 " + num(r.suggestions));
+    for (const [label,key] of [["已检查","performed"],["未检查","skipped"],["需人工复核","manual"]])
+      if (words(r[key])) add(box,"p","meta",label + "　" + words(r[key]));
+    const levels = new Map([["error","错误"],["warning","警告"],["suggestion","建议"]]);
+    const rows = r.issues.filter(issue => str(issue?.message)).map(s => ({s,search:[str(s.message),str(s.file),str(s.code)].join(" ")}));
+    if (!rows.length) return add(box,"p","",r.issues.length ? "无法读取诊断明细。" : "本次记录的检查范围内未列出问题。");
+    browse(rows,"搜索文件、检查项或提示",[["全部"],...[...levels].map(([key,label]) => [label,x=>x.s.level===key])],(item,{s})=>{
+      const row = add(item,"div","row");
+      add(row,"span","badge " + (s.level==="error" ? "error" : s.level==="warning" ? "warn" : ""),levels.get(s.level)||"待核");
+      add(row,"code","",str(s.code)); add(row,"span","meta",locationOf(s));
+      add(item,"p","",s.message);
+      if (s.related?.file) add(item,"small","","关联位置　"+locationOf(s.related));
+    });
+  }
+  function figures(d) {
+    const source = d["figure-notes.json"];
+    if (!source || typeof source !== "object" || Array.isArray(source)) return absent("figure-notes.json");
+    const fields = [["作用","purpose"],["看点","focus"],["分图","panels"],["来源","source"],["边界","limit"]];
+    const rows = Object.entries(source).map(([key,value]) => ({key,s:obj(value),search:[key,...fields.map(([,k])=>str(value?.[k]))].join(" ")}));
+    if (!rows.length) return blank(main,"本版未登记图件说明","查阅对应分章中的图题和素材注释。");
+    browse(rows,"搜索图名、分图、用途或来源",[],(item,{key,s}) => {
+      add(item,"h3","",key);
+      for (const [label,k] of fields) if (str(s[k])) {
+        const p = add(item,"p");
+        add(p,"small","badge",label); add(p,"span","","　"+s[k]);
+      }
+    });
+  }
+  function paint() {
+    main.replaceChildren();
+    const q = new URLSearchParams(location.search);
+    const id = q.get("commit"), requested = q.get("view");
+    const view = views.has(requested) ? requested : "overview";
+    const found = id && entries.filter(item => id === item.commit || id === short(item));
+    const selected = found?.length===1 ? found[0] : latest;
+    picker.value = selected.commit; tabs.value = view;
+    const v=version(selected), d=obj(v.data);
+    if (id && found.length!==1) add(main,"div","notice","链接中的提交不在本机索引内或不唯一，已改为显示 " + short(selected) + "。");
+    if (requested && requested!==view) add(main,"div","notice","未识别此页面，已返回版本总览。");
+    const header = add(main,"div","cardhead");
+    add(header,"h1","",views.get(view));
+    add(header,"span","badge",str(v.state) || "待核实");
+    add(main,"div","meta",tag(selected) + " · 数据对应当次提交，行号以该版源稿为准。");
+    document.title = views.get(view) + " · " + short(selected) + " · 论文版本";
+    if (words(v.unavailable)) add(main,"div","notice","部分报告缺失、无法解析或与回执指纹不符。请先保留现有文件并核对 " + words(v.unavailable) + "。");
+    if (!available(selected)) {
+      add(main,"div","notice","未找到该提交的有效成品。请核对本机文件、构建回执和索引。若尚未构建，可在技能目录按授权运行 checkpoint.py，再运行 build_index.py。");
+    } else if (entries[0] !== selected && !available(entries[0])) {
+      add(main,"p","meta","最新提交 " + short(entries[0]) + " 暂无有效成品。当前查阅的是较早版本。");
+    }
+    if (view==="overview") overview(selected,v,d);
+    else if (view==="chapters") chapters(d);
+    else if (view==="notes") notes(d);
+    else if (view==="review") review(selected,d);
+    else figures(d);
+    picker.onchange = () => go(entries.find(item => item.commit === picker.value) || selected,view);
+    tabs.onchange = () => go(selected,views.has(tabs.value) ? tabs.value : "overview");
+  }
+  main.replaceChildren();
+  if (data.schema !== "thesis-build-index/2" || !Array.isArray(data.entries) || entries.length!==data.entries.length) {
+    return blank(main,"本机索引数据缺失或格式不兼容","请保留此页，在受信任的技能目录运行下列命令，生成同目录的 data.js 和 index.json 后刷新页面。",rebuild);
+  }
+  if (!entries.length) return blank(main,"尚无提交","完成首次提交并构建后，再生成本机版本索引。初次克隆可先从交接页核对已有提交及本机模板。",rebuild);
+  $("caption").textContent = "本机可查阅 " + built.length + " 版 · 共 " + entries.length + " 个提交";
+  for (const item of entries) option(picker,tag(item),item.commit);
+  for (const [id,label] of views) option(tabs,label,id);
+  picker.disabled = tabs.disabled = false;
+  window.addEventListener("popstate",paint);
+  paint();
+})();
+</script>
+</body>
+</html>

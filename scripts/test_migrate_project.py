@@ -81,12 +81,15 @@ class MigrationTests(unittest.TestCase):
         self.assertEqual(result["git"]["commit"], self.git(self.src, "rev-parse", "HEAD"))
         self.assertTrue(result["git"]["uncommitted"])
         self.assertEqual(result["preflight"]["errors"], 0)
-        pages = {"index": "build/index.html", "data": "build/index.json"}
+        pages = {"index": "build/index.html", "data": "build/index.json", "script": "build/data.js"}
         self.assertEqual(result["local_pages"], pages)
         self.assertEqual(decode((self.dst / "MIGRATION.json").read_bytes())["local_pages"], pages)
         self.assertFalse(any((self.dst / "source").glob("*.md")))
-        self.assertEqual({p.name for p in (self.dst / "build").iterdir()}, {"index.html", "index.json"})
-        self.assertIn("尚无提交", (self.dst / pages["index"]).read_text("utf8"))
+        self.assertEqual({p.name for p in (self.dst / "build").iterdir()}, {"index.html", "index.json", "data.js"})
+        from build_index import viewer_template
+        self.assertEqual((self.dst / pages["index"]).read_bytes(), viewer_template())
+        self.assertEqual(self.git(self.dst, "check-ignore", "--", *pages.values()).splitlines(),
+                         ["build/index.json", "build/data.js"])
         self.assertEqual(decode((self.dst / pages["data"]).read_bytes())["entries"], [])
         self.assertEqual(self.git(self.dst, "for-each-ref"), "")
         self.assertFalse((self.dst / ".git/hooks/post-commit").exists())
@@ -124,7 +127,7 @@ class MigrationTests(unittest.TestCase):
         report = migrate(self.src, self.dst, True)
         self.assertEqual(before, snapshot(self.src))
         self.assertTrue(report["written"])
-        self.assertEqual(set(report["local_pages"]), {"index", "data"})
+        self.assertEqual(set(report["local_pages"]), {"index", "data", "script"})
         self.assertTrue((self.dst / "build/index.json").is_file())
         self.assertEqual((self.dst / "source/chapters/ch01.md").read_bytes(),
                          (self.src / "chapters/ch01.md").read_bytes())

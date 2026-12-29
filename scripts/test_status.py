@@ -211,6 +211,35 @@ class StatusTests(unittest.TestCase):
         self.git("update-ref", "-d", "refs/heads/other")
         self.assertEqual(self.inspect()["relation"], "upstream_missing")
 
+    def test_static_page_and_new_checkpoint_without_html_reports(self):
+        from build_index import viewer_template
+        oid = self.commit("a")
+        self.assertEqual(self.inspect()["viewer"]["state"], "missing")
+        dest = self.root / "build" / oid[:12]
+        dest.mkdir(parents=True)
+        page = dest.parent / "index.html"
+        page.write_bytes(CANARY.encode())
+        self.assertEqual(self.inspect()["viewer"]["state"], "different")
+        self.assertEqual(page.read_bytes(), CANARY.encode())
+        page.write_bytes(viewer_template())
+        names = ["chapters.json", "review.json", "notes.md", "notes.json", "figure-notes.json", "outline.md", "稿.docx"]
+        for name in names:
+            (dest / name).write_bytes(b"public")
+        receipt = dict(schema="thesis-checkpoint/1", mode="word", commit=oid, outputs=dict.fromkeys(names, "0"*64),
+                       review=dict(errors=0, warnings=0, suggestions=0), counts={"chapter": {"prose_han": 1}})
+        (dest / "checkpoint.json").write_text(json.dumps(receipt))
+        result = self.inspect()
+        self.assertEqual(result["viewer"]["state"], "current")
+        self.assertEqual(result["viewer"]["data_state"], "missing")
+        self.assertIn("重建本机数据", status.describe(result))
+        (page.parent / "data.js").write_bytes(CANARY.encode())
+        altered = self.inspect()
+        self.assertEqual(altered["viewer"]["data_state"], "invalid")
+        self.assertIn("移出异常文件", status.describe(altered))
+        self.assertEqual(result["checkpoint"]["state"], "present")
+        self.assertIn("review.json", status.describe(result))
+        self.assertNotIn("review.html", status.describe(result))
+
     def test_checkpoint_fields_are_limited_to_receipt(self):
         oid = self.commit("a")
         dest = self.root / "build" / oid[:12]

@@ -20,9 +20,9 @@ from project import SKILL, git, repository
 from word_media import image_path
 
 SUMMARY = "checkpoint.json"
-STATS = ("chapters.json", "chapters.html")
+STATS = ("chapters.json",)
 DERIVED = ("outline.md", "notes.md", "notes.json", "figure-notes.json")
-REVIEW = ("review.json", "review.html")
+REVIEW = ("review.json",)
 STATS_DIR = ".checkpoint-stats"
 
 
@@ -230,7 +230,7 @@ def editorial_outputs(stage):
             **notes, "figure-notes.json": encode(from_chapters(stage))}
 
 
-def review_outputs(stage, manifest, spec):
+def review_outputs(stage, manifest):
     """Inspect only the captured commit. No profile discovery, source excerpts or absolute links."""
     from review import Review
     args = argparse.Namespace(manifest=str(stage / "manifest.json"), chapter=None, source=None,
@@ -239,60 +239,7 @@ def review_outputs(stage, manifest, spec):
     report.update(schema="thesis-review/1", commit=manifest["commit"],
                   mode=manifest["mode"], edition=manifest["edition"])
     manifest["review"] = {k: report[k] for k in ("errors", "warnings", "suggestions")}
-    links = [(Path(spec[key]).name, label) for key, label in (("docx", "Word 稿"), ("draft", "合稿"))
-             if Path(spec[key]).name in manifest["outputs"]]
-    return {"review.json": encode(report), "review.html": review_html(report, links)}
-
-
-def review_html(report, links):
-    from html import escape
-    from urllib.parse import quote
-
-    def h(value):
-        return escape(str(value), quote=True)
-
-    links = [*links, ("outline.md", "提纲"), ("notes.md", "概述与计划"),
-             ("notes.json", "概览明细"), ("figure-notes.json", "图件说明"),
-             ("chapters.html", "字数树"), ("chapters.json", "字数明细"),
-             ("review.json", "诊断数据"), (SUMMARY, "核验回执")]
-    nav = "".join(f'<a href="./{quote(name, safe="")}">{h(label)}</a>' for name, label in links)
-    rows = []
-    for level, title in (("error", "错误"), ("warning", "警告"), ("suggestion", "建议")):
-        issues = [item for item in report["issues"] if item["level"] == level]
-        rows.append(f'<section><h2>{title} <small>{len(issues)}</small></h2>')
-        if issues:
-            rows.append('<table><thead><tr><th>源文件与行号</th><th>检查项</th><th>提示</th></tr></thead><tbody>')
-            for item in issues:
-                rows.append(f'<tr><td><code>{h(item["file"])}:{h(item["line"])}</code></td>'
-                            f'<td>{h(item["code"])}</td><td>{h(item["message"])}</td></tr>')
-            rows.append('</tbody></table>')
-        else:
-            rows.append('<p>本次未检出。</p>')
-        rows.append('</section>')
-    mode = "已生成 Word 稿" if report["mode"] == "word" else "仅装配，尚未生成 Word 稿"
-    scope = "、".join(h(name) for name in report["performed"]) or "无"
-    limits = "、".join(h(name) for name in report["skipped"] + report["manual"])
-    return f"""<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>分章审阅 · {h(report['commit'][:12])}</title>
-<style>
-body{{max-width:68rem;margin:auto;padding:2rem 5%;background:#fafaf7;color:#1d313d;
-font:16px/1.65 system-ui,sans-serif;overflow-wrap:anywhere}}
-h1,h2{{line-height:1.25}}small,code{{color:#425f70}}nav{{display:flex;flex-wrap:wrap;gap:1em}}
-a{{color:#035e60;text-underline-offset:.2em}}section{{margin-top:2em}}
-table{{border-collapse:collapse;width:100%;background:white}}th,td{{padding:.6em;text-align:left;
-vertical-align:top;border-bottom:1px solid #cbd7d7}}th{{background:#e4eeed}}th:first-child{{width:34%}}
-</style></head><body><main>
-<h1>分章审阅</h1>
-<p>提交 <code>{h(report['commit'])}</code> · {h(report['edition'])} · {mode}</p>
-<nav>{nav}</nav>
-<h2>检查范围</h2>
-<p>{scope}。正文与附录共 {len(report['files'])} 份，短节提示阈值为 {h(report['min_han'])} 个汉字。</p>
-<p>仍需人工复核的内容包括{limits}。未渲染或刷新域。行号对应此提交中的源文件。</p>
-{''.join(rows)}
-</main></body></html>
-""".encode("utf-8")
+    return {"review.json":encode(report)}
 
 
 def upgrade(dest, pending, old, name, content, diagnostics):
@@ -378,7 +325,7 @@ def checkpoint(value, assemble_only=False):
                         draft_sha256=report["sha256" if assemble_only else "draft_sha256"],
                         scope="仅离线装配与统计，未生成 Word。" if assemble_only else
                               "离线 Word 结构、图件和字数核对，未渲染、分页或刷新域。")
-        diagnostics = review_outputs(stage, manifest, spec)
+        diagnostics = review_outputs(stage, manifest)
         files.update({filename: digest(data) for filename, data in diagnostics.items()})
         if not assemble_only:
             manifest["artwork"] = print_inventory(stage, spec, report["docx_sha256"])
@@ -411,6 +358,16 @@ def checkpoint(value, assemble_only=False):
         return dict(result, status="upgraded" if old else "created", mode=mode)
 
 
+def publish_index(value):
+    """A failed viewer update must not invalidate a completed immutable delivery."""
+    try:
+        from build_index import publish
+        root = explicit(str(value))
+        return publish(root)
+    except Exception:
+        return dict(ok=False, message="本次交付已保留，版本索引未能刷新，请核对入口和索引文件。")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", required=True)
@@ -418,6 +375,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         result = checkpoint(args.root, args.assemble_only)
+        result["index"] = publish_index(args.root)
     except Refusal as err:
         result = {"ok": False, "error": str(err)}
     except (OSError, ValueError, TypeError, AttributeError, KeyError, subprocess.SubprocessError):

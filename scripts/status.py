@@ -36,8 +36,10 @@ def receipt(root, head):
         mode = data["mode"]
         require(mode in ("markdown", "word"))
         outputs = data["outputs"]
-        stats = "chapters.html" if "chapters.html" in outputs else "index.html"
-        auxiliary = {stats, "chapters.json", "review.html", "review.json"}
+        auxiliary = {"chapters.json", "review.json"}
+        # Older receipts included paired standalone reports.
+        if {"chapters.html", "index.html", "review.html"} & outputs.keys():
+            auxiliary.update({"chapters.html" if "chapters.html" in outputs else "index.html", "review.html"})
         if {"notes.md", "notes.json"} & outputs.keys():
             auxiliary.update(("notes.md", "notes.json"))
         derived = {"outline.md", "figure-notes.json"}
@@ -79,7 +81,7 @@ def requests(root, tip, exclude):
 def public_paths(root):
     """Only fixed project paths and explicitly listed source names. Never read chapter text."""
     names = {"README.md", "HANDOFF.md", "manifest.json", "word_config.json",
-             ".gitattributes", ".gitignore", "references/metadata.json",
+             ".gitattributes", ".gitignore", "build/index.html", "references/metadata.json",
              "figures/index.json", "figures/sources.json", "figures/crops.json"}
     try:
         path = root / "manifest.json"
@@ -180,6 +182,8 @@ def status(value):
     incoming, more_incoming = requests(root, upstream_head, head)
     from auto_build import state as hook_state
     auto_build = hook_state(root)
+    from build_index import viewer_status
+    viewer = viewer_status(root)
     checkpoint = receipt(root, head)
     advice = []
     if build_changes["state"] != "clean":
@@ -200,7 +204,7 @@ def status(value):
     return dict(ok=True, build_changes=build_changes, changes=counts, change_paths=paths, advice=advice,
                 branch=branch, head=head, upstream=upstream, upstream_head=upstream_head,
                 relation=relation, ahead=ahead, behind=behind, last_version=version,
-                checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
+                viewer=viewer, checkpoint=checkpoint, auto_build=auto_build, local_only=True, requests=dict(local=local, incoming=incoming,
                 more_local=more_local, more_incoming=more_incoming))
 
 
@@ -229,6 +233,7 @@ def describe(row):
     lines.append(f"上游 {row['upstream'] or '无'}  {RELATIONS[row['relation']]}")
     if row["ahead"] is not None:
         lines[-1] += f"（领先 {row['ahead']}，落后 {row['behind']}）"
+    lines.append(row["viewer"]["message"])
     lines.append(version_notice(row["last_version"]))
     lines.append("自动构建 " + row["auto_build"]["reason"])
     info = row["checkpoint"]
@@ -242,7 +247,7 @@ def describe(row):
         lines.append(f"提纲 {info['directory']}/outline.md　图件说明 {info['directory']}/figure-notes.json")
     if review := info.get("review"):
         lines.append(f"整稿审阅 错误 {review['errors']}，警告 {review['warnings']}，建议 {review['suggestions']}"
-                     f"  {info['directory']}/review.html")
+                     f"  {info['directory']}/review.json")
     for key, label in (("local", "本地历史中"), ("incoming", "缓存上游独有")):
         commits = row["requests"][key]
         if commits:

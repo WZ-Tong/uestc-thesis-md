@@ -70,6 +70,8 @@ class HookTests(unittest.TestCase):
         self.env["THESIS_CONFIG"] = str(self.root / "missing")
         source = self.root / "source"
         before = {p: p.read_bytes() for p in source.rglob("*.md")}
+        page = self.root / "build/index.html"
+        page.write_bytes(b"manual")
         self.git("add", ".")
         p = self.git("commit", "-qm", "sample")
         oid = self.git("rev-parse", "HEAD").stdout.strip()
@@ -78,13 +80,14 @@ class HookTests(unittest.TestCase):
         self.assertEqual(json.loads(receipt.read_bytes())["commit"], oid)
         self.assertEqual({p: p.read_bytes() for p in source.rglob("*.md")}, before)
         self.assertEqual({p.name for p in (self.root / "build").iterdir()},
-                         {"index.html", "index.json", oid[:12]})
-        html = (self.root / "build/index.html").read_text(encoding="utf8")
-        for name in ("notes.md", "notes.json"):
+                         {"index.html", "index.json", "data.js", oid[:12]})
+        self.assertEqual(page.read_bytes(), b"manual")
+        self.assertIn("--replace-viewer", p.stderr)
+        data = (self.root / "build/data.js").read_text(encoding="utf8")
+        for name in ("notes.md", "notes.json", "chapters.json", "review.json", "figure-notes.json"):
             self.assertTrue((receipt.parent / name).is_file())
-            self.assertIn(oid[:12] + "/" + name, html)
-        data = json.loads((self.root / "build/index.json").read_bytes())
-        self.assertNotIn("working_notes", data)
+            self.assertIn(name, data)
+        self.assertFalse(list(receipt.parent.glob("*.html")))
         self.assertEqual(self.cli("disable")["state"], "disabled")
         self.assertFalse(self.hook.exists())
         self.cli("disable")

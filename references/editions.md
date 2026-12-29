@@ -85,14 +85,14 @@
 | --- | --- |
 | 仅分章统计，标准输出为 JSON | `--stats-only` |
 | 仅分章统计，标准输出为 Markdown 表 | `--stats-only --format md` |
-| 网页、JSON、CSV 和 Markdown 统计文件 | `--stats-only --stats-dir counts/read --format csv --format md` |
+| JSON、CSV 和 Markdown 统计文件 | `--stats-only --stats-dir counts/read --format csv --format md` |
 | 仅合稿、目录清单和图表清单 | `--assemble-only` |
-| 合稿、各目录及分章统计网页与 JSON | `--assemble-only --stats-dir counts/draft` |
-| Word、合稿、目录、核验报告及分章统计网页与 JSON | `--embed-images --strict-cover --stats-dir counts/release` |
+| 合稿、各目录及分章统计 JSON | `--assemble-only --stats-dir counts/draft` |
+| Word、合稿、目录、核验报告及分章统计 JSON | `--embed-images --strict-cover --stats-dir counts/release` |
 | 只读核对合稿和目录 | `--assemble-only --check` |
 
 - `--stats-only` 只需清单和相关分章，与 `--check`、`--assemble-only` 互斥。`--assemble-only` 还需配置、题名、前置和后置等源文件，无需 Word 模板。两种模式都不能加 `--embed-images`、`--strict-cover`、`--require-cover` 或 `--tests`。`--check` 不能加 `--stats-dir`。
-- `--stats-dir` 指定清单目录内尚不存在的新目录。目录限制与文件格式同[分章统计](chapter-stats.md)，默认生成网页和 JSON，可另加 CSV 与 Markdown。未指定目录时，只有 `--stats-only` 可用 `--format`，限一种格式。
+- `--stats-dir` 指定清单目录内尚不存在的新目录。目录限制与文件格式同[分章统计](chapter-stats.md)，默认生成 JSON，可另加 CSV 与 Markdown。未指定目录时，只有 `--stats-only` 可用 `--format`，限一种格式。
 - 普通 Word 导出始终在每版报告目录生成 `body_stats.json` 与 `BODY_STATS.md`，统计成品的正文。加 `--stats-dir` 后同时统计 Markdown 并核对两边的正文汉字数。加 `--tests` 可对 Word 导出执行回归。
 - `assembly.json` 记录各版条件范围、文献映射和附录指代。它可能含无附录成品中已经省略的原句，属于内部审稿材料。启用 `--embed-images` 才生成逐图核验记录 `figure_check.json`。`edition.json` 给出各自指纹和计数。核对 `word_audit.json` 中的 `unreferenced`、`section_mentions` 和警告。单版样式、缺项与域规则见[导出核验](word.md)。
 

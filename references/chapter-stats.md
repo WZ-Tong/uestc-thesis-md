@@ -17,11 +17,11 @@ python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.js
 & $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --out-dir counts/review-1
 ~~~
 
-第一条向终端输出 JSON。第二条在清单目录下新建 `counts/review-1/`。打开 `chapters.html` 即可离线展开章节，搜索编号、标题或文件名，切换直属与累计，勾选「显示出处」查看源行范围。`chapters.json` 与网页共用同一份数据。
+第一条向终端输出 JSON。第二条在清单目录下新建 `counts/review-1/`，写入 `chapters.json`。按提交编译的稿件可从[统一查看器](iterations.md#如何查阅历次交付)选择字数树。独立试算不生成网页。
 
 - 限定统计范围时，`--section` 后跟唯一编号、完整标题或节点 `id`，合计按该节和所有下级重算。网页内搜索只改变显示范围。
 - `--out-dir` 要用清单目录树内未使用的新路径，不能越界、经过链接或覆盖已有目录。脚本只避开清单中显式声明的输入和输出，请另行避开从 Word 配置继承的路径。
-- 网页与 JSON 不含原段落或写作计划。标题、相对文件名、行号和分章指纹仍可能敏感，分享前先检查。
+- 字数 JSON 不含原段落或写作计划。标题、相对文件名、行号和分章指纹仍可能敏感，分享前先检查。
 
 ## 计数口径
 
@@ -39,9 +39,9 @@ python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.js
 & $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest --all-editions --out-dir counts/compare-1 --format csv --format md
 ~~~
 
-恰好两版时，网页差值按左列减右列，未收录的附录显示「—」。正文合计不含附录。网页和 Markdown 按是否含附录显示「完整版」或「无附录版」，同类版本按本次选版顺序编号。选版参数、JSON 和 CSV 使用清单中的版本标识。
+正文合计不含附录。需要比较两版时按相同标题和统计口径核对 JSON 或 CSV，缺失的附录不记作零字。
 
-不指定目录时，`--format` 只能选一种终端格式 `json`、`csv` 或 `md`。指定目录后始终生成网页与 JSON，上例再加 `chapters.csv` 和 `chapters.md`。CSV 和 Markdown 每版每节一行，包含标题层级、直属与累计汉字和段数、出处及行号。CSV 另含节点标识、上级和混合计数。CSV 文件使用带 BOM 的 UTF-8，对可能被表格软件当作公式的单元格加单引号。需要原始文本时读取 JSON。
+不指定目录时，`--format` 只能选一种终端格式 `json`、`csv` 或 `md`。指定目录后始终生成 JSON，上例再加 `chapters.csv` 和 `chapters.md`。CSV 和 Markdown 每版每节一行，包含标题层级、直属与累计汉字和段数、出处及行号。CSV 另含节点标识、上级和混合计数。CSV 文件使用带 BOM 的 UTF-8，对可能被表格软件当作公式的单元格加单引号。需要原始文本时读取 JSON。
 
 ## 读取 JSON
 

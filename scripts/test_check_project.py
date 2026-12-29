@@ -57,6 +57,21 @@ class ProjectTests(unittest.TestCase):
         self.assertIn(old, text)
         self.chapter.write_text(text.replace(old,new),'utf8')
 
+    def test_viewer_advice_is_read_only_and_skips_isolated_stage(self):
+        from build_index import viewer_template
+        baseline = self.check()
+        self.assertNotIn("viewer", baseline)
+        (self.root / ".git").mkdir()
+        missing = self.check()
+        self.assertEqual(missing.pop("viewer")["state"], "missing")
+        self.assertEqual(missing, baseline)
+        page = self.root / "build/index.html"
+        page.parent.mkdir()
+        page.write_bytes(b"author")
+        self.assertEqual(self.check()["viewer"]["state"], "different")
+        page.write_bytes(viewer_template())
+        self.assertEqual(self.check()["viewer"]["state"], "current")
+
     def test_cli_read_only_strict(self):
         before = snapshot(self.root)
         for strict in [False, True]:

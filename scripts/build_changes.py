@@ -15,7 +15,9 @@ from private_export import Refusal, decode, encode, explicit, ordinary, read, re
 
 
 BAD = (OSError, Refusal, AttributeError, ValueError, TypeError, KeyError, IndexError, RecursionError)
-REPORTS = {"chapters.json", "chapters.html", "index.html", "review.html", "review.json",
+# Older immutable receipts can include pages. Continue to protect their edits without regenerating them.
+LEGACY_PAGES = {"chapters.html","index.html","review.html"}
+REPORTS = {"chapters.json", "review.json",
            "notes.json", "figure-notes.json", "outline.md", "notes.md"}
 DIFFABLE = {"notes.md", "outline.md"}
 
@@ -53,7 +55,7 @@ def checkpoint(folder):
     for name, expected in outputs.items():
         path = relative(name)
         require(path.name==name and not name.startswith((".","~$")) and
-                (name in REPORTS or path.suffix.lower() in (".docx",".md"))
+                (name in REPORTS or name in LEGACY_PAGES or path.suffix.lower() in (".docx",".md"))
                 and re.fullmatch("[0-9a-f]{64}",expected))
     return commit,outputs
 

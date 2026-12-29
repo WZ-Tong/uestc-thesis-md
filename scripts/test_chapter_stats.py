@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from chapter_stats import count_prose, html_report, main, preflight, publish, report, serialize
+from chapter_stats import count_prose, main, preflight, publish, report, serialize
 from private_export import Refusal
 
 
@@ -97,10 +97,6 @@ class StatsTest(unittest.TestCase):
             self.assertNotIn("full", md)
             self.assertNotIn("no_appendix", md)
             self.assertEqual(list(json.loads(serialize(data))["editions"]), order)
-            page = html_report(data)
-            self.assertIn("完整版", page)
-            self.assertIn("无附录版", page)
-            self.assertNotIn("%%NAMES%%", page)
             data["summary"]["full"]["chapter"]["prose_han"] = 7
             self.assertIn("两版正文汉字数相同", serialize(data, "md"))
         self.assertNotIn("无附录版", serialize(report(self.manifest), "md"))
@@ -111,17 +107,15 @@ class StatsTest(unittest.TestCase):
         data = report(self.manifest, all_editions=True)
         for name in ("无附录版", "完整版 1", "完整版 2"):
             self.assertIn(name, serialize(data, "md"))
-            self.assertIn(name, html_report(data))
 
-    def test_no_source_and_no_script_injection(self):
-        (self.root / "ch.md").write_text(SOURCE.replace("示例", "</script><img src=x>"), "utf8")
-        data = report(self.manifest)
-        html = html_report(data)
-        for token in ("不要泄漏", "不应输出", "参见附录A", "甲乙。", str(self.root), "</script><img"):
-            self.assertNotIn(token, html)
-        self.assertIn(r"\u003c/script\u003e", html)
-        self.assertNotIn("innerHTML", html)
-        self.assertNotIn("%%CHAPTERS%%", html)
+    def test_json_includes_heading_but_not_source_or_private_notes(self):
+        (self.root / "ch.md").write_text(SOURCE.replace("示例", "安全标题"), "utf8")
+        payload = serialize(report(self.manifest))
+        for token in ("不要泄漏", "不应输出", "参见附录A", "甲乙。", str(self.root)):
+            self.assertNotIn(token, payload)
+        self.assertIn("安全标题",payload)
+        with self.assertRaises(ValueError):
+            serialize(report(self.manifest),"html")
 
     def test_read_only_and_output(self):
         before = set(self.root.iterdir())
@@ -132,7 +126,7 @@ class StatsTest(unittest.TestCase):
         folder = self.root / "counts/next"
         with redirect_stdout(StringIO()):
             main(["--manifest", str(self.manifest), "--out-dir", "counts/next"])
-        self.assertEqual({p.name for p in folder.iterdir()}, {"chapters.html", "chapters.json"})
+        self.assertEqual({p.name for p in folder.iterdir()}, {"chapters.json"})
         self.assertEqual(json.loads((folder / "chapters.json").read_text("utf8")), json.loads(out.getvalue()))
         for path in ("counts/next", "../other", self.root.parent / "outside", "ch.md"):
             with self.subTest(path=path), self.assertRaises((Refusal, ValueError)):
@@ -184,7 +178,7 @@ class StatsTest(unittest.TestCase):
         with redirect_stdout(StringIO()):
             main([*base, "--all-editions", "--out-dir", str(target), "--format", "csv", "--format", "md"])
         self.assertEqual({p.name for p in target.iterdir()},
-                         {"chapters.html", "chapters.json", "chapters.csv", "chapters.md"})
+                         {"chapters.json", "chapters.csv", "chapters.md"})
         data = json.loads((target / "chapters.json").read_text("utf8"))
         self.assertTrue((target / "chapters.csv").read_bytes().startswith(b"\xef\xbb\xbf"))
         for fmt in ("md", "csv"):

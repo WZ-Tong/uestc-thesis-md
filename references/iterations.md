@@ -93,9 +93,20 @@ python -I -S -B -X utf8 scripts/auto_build.py disable --root $root --json
 
 ### 如何查阅历次交付
 
-打开 `build/index.html` 查阅本机已构建的完整稿与[节选阅读稿](editions.md#按需导出节选阅读稿)。Agent 可从 `build/index.json` 定位同一提交的笔记、统计与诊断。以提交号和回执核对成品。项目 Git 保存根目录 `manifest.json` 的导出预设。生成页面的代码由 Skill 管理。`build/` 内的网页、数据和稿件反映当前机器的可用文件，均不纳入项目 Git。换机后安装 Skill，在仓库中恢复本机模板和所需成品，执行下方命令重建入口。没有对应交付时，请查 Git 历史和本机回执。
+在可信的本机工作区打开 `build/index.html`。**版本**选择已有交付的提交，**内容**切换总览、分章字数、概述与计划、诊断或图件说明。选择会写入浏览器地址，前进、后退和刷新可复用该地址。省略提交时默认选最近的可用交付。
 
-编译成功或新增标签后，运行下面的命令刷新两个入口。更新索引不读取分章正文。缺少的旧报告不补作当时结果。切换提交时按对应配置准备本机文件，保持历史交付目录不变。
+示例地址为 `build/index.html?commit=0123456789ab&view=chapters`，将示例提交号换为本机回执中的前12位。可用的 `view` 有 `overview`、`chapters`、`notes`、`review` 和 `figures`。从总览打开完整稿和[节选稿](editions.md#按需导出节选阅读稿)。
+
+**Git 管理静态入口。** 初始化和迁移从 Skill 的 `assets/project/index.html` 安装。项目 `.gitignore` 中依次保留 `/build/*` 和 `!/build/index.html`，首次提交时把静态入口一同纳入。每次编译只刷新本机数据。Agent 读 `build/index.json` 定位每版 JSON。浏览器离线加载本机 `build/data.js`，其中包含可查阅的稿件数据。不要把这两份文件、个人资料、成品或本地备份放入 Git。仅打开可信工作区中的页面。
+
+**检查与修复。** 用 `project.py inspect`、`status.py` 或工程检查核对 `viewer` 状态。若仅缺本机数据，先检查是否有本机成品，再刷新索引。若入口缺失，确认安装范围后在技能根使用第一条命令。若入口与模板不同，先核对本机差异，确认允许替换并保留副本后才使用第二条。核对 Git 差异再提交，默认检查不会覆盖手改页面。
+
+~~~powershell
+python -B -X utf8 scripts/build_index.py --root $root --install-viewer
+python -B -X utf8 scripts/build_index.py --root $root --replace-viewer
+~~~
+
+编译成功或新增标签后，运行下面的命令刷新两份本机数据。更新索引不读取分章正文。缺少的旧报告不补作当时结果。切换提交时按对应配置准备本机文件，保持历史交付目录不变。
 
 ~~~powershell
 python -B -X utf8 scripts/build_index.py --root $root
@@ -106,8 +117,8 @@ python -B -X utf8 scripts/build_index.py --root $root
 | 题名命名的 Word | 查阅含附录稿。仅装配时保留 Markdown 并说明尚无 Word |
 | `outline.md`、`figure-notes.json` | [逐节提纲](overview.md#按提交保存提纲)和按稳定标识汇总的图件用途、来源及边界 |
 | `notes.md`、`notes.json` | 带概述、计划与来源定位的提交快照。意见写入分章 `plan` 注释或 `HANDOFF.md` |
-| `chapters.html`、`chapters.json` | 展开章、节、分节，核对字数、段数及来源行号。附录单列 |
-| `review.html`、`review.json` | 阅读本次检查的错误、警告、建议、文件位置和核验边界 |
+| `chapters.json` | 展开章、节、分节，核对字数、段数及来源行号。附录单列 |
+| `review.json` | 阅读本次检查的错误、警告、建议、文件位置和核验边界 |
 | `checkpoint.json` | 复核具体提交、工具、模板、输入及输出指纹 |
 
 旧稿中的独立修改和反馈先保留并核对，提取到分章或交接页后再清理。不要清空 `build/`，其中可能有原件备份和独立成品。临时构建副本随检查结束清理。若另做印前分析、文献核验或人工批注，用提交号关联独立报告，留在受控本机目录，勿往已核验的成品目录随意添加文件。打标签后只更新跨版入口。每次交付报告本次 Word、统计和诊断的实际路径。

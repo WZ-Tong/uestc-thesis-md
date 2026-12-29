@@ -24,6 +24,14 @@ class BuildIndexTests(unittest.TestCase):
                         GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid")
         self.git("init", "-q")
         self.first = self.commit()
+        self.ignore = self.root / ".gitignore"
+        self.ignore.write_bytes(b"/build/*\n!/build/index.html\n")
+        (self.root / "manifest.json").write_bytes(b"{}")
+
+    def script(self):
+        raw = (self.build / "data.js").read_bytes()
+        self.assertTrue(raw.startswith(bi.SCRIPT) and raw.endswith(b";\n"))
+        return json.loads(raw[len(bi.SCRIPT):-2])
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.root, env=self.env,
@@ -36,13 +44,18 @@ class BuildIndexTests(unittest.TestCase):
     def deliver(self, oid, review=True):
         folder = self.build / oid[:12]
         folder.mkdir(parents=True)
-        names = ["论文 #1.docx", "chapters.json", "chapters.html" if review else "index.html"]
+        names = ["论文 #1.docx", "chapters.json"]
         if review:
-            names += ["review.html", "review.json", "outline.md", "figure-notes.json", "notes.md", "notes.json"]
+            names += ["review.json", "outline.md", "figure-notes.json", "notes.md", "notes.json"]
+        else:
+            names += ["index.html"]
+        outputs = {}
         for name in names:
-            (folder / name).write_bytes(b"Secret")
+            content = bi.encode({"text": "</script>\u2028&", "file": name}) if name.endswith(".json") else b"Secret"
+            (folder / name).write_bytes(content)
+            outputs[name] = bi.sha256(content).hexdigest()
         data = dict(schema="thesis-checkpoint/1", commit=oid, mode="word",
-                    outputs=dict.fromkeys(names, "0"*64), counts=dict(chapter=dict(prose_han=3141)),
+                    outputs=outputs, counts=dict(chapter=dict(prose_han=3141)),
                     review=dict(errors=0, warnings=8, suggestions=2), warnings=5)
         path = folder / "checkpoint.json"
         path.write_text(json.dumps(data), encoding="utf8")
@@ -56,7 +69,7 @@ class BuildIndexTests(unittest.TestCase):
         folder.mkdir(parents=True)
         excluded = ["chapters", "appendices"]
         data = dict(schema="thesis-reading/1", commit=oid, name=name,
-                    source="论文 #1.docx", source_sha256="0"*64, exclude=excluded,
+                    source="论文 #1.docx", source_sha256=bi.sha256(b"Secret").hexdigest(), exclude=excluded,
                     file=f"论文 #1-{name}.docx", sha256="1"*64,
                     audit=dict(ok=True, warning_count=1, excluded=excluded,
                                automatic=["directories", "references"], warnings=["Secret"]),
@@ -78,13 +91,13 @@ class BuildIndexTests(unittest.TestCase):
         self.assertEqual(newer["readings"], [])
         self.assertEqual([v["name"] for v in older["readings"]], ["front", "other"])
         self.assertEqual(older["readings"][0]["warnings"], 1)
-        html = self.page.read_text("utf8")
-        self.assertNotIn("Secret", html + str(data))
-        self.assertIn(self.first[:12] + "/reading/front/reading.json", html)
-        self.assertIn("%20%231-front.docx", html)
-        self.assertIn("节选阅读稿 · front", html)
-        self.assertIn("1 条提示", html)
-        self.assertEqual(html.count("节选阅读稿 · "), 2)
+        local = self.script()
+        self.assertNotIn("Secret", str(local) + str(data))
+        self.assertEqual(local["entries"][1]["versions"][0]["readings"], older["readings"])
+        front = older["readings"][0]
+        self.assertEqual(front["directory"], "reading/front")
+        self.assertEqual(set(front["links"]), {"论文 #1-front.docx", "reading.json"})
+        self.assertEqual(front["title"], "节选阅读稿 · front")
 
     def test_invalid_reading_never_hides_original_or_links_private_paths(self):
         self.deliver(self.first)
@@ -93,21 +106,20 @@ class BuildIndexTests(unittest.TestCase):
                         {"file": "../Secret.docx"}, {"exclude": ["Secret"]}, {"audit": {"ok": False}}):
             receipt.write_bytes(self.reading_receipt(dict(data, **changed)))
             self.assertEqual(bi.publish(self.root)["deliveries"], 1)
-            html = self.page.read_text("utf8")
-            self.assertIn("节选回执异常", html)
-            self.assertNotIn("/reading/", html)
-            self.assertNotIn("Secret", html)
-            self.assertIn("%20%231.docx", html)
+            row = self.script()["entries"][0]["versions"][0]
+            self.assertIn("节选回执异常", row["readings"][0]["state"])
+            self.assertNotIn("links", row["readings"][0])
+            self.assertNotIn("Secret", str(row))
+            self.assertIn("论文 #1.docx", row["links"])
         receipt.write_bytes(bi.encode(dict(data, receipt_sha256="0"*64)))
         bi.publish(self.root)
-        self.assertIn("节选回执异常", self.page.read_text("utf8"))
+        self.assertIn("节选回执异常", str(self.script()))
         receipt.write_bytes(self.reading_receipt(data))
         (receipt.parent / data["file"]).unlink()
         bi.publish(self.root)
-        html = self.page.read_text("utf8")
-        self.assertIn("成品缺失或路径异常", html)
-        self.assertNotIn("-front.docx", html)
-        self.assertIn("/reading/front/reading.json", html)
+        row = self.script()["entries"][0]["versions"][0]["readings"][0]
+        self.assertIn("成品缺失或路径异常", row["state"])
+        self.assertEqual(set(row["links"]), {"reading.json"})
 
     def test_block_linked_reading(self):
         self.deliver(self.first)
@@ -122,8 +134,8 @@ class BuildIndexTests(unittest.TestCase):
         else:
             link.symlink_to(target, target_is_directory=True)
         self.assertEqual(bi.publish(self.root)["deliveries"], 1)
-        self.assertNotIn("/reading/", self.page.read_text("utf8"))
-        self.assertIn("节选回执异常", self.page.read_text("utf8"))
+        self.assertNotIn("reading/alias", str(self.script()))
+        self.assertIn("节选回执异常", str(self.script()))
 
     def test_recover_first_page_in_fresh_clone(self):
         from project import starter
@@ -136,15 +148,20 @@ class BuildIndexTests(unittest.TestCase):
         with TemporaryDirectory() as temp:
             clone = Path(temp).resolve() / "clone"
             self.git("clone", "-q", "--no-hardlinks", str(self.root), str(clone))
-            self.assertFalse((clone / "build").exists())
+            self.assertEqual({p.name for p in (clone / "build").iterdir()}, {"index.html"})
+            self.assertEqual((clone / "build/index.html").read_bytes(), bi.viewer_template())
+            state = bi.viewer_status(clone)
+            self.assertEqual((state["state"], state["data_state"]), ("current", "missing"))
+            self.assertNotIn("--install-viewer", state["message"])
+            self.assertIn("重建本机数据", state["message"])
             from contextlib import redirect_stdout
             from io import StringIO
             with redirect_stdout(StringIO()):
                 self.assertEqual(bi.main(["--root", str(clone)]), 0)
             self.assertFalse(any((clone / "source").glob("*.md")))
-            self.assertEqual({p.name for p in (clone / "build").iterdir()}, {"index.html", "index.json"})
+            self.assertEqual({p.name for p in (clone / "build").iterdir()}, {"index.html", "index.json", "data.js"})
             self.assertTrue((clone / "build/index.json").is_file())
-            self.assertIn("本机未构建", (clone / "build/index.html").read_text("utf8"))
+            self.assertIn("本机未构建", (clone / "build/data.js").read_text("utf8"))
             self.assertEqual(self.git("-C", str(clone), "status", "--porcelain"), "")
 
     def test_revisions_order_labels_missing_and_refresh(self):
@@ -157,19 +174,20 @@ class BuildIndexTests(unittest.TestCase):
         self.deliver(second)
         latest = self.commit()
         self.assertEqual(bi.publish(self.root)["deliveries"], 2)
-        html = self.page.read_text(encoding="utf8")
-        self.assertIn("当前提交 HEAD 暂无可查阅的交付", html)
-        self.assertLess(html.index(self.first[:12]), html.index("<details>"))
-        self.assertLess(html.index("<details>"), html.index(latest[:12]))
-        self.assertLess(html.index(second[:12]), html.index(self.first[:12]))
-        for term in ["本机未构建", "缺少诊断", "版本 19<", "版本 19a<", "版本 19.1<", "3141", "0 / 8 / 2", "review.html", "outline.md", "figure-notes.json", "提纲", "图件说明", "%20%231.docx"]:
-            self.assertIn(term, html)
-        self.assertNotIn("Secret", html)
-        for file in ("notes.md", "notes.json", "chapters.html", "index.json"):
-            self.assertIn(file, html)
+        latest_row, full, old = [e["versions"][0] for e in self.script()["entries"]]
+        self.assertEqual(latest_row["state"], "本机未构建")
+        self.assertFalse(old["diagnostic"])
+        self.assertTrue(full["diagnostic"] and full["stats"])
+        self.assertEqual(full["review"], [0, 8, 2])
+        self.assertEqual(set(full["data"]), set(bi.DETAILS))
+        self.assertEqual(full["data"]["notes.json"]["text"], "</script>\u2028&")
+        self.assertNotIn(b"</script>", (self.build / "data.js").read_bytes())
+        self.assertNotIn(b"Secret", (self.build / "data.js").read_bytes())
+        self.assertFalse(self.page.exists())
         raw = (self.build / "index.json").read_bytes()
         self.assertNotIn(b"Secret", raw)
         data = json.loads(raw)
+        self.assertNotIn("data", data["entries"][1]["versions"][0])
         self.assertEqual([v["commit"] for v in data["entries"]], [latest, second, self.first])
         self.assertEqual(set(data), {"entries", "schema", "sha256"})
         self.assertEqual([v["labels"] for v in data["entries"]], [[], ["19.1", "19a"], ["19"]])
@@ -181,43 +199,99 @@ class BuildIndexTests(unittest.TestCase):
         latest = self.commit()
         self.deliver(latest)
         self.assertEqual(bi.publish(self.root)["deliveries"], 1)
-        shown, hidden = self.page.read_text("utf8").split("<details>")
-        self.assertIn(latest[:12], shown)
-        self.assertNotIn(self.first[:12], shown)
-        self.assertIn("缺少成品", hidden)
-        self.assertIn(self.first[:12] + "/review.html", hidden)
-        self.assertNotIn("当前提交 HEAD 暂无", shown)
+        newest, old = self.script()["entries"]
+        self.assertEqual(newest["commit"], latest)
+        self.assertEqual(old["versions"][0]["state"], "缺少成品")
+        self.assertIn("review.json", old["versions"][0]["links"])
 
-    def test_protect_author_file_and_changed_generated_page(self):
+    def test_modified_detail_is_excluded_from_script(self):
+        folder = self.deliver(self.first).parent
+        (folder / "review.json").write_bytes(b'{"private":"Secret"}')
+        (folder / "notes.json").unlink()
         bi.publish(self.root)
-        for raw in (self.page.read_bytes()+b"edited", b"author"):
-            self.page.write_bytes(raw)
-            with self.assertRaises(bi.Refusal):
-                bi.publish(self.root)
-            self.assertEqual(self.page.read_bytes(), raw)
+        item = self.script()["entries"][0]["versions"][0]
+        self.assertEqual(set(item["unavailable"]), {"review.json", "notes.json"})
+        self.assertNotIn("Secret", str(item))
 
-    def test_existing_html_only_receives_matching_json(self):
-        bi.publish(self.root)
-        path = self.build / "index.json"
-        expected = path.read_bytes()
-        path.unlink()
-        self.assertTrue(bi.publish(self.root)["changed"])
-        self.assertEqual(path.read_bytes(), expected)
+    def test_require_ignored_and_untracked_data(self):
+        self.ignore.unlink()
+        with self.assertRaises(bi.Refusal):
+            bi.publish(self.root)
+        self.assertFalse((self.build / "data.js").exists())
+        result = bi.publish(self.root, install=True)
+        self.assertEqual(result["viewer"]["state"], "current")
+        self.git("add", "-f", "build/data.js")
+        with self.assertRaises(bi.Refusal):
+            bi.publish(self.root)
 
-    def test_json_protects_both_views(self):
-        bi.publish(self.root)
-        html = self.page.read_bytes()
-        path = self.build / "index.json"
-        original = path.read_bytes()
+    def test_existing_viewer_requires_explicit_backup_and_migration(self):
+        self.ignore.write_bytes(b"/other\r\n/build/\r\n# retain\r\n")
+        self.assertEqual(bi.publish(self.root)["viewer"]["state"], "missing")
+        self.page.write_bytes(b"manual")
+        self.assertEqual(bi.publish(self.root)["viewer"]["state"], "different")
+        with self.assertRaises(bi.Refusal):
+            bi.publish(self.root, install=True)
+        self.assertEqual(self.page.read_bytes(), b"manual")
+        result = bi.publish(self.root, replace=True)
+        backup = result["installation"]["backup"]
+        self.assertEqual((self.root / backup).read_bytes(), b"manual")
+        self.assertEqual(self.git("check-ignore", "--", backup), backup)
+        self.assertEqual(self.ignore.read_bytes(), b"/other\r\n/build/*\r\n!/build/index.html\r\n# retain\r\n")
+        self.assertEqual(self.page.read_bytes(), bi.viewer_template())
+        self.assertEqual(result["viewer"]["state"], "current")
+        self.assertFalse(bi.publish(self.root, replace=True)["changed"])
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+
+    def test_conflicting_custom_rules_leave_all_old_files_intact(self):
+        self.build.mkdir()
+        rules = b"/build/\n!/build/data.js\n"
+        self.ignore.write_bytes(rules)
+        self.page.write_bytes(b"manual")
+        with self.assertRaises(bi.Refusal):
+            bi.publish(self.root, replace=True)
+        self.assertEqual(self.ignore.read_bytes(), rules)
+        self.assertEqual(self.page.read_bytes(), b"manual")
+        self.assertEqual(list(self.build.iterdir()), [self.page])
+
+    def test_no_side_effect_on_manual_data_or_custom_viewer(self):
+        bi.publish(self.root, install=True)
+        self.page.write_bytes(b"manual")
+        index = self.build / "index.json"
+        js = self.build / "data.js"
+        saved = {p: p.read_bytes() for p in (index, js)}
         self.commit()
-        changed = json.loads(original)
-        changed["entries"] = []
-        for raw in (original + b" ", b"author", json.dumps(changed).encode()):
-            path.write_bytes(raw)
-            with self.assertRaises((bi.Refusal, ValueError)):
-                bi.publish(self.root)
-            self.assertEqual(self.page.read_bytes(), html)
-            self.assertEqual(path.read_bytes(), raw)
+        for path, other in ((index, js), (js, index)):
+            for raw in (saved[path] + b" ", b"other", saved[path].replace(b"entries", b"edit")):
+                path.write_bytes(raw)
+                self.assertEqual(bi.viewer_status(self.root)["data_state"], "invalid")
+                with self.assertRaises((bi.Refusal, ValueError)):
+                    bi.publish(self.root, replace=True)
+                self.assertEqual(self.page.read_bytes(), b"manual")
+                self.assertEqual(path.read_bytes(), raw)
+                self.assertEqual(other.read_bytes(), saved[other])
+            path.write_bytes(saved[path])
+
+    def test_mixed_and_partially_missing_data_are_not_current(self):
+        bi.publish(self.root, install=True)
+        before = (self.build / "data.js").read_bytes()
+        self.commit()
+        self.assertEqual(bi.publish(self.root)["viewer"]["data_state"], "current")
+        js = self.build / "data.js"
+        js.write_bytes(before)
+        result = bi.viewer_status(self.root)
+        self.assertEqual((result["state"], result["data_state"]), ("current", "invalid"))
+        self.assertIn("不匹配", result["message"])
+        js.unlink()
+        result = bi.viewer_status(self.root)
+        self.assertEqual(result["data_state"], "missing")
+        self.assertIn("build/data.js", result["message"])
+        self.assertNotIn("--replace-viewer", result["message"])
+
+    def test_upgrade_generated_machine_index(self):
+        self.build.mkdir()
+        (self.build / "index.json").write_bytes(bi.machine(dict(schema="thesis-build-index/1", entries=[])))
+        self.assertTrue(bi.publish(self.root)["changed"])
+        self.assertEqual(self.script()["schema"], bi.SCHEMA)
 
     def test_untrusted_or_incorrect_receipt(self):
         path = self.deliver(self.first)
@@ -225,7 +299,7 @@ class BuildIndexTests(unittest.TestCase):
         doc["outputs"]["../Private.docx"] = "0"*64
         path.write_text(json.dumps(doc), encoding="utf8")
         self.assertEqual(bi.publish(self.root)["deliveries"], 0)
-        self.assertNotIn("Private", self.page.read_text("utf8"))
+        self.assertNotIn("Private", str(self.script()))
         doc["outputs"].pop("../Private.docx")
         doc["commit"] = "1"*40
         path.write_text(json.dumps(doc), encoding="utf8")

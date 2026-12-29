@@ -67,7 +67,7 @@ class CheckpointTests(unittest.TestCase):
         review = cp.decode((self.dest / "review.json").read_bytes())
         warnings = [item for item in review["issues"] if item["code"]=="reference-stub"]
         self.assertEqual([item["level"] for item in warnings],["warning"])
-        self.assertIn("ref-uestc-thesis",(self.dest / "review.html").read_text("utf8"))
+        self.assertIn("ref-uestc-thesis",warnings[0]["message"])
         draft = (self.dest / "draft.md").read_text("utf8")
         self.assertIn("【待核文献】临时资料",draft)
         self.assertNotIn("未引用资料",draft)
@@ -116,12 +116,8 @@ class CheckpointTests(unittest.TestCase):
         review = cp.decode((self.dest / "review.json").read_bytes())
         self.assertEqual((review["commit"], review["mode"], review["scope"]), (self.head, "markdown", "project"))
         self.assertEqual(saved["review"], {key: review[key] for key in ("errors", "warnings", "suggestions")})
-        page = (self.dest / "review.html").read_text(encoding="utf8")
-        for token in (self.head, "尚未生成 Word", "chapters/ch01.md:", "人工复核",
-                      "./draft.md", "./outline.md", "./notes.md", "./notes.json", "./figure-notes.json",
-                      "./checkpoint.json", "./chapters.html", "./chapters.json", "./review.json"):
-            self.assertIn(token, page)
-        self.assertNotIn(".docx", page)
+        self.assertFalse(list(self.dest.glob("*.html")))
+        self.assertEqual(set(saved["outputs"]), {"draft.md","review.json","chapters.json",*cp.DERIVED})
         for file in self.dest.iterdir():
             self.assertNotIn(CANARY.encode(), file.read_bytes())
         self.assertEqual(self.cli("--assemble-only")["status"], "reused")
@@ -174,15 +170,16 @@ class CheckpointTests(unittest.TestCase):
             path.write_bytes(original)
         self.assertEqual(self.cli("--assemble-only")["status"], "reused")
 
-    def test_escape_and_quote(self):
-        report = dict(commit=self.head, mode="word", edition="full", files=[], performed=[], skipped=[],
-                      manual=["<manual>"], min_han=120, issues=[dict(level="error", file="a&b.md",
-                      line=2, code="<code>", message="<script>alert(1)</script>")])
-        page = cp.review_html(report, [("a #?.docx", "Word")]).decode("utf8")
-        self.assertNotIn("<script>", page)
-        self.assertIn("&lt;manual&gt;", page)
-        self.assertIn("a&amp;b.md:2", page)
-        self.assertIn("./a%20%23%3F.docx", page)
+    def test_cli_publication_is_optional_and_does_not_write_pages(self):
+        with patch("build_index.publish",side_effect=OSError("synthetic")):
+            self.assertFalse(cp.publish_index(self.root)["ok"])
+        (self.root/".gitignore").write_text("/build/*\n!/build/index.html\n", "utf8")
+        report = self.cli("--assemble-only")
+        self.assertTrue(report["index"]["ok"],report)
+        self.assertEqual(report["index"]["viewer"]["state"],"missing")
+        for file in ("data.js","index.json"):
+            self.assertTrue((self.root/"build"/file).is_file())
+        self.assertFalse(list((self.root/"build").rglob("*.html")))
 
     def test_missing_templates_and_blocked_dest(self):
         self.cli(ok=False)
@@ -251,10 +248,8 @@ class CheckpointTests(unittest.TestCase):
         with patch.object(cp, "export", fake_word):
             self.assertEqual(cp.checkpoint(self.root)["status"], "upgraded")
         receipt = cp.decode((self.dest / cp.SUMMARY).read_bytes())
-        page = (self.dest / "review.html").read_text(encoding="utf8")
-        self.assertIn("./thesis.docx", page)
-        self.assertIn("./draft.md", page)
-        self.assertNotIn("尚未生成 Word", page)
+        self.assertFalse(list(self.dest.glob("*.html")))
+        self.assertEqual(set(receipt["outputs"]),{"draft.md","thesis.docx",*cp.STATS,*cp.REVIEW,*cp.DERIVED})
         self.assertEqual(cp.decode((self.dest / "review.json").read_bytes())["mode"], "word")
         inventory = receipt["artwork"]
         self.assertNotIn("figures/index.json", receipt["inputs"])

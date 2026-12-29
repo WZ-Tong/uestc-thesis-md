@@ -456,8 +456,12 @@ class Check:
             self.report(self.manifest,1,'config','检查清单及配置的必填项、路径和字段类型')
         issues = list({tuple(d.values()): d for d in self.issues}.values())
         errors = sum(i['level']=='error' for i in issues)
-        return dict(ok=not errors and not (strict and issues), strict=strict, errors=errors,
-                    warnings=len(issues)-errors, issues=issues)
+        result = dict(ok=not errors and not (strict and issues), strict=strict, errors=errors,
+                      warnings=len(issues)-errors, issues=issues)
+        if (self.root / ".git").exists():
+            from build_index import viewer_status
+            result["viewer"] = viewer_status(self.root)
+        return result
 
 
 def main():
@@ -474,6 +478,8 @@ def main():
     if args.json:
         print(json.dumps(result,ensure_ascii=False,indent=2))
     else:
+        if 'viewer' in result:
+            print(result['viewer']['message'])
         for item in result['issues']:
             level = '错误' if item['level']=='error' else '警告'
             print(level, '{file}:{line} [{code}] {message}'.format(**item))

@@ -258,8 +258,8 @@ def local_pages(dst, importer, readme):
     except BAD:
         importer.notice("版本索引未能初始化。请核对新稿 build 目录，保留已有文件后再检查。")
     else:
-        pages.update(index=result["index"], data=result["data"])
-        readme += "\n[版本索引](build/index.html)\n".encode()
+        pages.update(index=result["index"], data=result["data"], script=result["script"])
+        readme += "\n[版本索引](build/index.html) · 初次克隆后用技能中的 build_index.py 恢复本机数据。\n".encode()
     importer.info["local_pages"] = pages
     write(dst / "README.md", readme)
 

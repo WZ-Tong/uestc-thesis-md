@@ -1,25 +1,28 @@
 """Publish an offline, first-parent index of local thesis deliveries. Never edit a delivery."""
 import argparse
 from hashlib import sha256
-from html import escape
 import json
 import os
 import re
 import stat
-from urllib.parse import quote
 from uuid import uuid4
 
 from private_export import Refusal, decode, encode, explicit, ordinary, read, relative, require, write
-from project import git, repository, version_tags
+from project import RESOURCES, git, repository, version_tags
 
 
-SIGNATURE = b"<!-- thesis-build-index/1 "
+SCHEMA = "thesis-build-index/2"
+SCRIPT = b"window.THESIS_DATA = "
+DETAILS = ("chapters.json", "review.json", "notes.json", "figure-notes.json")
+VIEWER = "build/index.html"
+INDEX = "build/index.json"
+DATA = "build/data.js"
 MISSING = "本机未构建"
 AUXILIARY = {"outline.md": "提纲", "figure-notes.json": "图件说明",
              "notes.md": "分章笔记", "notes.json": "笔记数据",
              "chapters.html": "字数树", "index.html": "字数树", "chapters.json": "字数数据",
              "review.html": "诊断", "review.json": "诊断数据"}
-BAD = (Refusal, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError)
+BAD = (Refusal, OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, RecursionError)
 
 
 def number(n):
@@ -113,8 +116,8 @@ def receipt(folder, oid):
         require(label)
         if present(folder / path):
             links[name] = label
-    diagnostic = all(k in links for k in ("review.html", "review.json"))
-    stats = "chapters.json" in links and bool({"chapters.html", "index.html"} & links.keys())
+    diagnostic = "review.json" in links
+    stats = "chapters.json" in links
     valid = mode in links.values()
     copies = readings(folder, oid, names) if record["mode"] == "word" else []
     return dict(directory=folder.name, links=links, han=han, warnings=warnings, readings=copies,
@@ -148,97 +151,91 @@ def collect(root):
     return entries
 
 
-def text(value):
-    return "" if value is None else escape(str(value), quote=True)
-
-
 def available(version):
     return version["state"] in ("Word", "合稿")
 
 
-def table(rows):
-    return ("""<div><table><thead><tr><th>提交及版本号</th><th>交付</th><th>正文汉字</th><th>预检警告</th>
-<th>诊断错误 / 警告 / 建议</th><th>打开文件</th></tr></thead><tbody>""" +
-            "\n".join(rows) + "</tbody></table></div>")
+def viewer_template():
+    raw = metadata(RESOURCES / "index.html")
+    require(b"<!-- thesis-viewer/1 -->" in raw and b"data.js" in raw)
+    return raw
 
 
-def page(entries):
-    current, history = [], []
-    built = 0
-    for ix, entry in enumerate(entries):
-        oid = entry["commit"]
-        markers = "".join(f"<small>版本 {text(tag)}</small>" for tag in entry["labels"])
+def template_status(root):
+    """Compare actual bytes. Never open a viewer in a browser or execute project code."""
+    try:
+        template = viewer_template()
+        folder = root / "build"
+        path = root / VIEWER
+        if ordinary(folder, missing=True) is None or ordinary(path, missing=True) is None:
+            return dict(state="missing", message="缺少 build/index.html。请用 build_index.py --install-viewer 安装。")
+        if read(path, private=True) != template:
+            return dict(state="different", message="build/index.html 与技能模板不一致。请先核对修改，确认后用 build_index.py --replace-viewer 备份并更新。")
+        return dict(state="current", message="build/index.html 与技能模板一致。")
+    except BAD:
+        return dict(state="invalid", message="无法安全核对 build/index.html，请检查路径和技能模板。")
+
+
+def viewer_status(root):
+    result = template_status(root)
+    try:
+        have_build = ordinary(root / 'build', missing=True) is not None
+        machine_data = previous(root / INDEX) if have_build else None
+        local = previous(root / DATA) if have_build else None
+        if machine_data is None or local is None:
+            missing = [name for name, raw in ((INDEX, machine_data), (DATA, local)) if raw is None]
+            result["data_state"] = "missing"
+            result["message"] += "缺少 " + "、".join(missing) + "。请运行 build_index.py --root <仓库路径> 重建本机数据。"
+        else:
+            bundled = decode(local[len(SCRIPT):-2])
+            bundled.pop("sha256")
+            for entry in bundled["entries"]:
+                for version in entry["versions"]:
+                    version.pop("data", None)
+                    version.pop("unavailable", None)
+            require(machine(bundled) == machine_data)
+            result["data_state"] = "current"
+    except BAD:
+        result["data_state"] = "invalid"
+        result["message"] += ("build/index.json 或 build/data.js 已改动、不匹配或无法核实。请先保留并移出异常文件，"
+                              "再运行 build_index.py --root <仓库路径> 重建本机数据。")
+    return result
+
+
+def local_details(root, entries):
+    """Bundle only receipt-bound JSON, never raw chapters, free files or Word packages."""
+    for entry in entries:
         for v in entry["versions"]:
-            if available(v):
-                built += 1
-                rows = current
-            else:
-                rows = history
-            links = []
-            if v.get("links"):
-                for name, label in sorted(v["links"].items(), key=lambda pair: pair[1]):
-                    href = quote(v["directory"] + "/" + name, safe="/")
-                    links.append(f'<a href="{text(href)}">{text(label)}</a>')
-                if not v["diagnostic"]:
-                    links.append("<small>缺少诊断页或诊断数据</small>")
-                if not v["stats"]:
-                    links.append("<small>缺少统计页或字数数据</small>")
-            review = v.get("review", [])
-            counts = " / ".join(map(str, review)) if review and None not in review else ""
-            identity = f'<code title="{text(oid)}">{text(oid[:12])}</code>'
-            if not ix:
-                identity = "<strong>HEAD</strong> " + identity
-            rows.append(f'<tr><th scope="row">{identity}{markers}</th><td>{text(v["state"])}</td>'
-                        f'<td>{text(v.get("han"))}</td><td>{text(v.get("warnings"))}</td>'
-                        f'<td>{text(counts)}</td><td>{" ".join(links)}</td></tr>')
-            for item in v.get("readings", []):
-                if not item.get("links"):
-                    rows.append(f'<tr class="reading"><td colspan="6">{text(item["state"])}</td></tr>')
+            if not v.get("links"):
+                continue
+            folder = root / "build" / v["directory"]
+            v["data"] = {}
+            unavailable = []
+            record = decode(metadata(folder / "checkpoint.json"))
+            require(record["commit"] == entry["commit"])
+            for name in DETAILS:
+                if name not in record["outputs"]:
                     continue
-                href = quote(v["directory"] + "/" + item["directory"] + "/", safe="/")
-                files = " ".join(f'<a href="{href}{quote(name, safe="")}">{text(label)}</a>'
-                                 for name, label in item["links"].items())
-                hint = f'生成时检查通过，{item["warnings"]} 条提示。'
-                if item["automatic"]:
-                    hint += f'另自动移除{"、".join(item["automatic"])}。'
-                rows.append(f'<tr class="reading"><th scope="row" colspan="2">{text(item["title"])}'
-                            f'<small>{text(item["state"])}</small></th>'
-                            f'<td colspan="3">省略{text("、".join(item["omitted"]))}。{text(hint)}</td>'
-                            f'<td>{files}</td></tr>')
-    html = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
-<title>论文版本索引</title><style>
-body{margin:3em auto;max-width:76rem;padding:0 1em;color:#172b37;font:16px/1.6 system-ui,sans-serif}
-h1{font-size:1.75rem;margin-bottom:0}p,small{color:#4b6470}div{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem}
-th,td{text-align:left;vertical-align:top;padding:1em .65em;border-bottom:1px solid #cddadc}
-thead{background:#e6f1ef;white-space:nowrap}td:nth-child(n+3):nth-child(-n+5){white-space:nowrap}
-code{font-size:.94rem}small{display:block;font-weight:400}a{display:inline-block;color:#075d72;margin-right:.6em}
-a:focus,a:hover{color:#9e3215}strong{color:#087255}tr:hover{background:#f6f9f9}
-header{display:flex;align-items:baseline;justify-content:space-between;gap:1em;flex-wrap:wrap}
-summary{cursor:pointer;color:#075d72;font-weight:600}details{margin:1.5em 0}details table{margin-top:1em}
-.notice{background:#fff1de;color:#773111;padding:.7em 1em;border-left:4px solid #a44612}
-.reading{background:#f4f7fa;font-size:.95em}.reading th{border-left:3px solid #557c94;padding-left:1.4em}
-.reading td:nth-child(2){white-space:normal}
-</style></head><body><header><h1>论文版本索引</h1><a href="index.json">版本数据</a></header>"""
-    if not entries:
-        html += "<p>尚无提交。首次提交并构建后，可在此查阅论文和分章笔记。</p>"
-    else:
-        html += f"<p>当前分支第一父链共 {len(entries)} 个提交，本机有 <strong>{built}</strong> 份可查阅的交付。各组按提交从新到旧排列。</p>"
-        if not any(available(v) for v in entries[0]["versions"]):
-            html += '<p class="notice">当前提交 HEAD 暂无可查阅的交付。请检查构建记录，必要时重新构建并刷新索引。</p>'
-    if current:
-        html += table(current)
-    if history:
-        html += (f"<details><summary>暂无可用成品的提交（{len(entries) - built}）</summary>"
-                 + table(history) + "</details>")
-    if current or history:
-        html += """<p>空白表示未记录。数字来自同版回执，预检警告与行文诊断可能重复。
-索引只确认文件存在，未核对成品指纹、分页或域刷新。</p>"""
-    html += "</body></html>\n"
-    data = html.encode("utf8")
-    return SIGNATURE + sha256(data).hexdigest().encode("ascii") + b" -->\n" + data
+                try:
+                    raw = metadata(folder / name)
+                    require(sha256(raw).hexdigest() == record["outputs"][name])
+                    obj = decode(raw)
+                    require(isinstance(obj, (dict, list)))
+                    json.dumps(obj, allow_nan=False)
+                    v["data"][name] = obj
+                except BAD:
+                    unavailable.append(name)
+            if unavailable:
+                v["unavailable"] = unavailable
+
+
+def script(payload):
+    """Emit a single JSON literal. Escape markup and script line separators."""
+    data = dict(payload, sha256=sha256(encode(payload)).hexdigest())
+    js = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    for char in "<>&\u2028\u2029":
+        js = js.replace(char, "\\u%04x" % ord(char))
+    return SCRIPT + js.encode("utf8") + b";\n"
 
 
 def machine(payload):
@@ -247,24 +244,32 @@ def machine(payload):
     return encode(dict(payload, sha256=sha256(data).hexdigest()))
 
 
-def previous(path):
+def existing(path):
     if ordinary(path, missing=True) is None:
         return None
-    data = metadata(path)
+    return read(path, private=True)
+
+
+def previous(path):
+    data = existing(path)
+    if data is None:
+        return None
     if path.suffix == ".json":
         payload = decode(data)
-        require(isinstance(payload, dict) and payload.get("schema") == "thesis-build-index/1")
+        require(isinstance(payload, dict) and payload.get("schema") in ("thesis-build-index/1", SCHEMA))
         payload.pop("sha256", None)
         require(machine(payload) == data)
     else:
-        marker, _, body = data.partition(b"\n")
-        require(marker == SIGNATURE + sha256(body).hexdigest().encode("ascii") + b" -->")
+        require(data.startswith(SCRIPT) and data.endswith(b";\n"))
+        payload = decode(data[len(SCRIPT):-2])
+        require(payload.pop("sha256", None) and payload["schema"] == SCHEMA and script(payload) == data)
     return data
 
 
-def publish_pair(files):
+def publish_pair(files, *, check=previous, expected=None, verify=None):
     """Validate both files before publication. Never replace a manually changed index."""
-    old = {path: previous(path) for path in files}
+    old = {path: check(path) for path in files}
+    require(expected is None or expected == old, "目标文件已变化，未覆盖。")
     pending = {}
     written = []
     try:
@@ -275,12 +280,15 @@ def publish_pair(files):
             write(tmp, data)
             pending[path] = tmp
         for path, tmp in pending.items():
-            require(previous(path) == old[path])
+            require(check(path) == old[path])
             if old[path] is None:
                 os.link(tmp, path)
+                tmp.unlink()
             else:
                 os.replace(tmp, path)
             written.append(path)
+        if verify:
+            verify()
     except Exception:
         for path in reversed(written):
             if read(path, private=True) != files[path]:
@@ -297,7 +305,67 @@ def publish_pair(files):
     return bool(written)
 
 
-def publish(value):
+def ignored(root, *names):
+    return set(git(root, "-c", "core.excludesFile=" + os.devnull, "check-ignore",
+                   "--no-index", "--", *names, allowed=(0, 1)).splitlines())
+
+
+def check_local_data(root):
+    require(not git(root, "ls-files", "-z", "--", INDEX, DATA),
+            "本机索引已受 Git 跟踪。请先核对 index.json 和 data.js，未发布本机数据。")
+    require(ignored(root, INDEX, DATA) == {INDEX, DATA},
+            "请先用 --install-viewer 或检查 .gitignore，确保本机索引与 data.js 已忽略。")
+
+
+def ignore_rules(raw):
+    raw = raw or b""
+    require(b"\0" not in raw)
+    newline = b"\r\n" if b"\r\n" in raw else b"\n"
+    lines = raw.splitlines(keepends=True)
+    rules = b"/build/*" + newline + b"!/build/index.html" + newline
+    if rules in raw:
+        return raw
+    for line in raw.splitlines():
+        rule = line.strip().lower()
+        if rule.startswith((b"/build/", b"build/", b"!/build/", b"!build/")):
+            require(rule in (b"/build/", b"build/"), "请核对已有自定义 build 忽略规则，未修改。")
+    hits = [i for i, line in enumerate(lines) if line.rstrip(b"\r\n") in (b"/build/", b"build/")]
+    require(len(hits) <= 1, "请先核对 .gitignore 中重复的 build 规则。")
+    if hits:
+        lines[hits[0]] = rules
+        return b"".join(lines)
+    return raw + (newline if raw and not raw.endswith(b"\n") else b"") + rules
+
+
+def install_viewer(root, *, replace=False):
+    """Explicit migration only. Back up changed viewers locally, never stage files."""
+    require(stat.S_ISREG(ordinary(root / "manifest.json").st_mode), "请在论文工程根目录安装首页。")
+    page, ignore = root / VIEWER, root / ".gitignore"
+    template = viewer_template()
+    prior, raw = existing(page), existing(ignore)
+    changed = prior is not None and prior != template
+    require(not changed or replace, "已有不同的 build/index.html，未覆盖。请先核对，再用 --replace-viewer 备份并更新。")
+    backup = "build/index-" + uuid4().hex + ".html.bak" if changed else None
+    files = {ignore: ignore_rules(raw)}
+    old = {ignore: raw}
+    if backup:
+        files[root / backup] = prior
+        old[root / backup] = None
+    files[page], old[page] = template, prior
+
+    def verify():
+        check_local_data(root)
+        names = [VIEWER, "build/000000000000/checkpoint.json"]
+        if backup:
+            names.append(backup)
+        require(ignored(root, *names) == set(names[1:]),
+                "请核对 Git 忽略规则，仅允许跟踪 build/index.html。")
+
+    updated = publish_pair(files, check=existing, expected=old, verify=verify)
+    return dict(updated=updated, backup=backup)
+
+
+def publish(value, *, install=False, replace=False):
     root = explicit(str(value))
     ordinary(root)
     root = root.resolve(strict=True)
@@ -306,27 +374,43 @@ def publish(value):
     build = root / "build"
     build.mkdir(exist_ok=True)
     ordinary(build)
-    payload = dict(schema="thesis-build-index/1", entries=entries)
-    changed = publish_pair({build / "index.json": machine(payload),
-                            build / "index.html": page(entries)})
-    return dict(ok=True, index="build/index.html", data="build/index.json",
-                changed=changed, commits=len(entries),
-                deliveries=sum(available(v) for e in entries for v in e["versions"]))
+    payload = dict(schema=SCHEMA, entries=entries)
+    index = machine(payload)
+    local_details(root, entries)
+    files = {root / INDEX: index, root / DATA: script(payload)}
+    installation = None
+    if install or replace:
+        for path in files:
+            previous(path)
+        installation = install_viewer(root, replace=replace)
+    check_local_data(root)
+    changed = publish_pair(files)
+    return dict(ok=True, index=VIEWER, data=INDEX, script=DATA, viewer=viewer_status(root),
+                installation=installation, changed=changed or bool(installation and installation["updated"]),
+                commits=len(entries), deliveries=sum(available(v) for e in entries for v in e["versions"]))
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", required=True)
     parser.add_argument("--json", action="store_true")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--install-viewer", action="store_true", help="为已有工程补装静态首页并更新忽略规则")
+    options.add_argument("--replace-viewer", action="store_true", help="备份现有不同的静态首页并安装技能模板")
     args = parser.parse_args(argv)
     try:
-        result = publish(args.root)
+        result = publish(args.root, install=args.install_viewer, replace=args.replace_viewer)
+    except Refusal as exc:
+        result = dict(ok=False, error=str(exc))
     except BAD:
         result = dict(ok=False, error="检查仓库、构建路径和既有索引。不会替换手工创建或修改的索引。")
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     elif result["ok"]:
-        print("build/index.html  build/index.json  共 {commits} 个提交，{deliveries} 份可查阅的交付。".format(**result))
+        print(result["viewer"]["message"])
+        if (result["installation"] or {}).get("backup"):
+            print("原首页已备份", result["installation"]["backup"])
+        print("build/index.html  build/index.json  build/data.js  共 {commits} 个提交，{deliveries} 份可查阅的交付。".format(**result))
     else:
         print(result["error"])
     return 0 if result["ok"] else 1

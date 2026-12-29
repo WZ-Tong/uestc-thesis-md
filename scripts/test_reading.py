@@ -34,6 +34,7 @@ class ReadingTests(unittest.TestCase):
                         GIT_AUTHOR_EMAIL="test@example.invalid", GIT_COMMITTER_EMAIL="test@example.invalid")
         self.manifest = self.root / "manifest.json"
         self.manifest.write_bytes(rd.encode(dict(reading_copies=CONFIG)))
+        (self.root / ".gitignore").write_text("/build/*\n!/build/index.html\n", encoding="utf8")
         self.git("init", "--quiet", "--template=")
         self.git("add", "manifest.json")
         self.commit()
@@ -172,14 +173,15 @@ class ReadingTests(unittest.TestCase):
         index = rd.decode((self.root / "build/index.json").read_bytes())
         versions = index["entries"][0]["versions"]
         self.assertEqual([item["name"] for item in versions[0]["readings"]], ["brief", "front"])
-        self.assertIn("reading/front/", (self.root / "build/index.html").read_text("utf8"))
+        local = (self.root / "build/data.js").read_text("utf8")
+        self.assertIn("reading/front", local)
 
     def test_invalid_package_does_not_leave_a_reading_folder(self):
         self.cli("--name", "brief", success=False)
         self.assertFalse((self.folder / "reading").exists())
 
     def test_protect_edited_index_and_local_recipe(self):
-        page = self.root / "build/index.html"
+        page = self.root / "build/index.json"
         page.write_bytes(b"manual")
         self.manifest.write_bytes(rd.encode(dict(reading_copies={"local": CONFIG["brief"]})))
         with patch.object(rd, "transform", side_effect=synthetic):
