@@ -28,7 +28,7 @@ $report.sections | Where-Object { $_.kind -eq 'chapter' -and $_.level -le 2 } |
 
 | 用户要看 | 读取与回答 |
 | --- | --- |
-| 最新提纲、outline | 读 `outline.md`。看版本差异、前置说明、各级标题与概述，不含内部计划。 |
+| 最新提纲、outline | 读 `outline.md`。按[层级和导读选项](#选择提纲层级和导读)查看版本差异、标题与导读，不含内部计划。 |
 | 最新概述、overview、哪里待改 | 读 `notes.json` 的 `sections`，区分 `overview` 和 `plan`。按 `source`、`start`、`end` 回到获准分章核对。 |
 | 目录树、章节安排 | 顺序遍历 `sections`，用 `kind` 和 `level` 选择范围和层级。单独说明前后置和附录是否计入。概述中的前后置标题来自清单，不能据此断言实际分章或 Word 目录一定相同。 |
 | 检查结构是否合理 | 对照[标题与组织](writing/structure.md)核对研究问题、相邻标题、重复和遗漏。先核实项目要求保留的结构性栏目。概述缺失或滞后时回看相关段落，不从标题推断证据。 |
@@ -106,6 +106,38 @@ python -B -X utf8 scripts/overview.py --manifest assets/starter/manifest.json --
 只读标题和导读，检查能否说清各节分别解决什么问题、为什么按这个顺序展开。再对照正文核对起点、过渡和落点。调换段落或合并小节后，同步核对受影响的本级与上级导读。无需逐段总结。
 
 工作稿 `--build` 的 `overview_issues` 以文件和行号指出缺失（`missing`）、占位（`placeholder`）或复述标题（`repeated_title`）的概述。分章统计的 `overview_status` 可定位对应节点。提示供复核，`ok` 也需人工检查内容是否与正文一致。
+
+## 选择提纲层级和导读
+
+只想临时导出一份提纲时，在技能目录运行 `overview.py --build`。默认列出本版全部标题及其导读。标题下的内容来自 `overview` 和前后置的 `summary`，不摘抄论文段落，也不带内部计划。下列命令任选一条，`$manifest` 沿用上文的清单路径。
+
+~~~powershell
+# 只看章、节标题
+python -B -X utf8 scripts/overview.py --manifest $manifest --build --depth 2 --headings-only
+
+# 保留前三层标题，只在章和节下展示导读
+python -B -X utf8 scripts/overview.py --manifest $manifest --build --depth 3 --overview-levels "1,2"
+
+# 跳过二级，只列一、三级，均附导读
+python -B -X utf8 scripts/overview.py --manifest $manifest --build --levels "1,3" --with-overview
+~~~
+
+`--depth` 和 `--levels` 二选一。`--headings-only`、`--overview-levels` 和 `--with-overview` 三选一。未指定的维度沿用清单设置。级别按原稿的井号数计算，范围为1至6，跳级保留原编号和层次。导读只出现在选中的标题下。开头的版本差异始终保留。
+
+需要后续预览和提交构建沿用同一设置时，把以下两项合入 `manifest.json` 已有的 `outline` 对象，保留原有变动说明等字段。示例保留三级标题，仅为章写导读。
+
+~~~json
+{
+  "outline": {
+    "levels": [1, 2, 3],
+    "overview_levels": [1]
+  }
+}
+~~~
+
+`levels` 不能为空。`overview_levels` 设为 `[]` 可关闭全部导读。省略两项即恢复默认。清单与命令行都只控制 `outline.md`，不会删改 Word、Word目录、统计或 `notes.json`。先按版本选择实际章节，再筛选显示层级。`--complete` 恢复默认隐藏的栏目，仍遵循层级设置。
+
+回执的 `outline_view` 表示实际采用的两组层级。工作稿概览的 `outline_sections` 是导出标题数，`sections` 和 `overview_issues` 仍按本版完整笔记统计。需要只读查询时用[查询脚本](query.md)，不改写快照。
 
 ## 按提交保存提纲
 

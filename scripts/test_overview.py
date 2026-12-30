@@ -166,6 +166,53 @@ class ProjectTest(unittest.TestCase):
         self.data["outline"] = {"front":[dict(heading="# 题名", summary="公开概述", plan=["待确认"])]}
         self.save()
 
+    def test_outline_projection_and_override(self):
+        self.build_fixture()
+        before = json.loads(self.cli("--build"))
+        self.data["outline"].update(levels=[1,3], overview_levels=[1])
+        self.save()
+        custom = json.loads(self.cli("--build"))
+        read = lambda r: (self.root/r["outline"]).read_text("utf8")
+        self.assertNotEqual(before["outline"], custom["outline"])
+        self.assertIn("# 题名\n\n公开概述", read(custom))
+        self.assertIn("### 1.1.1 推导", read(custom))
+        self.assertNotIn("## 1.1 模型", read(custom))
+        self.assertNotIn("概述待补", read(custom))
+        self.assertEqual(custom["outline_sections"], 3)
+        self.assertEqual(custom["outline_view"], dict(levels=[1,3],overview_levels=[1]))
+        short = json.loads(self.cli("--build","--depth","2","--headings-only"))
+        self.assertIn("## 1.1 模型", read(short))
+        self.assertNotIn("###", read(short))
+        self.assertNotIn("公开概述", read(short))
+        self.assertNotIn("全章说明", read(short))
+        self.assertIn("与上版的区别", read(short))
+        second = json.loads(self.cli("--build","--levels","1,2","--overview-levels","2"))
+        self.assertNotIn("公开概述", read(second))
+        self.assertIn("模型介绍\n\n适用条件", read(second))
+        self.assertNotIn("核对 ABC", read(second))
+        full = json.loads(self.cli("--build","--complete","--levels","1","--with-overview"))
+        self.assertIn("# 附录 A 示例",read(full))
+        self.assertNotIn("A.1 说明",read(full))
+        self.assertIn("全章说明",read(full))
+        for result in (custom, short, second):
+            self.assertEqual((self.root/before["notes"]).read_bytes(), (self.root/result["notes"]).read_bytes())
+        self.assertEqual(json.loads(self.cli("--build","--depth","2","--headings-only"))["status"], "reused")
+
+    def test_invalid_outline_view(self):
+        self.build_fixture()
+        for flags in (("--levels","1,1"),("--depth","0"),("--levels","4"),("--levels","2,,3"),
+                      ("--depth","2","--levels","1"),("--headings-only","--with-overview")):
+            with self.subTest(flags=flags), self.assertRaises(SystemExit):
+                self.cli("--build",*flags)
+        with self.assertRaises(SystemExit):
+            self.cli("--headings-only")
+        for options in (dict(levels=[]),dict(levels=[True]),dict(overview_levels=["1"]),dict(levels=1)):
+            self.data["outline"]=options
+            self.save()
+            with self.assertRaises(ValueError):
+                outline(self.file)
+        self.assertFalse((self.root/"build").exists())
+
     def test_build_working_overview_reuse_and_uncommitted_changes(self):
         self.build_fixture()
         build = self.root / "build"

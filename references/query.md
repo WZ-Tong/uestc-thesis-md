@@ -40,6 +40,8 @@ python -B -X utf8 scripts/query.py --root $root pending
 
 ## 范围与失败处理
 
+只读查询不改变导出的提纲。要指定导出的标题级别或关闭标题下的导读，见[提纲导出选项](overview.md#选择提纲层级和导读)。
+
 分章查询中，`--section` 选子树，`--depth` 为绝对标题层级。单篇稿不套用分章查询。
 
 成功时看 `scope`、`hidden_sections`、`count` 和 `items`。命令出错先查退出码及标准错误，核对清单、参数和标识。没有匹配的清单项与脚本执行失败应分开说明。

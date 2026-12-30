@@ -273,6 +273,14 @@ class CheckpointTests(unittest.TestCase):
         self.assertNotIn(CANARY, text)
         self.assertNotIn(str(stage), text)
         self.assertNotIn("对照样品记录", documents["outline.md"].decode())
+        config=cp.decode((stage/"manifest.json").read_bytes())
+        config["outline"].update(levels=[1],overview_levels=[])
+        (stage/"manifest.json").write_bytes(cp.encode(config))
+        limited=cp.editorial_outputs(stage)
+        self.assertIn("# 摘要", limited["outline.md"].decode())
+        self.assertNotIn("前置编排", limited["outline.md"].decode())
+        self.assertNotIn("## ", limited["outline.md"].decode())
+        self.assertEqual(cp.decode(limited["notes.json"])["sections"],cp.decode(documents["notes.json"])["sections"])
 
     def test_review_tampering_blocks_reuse(self):
         self.cli("--assemble-only")

@@ -478,6 +478,8 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
                         if chart_style is not None else
                         "图表样式为 auto，沿用每幅图的标记。" if style == "auto" else
                         f"使用项目配置的图表样式 {style}。")
+        from overview import outline_view
+        view = outline_view(decode(bytes(source_manifest)).get("outline", {}))
         tool = tool_version()
         use_local = not (assemble_only or public_cover)
         profile = load_cover(root, cfg) if use_local else None
@@ -495,7 +497,7 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
             binding = dict(commit=commit)
             schema = "thesis-checkpoint/1"
         dest = build / identity[:12]
-        result = dict(ok=True, **binding, directory=dest.relative_to(root).as_posix(), complete=complete,
+        result = dict(ok=True, **binding, outline_view=view, directory=dest.relative_to(root).as_posix(), complete=complete,
                       chart_style=style, chart_style_notice=style_notice)
         manifest = dict(schema=schema, **binding, edition=edition, inputs=hashes, tool=tool,
                         complete=complete, editorial_scope="selected")
@@ -568,6 +570,7 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
         if not preflight["ok"] and not complete:
             diagnose_appendix(stage, edition)
         require(preflight["ok"], "稿件预检未通过，请检查清单、引用和图件。")
+        manifest["outline_view"] = view
         manifest["warnings"] = preflight["warnings"]
         documents = editorial_outputs(stage, source_manifest=bytes(source_manifest))
         manifest["mode"] = "markdown" if assemble_only else "word"

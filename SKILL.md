@@ -17,7 +17,7 @@ description: 辅助AI Agent构思、撰写和审读电子科技大学（UESTC）
 | --- | --- | --- |
 | 接手、查进度、改稿前 | **必读**[范围与权限](references/agent-start.md) | `status.py` |
 | 查概述、图表、字数等 | [查询](references/query.md) | `query.py` |
-| 提纲与历史稿 | [概述快照](references/overview.md) | `overview.py` |
+| 提纲层级、导读、历史稿 | [导出选项](references/overview.md#选择提纲层级和导读) | `overview.py` |
 | 新建、迁入 | [选模板](references/agent-start.md#确认模板) · [建稿](references/getting-started.md) · [迁移](references/migration.md) | `project.py` · `migrate_project.py` |
 | 写作、审读 | **动笔前必读**[写作流程](references/agent-writing.md) · [基础风格](references/writing-style.md) · [局部检查](references/review.md) | `review.py` |
 | 编号、公式 | [Markdown](references/markdown.md) | `check_sections.py` |

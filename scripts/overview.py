@@ -239,7 +239,35 @@ def daily_manifest(root, data):
     return select(data, cfg=cfg)
 
 
-def outline(manifest_path, *, complete=False):
+def outline_view(options, *, levels=None, overview_levels=None):
+    """Select original heading levels and their introductions independently."""
+    if not isinstance(options, dict):
+        raise ValueError("outline 须为对象")
+
+    def checked(key, override):
+        values = options.get(key, list(range(1, 7))) if override is None else override
+        if (not isinstance(values, list) or any(type(i) is not int or not 1 <= i <= 6 for i in values)
+                or len(set(values)) != len(values) or (key == "levels" and not values)):
+            raise ValueError(f"outline.{key} 须为不重复的1至6整数数组，标题层级不能为空")
+        return sorted(values)
+
+    headings = checked("levels", levels)
+    descriptions = checked("overview_levels", overview_levels)
+    return dict(levels=headings, overview_levels=[i for i in headings if i in descriptions])
+
+
+def _level_list(value):
+    if not re.fullmatch(r"[1-6](?:\s*,\s*[1-6])*", value):
+        raise argparse.ArgumentTypeError("请用半角逗号分隔标题级别，例如 1,2,3")
+    return [int(n) for n in value.split(",")]
+
+
+def outline(manifest_path, *, complete=False, levels=None, overview_levels=None):
+    return _project_outline(manifest_path, complete=complete, levels=levels,
+                            overview_levels=overview_levels)[0]
+
+
+def _project_outline(manifest_path, *, complete, levels, overview_levels):
     """Build a reader outline from public headings and summaries, never manuscript paragraphs."""
     path = Path(manifest_path).resolve()
     data = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -251,6 +279,7 @@ def outline(manifest_path, *, complete=False):
     if not complete:
         data = daily_manifest(path.parent, data)
         options = data.get("outline", {})
+    view = outline_view(options, levels=levels, overview_levels=overview_levels)
     sources, _ = _sources(path, data)
     kinds = {p.relative_to(path.parent).as_posix(): kind for p,kind in sources.items()}
     rows = _collect(path.parent, sources, complete=complete)
@@ -269,21 +298,28 @@ def outline(manifest_path, *, complete=False):
             match = re.fullmatch(r"(#{1,6})[ \t]+([^\r\n]+)", heading) if isinstance(heading,str) else None
             if not match:
                 raise ValueError("outline." + group + " 须提供 Markdown 标题")
-            yield match[1] + " " + public(match[2])
-            yield public(row.get("summary"))
+            level = len(match[1])
+            if level in view["levels"]:
+                yield match[1] + " " + public(match[2])
+                if level in view["overview_levels"]:
+                    yield public(row.get("summary"))
 
     def body(kind):
         for row in rows:
-            if kinds[row["source"]] != kind:
+            if kinds[row["source"]] != kind or row["level"] not in view["levels"]:
                 continue
             yield "#" * row["level"] + " " + public(row["title"])
+            if row["level"] not in view["overview_levels"]:
+                continue
             summaries = [public(note["text"]) for note in row["notes"] if note["kind"] == "overview"]
             yield from summaries or ["概述待补。"]
 
     change = public(options.get("change", "本版未提供变动说明。"))
     parts = ["> **与上版的区别**　" + change, *supplemental("front"), *body("chapter"),
              *supplemental("back"), *body("appendix"), *supplemental("end")]
-    return "\n\n".join(parts) + "\n"
+    if len(parts) == 1:
+        raise ValueError("本版没有匹配的标题层级，请调整提纲层级")
+    return "\n\n".join(parts) + "\n", view
 
 
 def _range(item):
@@ -308,7 +344,7 @@ def markdown(rows):
     return "\n".join(lines)
 
 
-def build_overview(manifest, *, complete=False):
+def build_overview(manifest, *, complete=False, levels=None, overview_levels=None):
     """Snapshot public notes from the working files, independent of Git and the Word build."""
     from hashlib import sha256
     from private_export import Refusal, encode, explicit, ordinary, read, require, write
@@ -321,7 +357,8 @@ def build_overview(manifest, *, complete=False):
         root = path.parent
         # collect validates public source folders and rejects links before reading.
         model = collect(root, complete=complete)
-        text = outline(path, complete=complete)
+        text, view = _project_outline(path, complete=complete, levels=levels,
+                                      overview_levels=overview_levels)
         require(model == collect(root, complete=complete), "读取期间概述有变化，请重试。")
         files = {"outline.md": text.encode("utf8"), "notes.json": encode(model)}
         digest = sha256()
@@ -351,7 +388,9 @@ def build_overview(manifest, *, complete=False):
         except (Refusal, OSError):
             raise ValueError(message) from None
         dest = folder.relative_to(root).as_posix()
+        shown = [row for row in model["sections"] if row["level"] in view["levels"]]
         return dict(ok=True, status=status, sections=len(model["sections"]),
+                    outline_view=view, outline_sections=len(shown),
                     hidden_sections=[] if complete else list(HIDDEN),
                     scope_notice=("完整提纲未按默认规则隐藏章节。" if complete else
                                   "本次提纲未包含"+"、".join(HIDDEN)+"。完整提纲请用 --complete。"),
@@ -370,14 +409,28 @@ def main(argv=None):
     cli.add_argument("--json", action="store_true", help="输出带原文行号的 JSON 数组")
     cli.add_argument("--build", action="store_true", help="从工作稿生成公开提纲和可检索的概述快照")
     cli.add_argument("--complete", action="store_true", help="与 --build 同用，保留完整稿的前置栏目和附录")
+    headings = cli.add_mutually_exclusive_group()
+    headings.add_argument("--depth", type=int, choices=range(1,7), help="提纲保留一级到指定级别的标题")
+    headings.add_argument("--levels", type=_level_list, help="提纲只保留指定标题级别，如 1,3")
+    content = cli.add_mutually_exclusive_group()
+    content.add_argument("--headings-only", dest="overview_levels", action="store_const",
+                         const=[], help="不导出标题下的导读")
+    content.add_argument("--with-overview", dest="overview_levels", action="store_const",
+                         const=list(range(1,7)), help="所有选中层级均导出导读")
+    content.add_argument("--overview-levels", type=_level_list, help="仅在指定标题下导出导读，如 1,2")
     args = cli.parse_args(argv)
+    if args.depth is not None:
+        args.levels = list(range(1,args.depth+1))
+    if not args.build and (args.levels is not None or args.overview_levels is not None):
+        cli.error("提纲层级和导读选项须与 --build 同用")
     if args.complete and not args.build:
         cli.error("--complete 仅与 --build 同用。查询原稿可直接用 --section 或 --query。")
     if args.build and any(x is not None for x in (args.output, args.section, args.query)):
         cli.error("--build 不能与 --section、--query 或 --output 同用")
     try:
         if args.build:
-            print(json.dumps(build_overview(args.manifest, complete=args.complete), ensure_ascii=False))
+            print(json.dumps(build_overview(args.manifest, complete=args.complete,
+                                            levels=args.levels, overview_levels=args.overview_levels), ensure_ascii=False))
             return
         manifest = args.manifest.expanduser().resolve()
         root = manifest.parent
