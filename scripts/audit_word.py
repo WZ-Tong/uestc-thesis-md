@@ -138,6 +138,52 @@ def fields(root):
         raise ValueError('复杂域未结束')
 
 
+def citation_links(body, notes, expected, codes):
+    """Verify both ends of each citation independently of the exporter's numbering map."""
+    targets={f'_BibNote{i}' for i in expected}
+    if {attr(m,'name') for m in notes.iter(W+'bookmarkStart')}!=targets:
+        return False
+    if any(attr(m,'name') in targets for m in body.iter(W+'bookmarkStart')):
+        return False
+    for note in notes:
+        n=attr(note,'id')
+        if n in ('-1','0'):
+            continue
+        p=note.find(W+'p')
+        if p is None or len(p)<6:
+            return False
+        start,left,mark,right,end=p[1:6]
+        if (start.tag!=W+'bookmarkStart' or attr(start,'name')!='_BibNote'+n or
+                end.tag!=W+'bookmarkEnd' or attr(start,'id')!=attr(end,'id') or
+                text(left)!='[' or mark.find(W+'endnoteRef') is None or text(right)!=']'):
+            return False
+    native=[]; repeated=[]
+    for link in body.iter(W+'hyperlink'):
+        target=attr(link,'anchor')
+        if not target.startswith('_BibNote'):
+            continue
+        if target not in targets or R+'id' in link.attrib:
+            return False
+        n=target[len('_BibNote'):]
+        first=list(link.iter(W+'endnoteReference'))
+        if first:
+            if (len(first)!=1 or attr(first[0],'id')!=n or attr(first[0],'customMarkFollows')
+                    or list(link.iter(W+'instrText')) or text(link)):
+                return False
+            native.append(n)
+        else:
+            items=list(fields(link))
+            if len(items)!=1 or text(link)!=n:
+                return False
+            code,value=items[0]
+            tokens=code.split()
+            if (tokens[:2]!=['NOTEREF','_RefNote'+n] or value!=n
+                    or r'\h' in tokens or r'\f' not in tokens):
+                return False
+            repeated.extend(items)
+    return native==list(map(str,expected)) and repeated==codes
+
+
 def ordinal_cn(n):
     """Render ordinary positional chapter numbers independently from the exporter."""
     digits='零一二三四五六七八九'
@@ -416,17 +462,18 @@ class Audit:
         self.check('每篇只有一个原生尾注，首引顺序、标识和条目顺序均一致',
                    actual==expected and [int(attr(n,'id')) for n in notes]==[-1,0]+expected and
                    [attr(n,'id') for n in ep.findall(W+'endnote')]==['-1','0'])
-        aliases={}
-        for i,n in enumerate(self.body.iter(W+'p')):
-            children=list(n)
-            for j,mark in enumerate(children):
-                if mark.tag==W+'bookmarkStart' and attr(mark,'name').startswith('_RefNote'):
-                    anchor=children[j+1].find(W+'endnoteReference')
-                    if anchor is not None and children[j+2].tag==W+'bookmarkEnd' and attr(mark,'id')==attr(children[j+2],'id'):
-                        aliases[attr(mark,'name')]=int(attr(anchor,'id'))
+        aliases=[]
+        for p in self.body.iter(W+'p'):
+            for j,mark in enumerate(p):
+                if mark.tag==W+'bookmarkStart' and attr(mark,'name').startswith('_RefNote') and j+2<len(p):
+                    link,end=p[j+1:j+3]
+                    if (link.tag==W+'hyperlink' and link.find(W+'r/'+W+'endnoteReference') is not None
+                            and end.tag==W+'bookmarkEnd' and attr(end,'id')==attr(mark,'id')):
+                        aliases.append((attr(mark,'name'),attr(link,'anchor')))
         codes=[(c,v) for c,v in self.instr if c.startswith('NOTEREF ')]
-        self.check('文献书签仅覆盖原生标记，NOTEREF缓存值和目标吻合',
-                   len(aliases)==len(keys) and all(str(aliases.get(c.split()[1]))==v and r'\h' in c and r'\f' in c for c,v in codes),len(codes))
+        self.check('首引书签仅覆盖原生标记，复引取号与缓存一致，所有引文链接到对应尾注',
+                   aliases==[(f'_RefNote{i}',f'_BibNote{i}') for i in expected] and
+                   citation_links(self.body,notes,expected,codes),len(codes))
         observed=[]; expanded=[]; ok=True
         for p in self.body.iter(W+'p'):
             res=''
@@ -560,9 +607,11 @@ class Audit:
         return False
 
     def numbering(self):
-        names={attr(b,'id'):attr(b,'name') for b in self.body.iter(W+'bookmarkStart')}
-        ends=[attr(e,'id') for e in self.body.iter(W+'bookmarkEnd')]
-        self.check('书签名和标识唯一，起止配对',len(names)==len(set(names.values()))==len(list(self.body.iter(W+'bookmarkStart')))
+        roots=(self.body,self.parts['word/endnotes.xml'])
+        starts=[b for root in roots for b in root.iter(W+'bookmarkStart')]
+        names={attr(b,'id'):attr(b,'name') for b in starts}
+        ends=[attr(e,'id') for root in roots for e in root.iter(W+'bookmarkEnd')]
+        self.check('书签名和标识唯一，起止配对',len(names)==len(set(names.values()))==len(starts)
                    and sorted(names)==sorted(ends),len(names))
         wanted={}
         for kind,pat in [('Fig',r'^(?:> \*\*|!\[|\*\*)图([A-Z0-9]+-\d+)'),('Tab',r'^\*\*表([A-Z0-9]+-\d+)'),('Eq',r'\\tag\{([A-Z0-9]+-\d+)\}')]:

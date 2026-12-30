@@ -620,7 +620,9 @@ def inspect_file(path,expected_parts):
     used={e.get(w+'val') for root in xml.values() for e in root.iter() if e.tag in [w+"pStyle",w+"rStyle",w+"tblStyle"]}
     require("style_links",not used-style_ids,used-style_ids)
     bookmarks={e.get(w+'name') for e in doc.iter(w+'bookmarkStart')}
-    require("toc_links",all(e.get(w+'anchor') in bookmarks for e in doc.iter(w+'hyperlink')))
+    note_targets={e.get(w+'name') for e in xml['word/endnotes.xml'].iter(w+'bookmarkStart')}
+    link_targets=bookmarks | note_targets
+    require("toc_links",all(e.get(w+'anchor') in link_targets for e in doc.iter(w+'hyperlink')))
     codes=Counter()
     for root in xml.values():
         stack=[]

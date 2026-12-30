@@ -82,6 +82,36 @@ class LibraryTests(unittest.TestCase):
             self.assertIn(b"NOTEREF",xml(text,self.cfg)[0])
         self.assertTrue(Check(self.manifest).result(False)["ok"])
 
+    def test_native_citation_navigation(self):
+        from audit_word import W, citation_links, fields
+        from reading_copy import freeze
+        from copy import deepcopy
+        draft = ("# 第一章 测试\n甲[^ref-a]乙[^ref-b]丙[^ref-c]再引[^ref-b]并引[^ref-a][^ref-b][^ref-c]\n"
+                 "# 参考文献\n[^ref-a]: 甲\n[^ref-b]: 乙\n[^ref-c]: 丙\n")
+        body = ET.Element(W+'body')
+        notes = Notes(draft,self.cfg)
+        for group in notes.groups:
+            notes.cite(ET.SubElement(body,W+'p'),group)
+        end = ET.fromstring(notes.xml())
+        codes = list(fields(body))
+        self.assertEqual([v for c,v in codes],['2','1','3'])
+        self.assertTrue(citation_links(body,end,[1,2,3],codes))
+        self.assertEqual(len(list(end.iter(W+'endnoteRef'))),3)
+        self.assertEqual(len(list(body.iter(W+'hyperlink'))),6)
+        for target in ('_RefNote2','_BibNote1','_BibNote99'):
+            bad = deepcopy(body)
+            list(bad.iter(W+'hyperlink'))[3].set(W+'anchor',target)
+            self.assertFalse(citation_links(bad,end,[1,2,3],codes))
+        bad = deepcopy(body)
+        next(bad.iter(W+'instrText')).text += r' \h'
+        self.assertFalse(citation_links(bad,end,[1,2,3],list(fields(bad))))
+        for omit in (True,False):
+            copy = deepcopy(body)
+            self.assertEqual(freeze(copy,omit),(3,0))
+            self.assertFalse(list(copy.iter(W+'hyperlink')))
+            self.assertEqual(len(list(copy.iter(W+'endnoteReference'))),0 if omit else 3)
+            self.assertEqual(''.join(t.text for t in copy[-1].iter(W+'t')),'[1-3]')
+
     def test_stub_warning_endnotes_and_upgrade(self):
         self.fixture()
         rows = self.data["records"]

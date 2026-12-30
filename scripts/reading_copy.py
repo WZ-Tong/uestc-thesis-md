@@ -170,6 +170,13 @@ def freeze(body, omit_notes):
     targets = {node.get(W+"name") for node in body.iter(W+"bookmarkStart")}
     refs = missing = 0
     for para in body.iter(W+"p"):
+        # Unwrap only this exporter's internal citation links before freezing the runs.
+        for i in reversed(range(len(para))):
+            node = para[i]
+            if (node.tag==W+"hyperlink" and R+"id" not in node.attrib and
+                    re.fullmatch(r"_BibNote[1-9]\d*",node.get(W+"anchor",""))):
+                check(all(r.tag==W+"r" for r in node))
+                para[i:i+1] = list(node)
         phase = None
         for node in para.iter():
             if node.tag==W+"fldChar":
@@ -221,6 +228,11 @@ def prune_notes(doc, notes, kind):
         check(item.tag==W+kind and ident)
         if ident in wanted:
             remaining.append(ident)
+            if kind=="endnote":
+                for p in item.iter(W+"p"):
+                    for node in list(p):
+                        if node.tag in (W+"bookmarkStart",W+"bookmarkEnd"):
+                            p.remove(node)
         elif ident not in ("-1","0"):
             notes.remove(item)
     check(set(remaining)==set(wanted) and len(remaining)==len(wanted),"脚注或尾注没有对应的正文标记。")
