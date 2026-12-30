@@ -58,78 +58,29 @@ def cover_cell(doc,page,row,cell):
 
 
 def check_sequences(doc,cfg,check):
-    """Evaluate only the emitted SEQ subset, ignoring the cached results while calculating."""
-    from collections import defaultdict
-    from copy import deepcopy
-    def seq_codes(p):
-        return [i.text.strip() for i in p.iter(w+"instrText") if i.text.strip().startswith("SEQ ")]
-    def simulate(paras,match_cache):
-        counts=defaultdict(int)
-        generation=defaultdict(int)
-        resets={}
-        answers=[]
-        for p in paras:
-            st=style_of(p)
-            if st.startswith("Heading"):
-                for level in range(int(st[7:]),5):
-                    generation[level]+=1
-            out=[]
-            for instruction in seq_codes(p):
-                opts=instruction.split()
-                assert opts[-2]=="\\*"
-                ident=opts[1]
-                advance=opts[2:-2]
-                if advance==["\\c"]:
-                    if not counts[ident]: raise ValueError("SEQ重复取值前无主序列 "+ident)
-                elif not advance:
-                    counts[ident]+=1
-                elif len(advance)==2 and advance[0]=="\\s":
-                    level=int(advance[1])
-                    if resets.get(ident)!=generation[level]:
-                        counts[ident]=0
-                        resets[ident]=generation[level]
-                    counts[ident]+=1
-                else: raise ValueError("非预期的域开关 "+instruction)
-                n=counts[ident]
-                out.append({"ALPHABETIC":lambda:chr(64+n),"ARABIC":lambda:str(n),
-                            "CHINESENUM3":lambda:chinese_number(n)}[opts[-1]]())
-            if not out: continue
-            answers.append(out)
-            if match_cache:
-                cached=[]
-                active=False
-                for r in p.iter(w+"r"):
-                    instr=r.find(w+"instrText")
-                    if instr is not None:
-                        active=instr.text.strip().startswith("SEQ ")
-                    if active and r.find(w+"t") is not None:
-                        cached.append(xmltext(r))
-                        active=False
-                if cached!=out: raise ValueError(f"SEQ缓存不一致 {out} {cached} {xmltext(p)}")
-        return answers
-    body=list(doc.find(w+"body"))
-    seq=cfg["numbering"]
-    checks=simulate(body,True)
-    check("seq_cache_recomputed",bool(checks))
-    starts=[p for p in body if any(i.startswith("SEQ "+seq["chapter"]+" ") and "\\c" not in i
-                                   for i in seq_codes(p))]
-    check("chapter_fields",bool(starts))
-    caps=[p for p in body if style_of(p) in ("FigureCaption","TableCaption","Equation")
-          and any(i.startswith("SEQ "+seq["chapter"]+" ") for i in seq_codes(p))]
-    # Simulate a move and insertion in Word XML, without rewriting caches or invoking Word.
-    if len(starts)>1:
-        a,b=starts[-2:]
-        for st in {style_of(p) for p in caps}:
-            cap=next(p for p in caps if style_of(p)==st)
-            values=simulate([b,deepcopy(cap),cap,a,deepcopy(cap)],False)
-            check("moved_chapter_new_first_"+st,values==[["一"],["1","1"],["1","2"],["二"],["2","1"]])
-    app=[p for p in body if any(i.startswith("SEQ "+seq["appendix"]+" ") and "\\c" not in i
-                                for i in seq_codes(p))]
-    appcaps=[p for p in body if style_of(p) in ("FigureCaption","TableCaption","Equation")
-             and any(i.startswith("SEQ "+seq["appendix"]+" ") for i in seq_codes(p))]
-    if len(app)>1 and appcaps and starts:
-        vals=simulate([starts[-1],app[-1],appcaps[0],appcaps[0],app[0],appcaps[0]],False)
-        check("separate_appendix_reset",vals==[["一"],["A"],["A","1"],["A","2"],["B"],["B","1"]])
+    """Check the outline and caption caches without reading a chapter SEQ."""
+    from collections import Counter
+    from audit_word import val, fields
+    numbers=Counter()
+    serial=Counter()
+    prefix=None
+    for p in doc.iter(w+"p"):
+        style=val(p,"pPr/pStyle")
+        if style.startswith("Heading"):
+            num=val(p,"pPr/numPr/numId")
+            check("native_heading_list",num in ("0","1","2") and not list(fields(p))
+                  and val(p,"pPr/numPr/ilvl")==str(int(style[-1])-1))
+            if style=="Heading1":
+                serial.clear()
+                numbers[num]+=1
+                prefix=str(numbers[num]) if num=="1" else chr(64+numbers[num]) if num=="2" else None
+        if style in ("FigureCaption","TableCaption","Equation"):
+            serial[style]+=1
+            seq=cfg["numbering"]["captions"][{"FigureCaption":"图","TableCaption":"表","Equation":"式"}[style]]
+            codes=list(fields(p))
+            check("heading_caption",prefix and any(c==r"STYLEREF 1 \s" for c,v in codes) and
+                  [(c,v) for c,v in codes if c.startswith("SEQ ")]==[(rf"SEQ {seq} \s 1 \* ARABIC",str(serial[style]))]
+                  and f"{prefix}-{serial[style]}" in xmltext(p))
 
 
 def main():

@@ -51,6 +51,12 @@ def inspect(path,labels,with_pages=False):
         app=next((e.text for e in props if e.tag.endswith('}Application')),None)
     sections=list(split_sections(doc.find(W+'body')))
     names=[text(blocks[0]).strip() for blocks,_ in sections]
+    from word_numbering import chinese_number
+    chapter=0
+    for i,(blocks,_) in enumerate(sections):
+        if val(blocks[0],'pPr/pStyle')=='Heading1' and val(blocks[0],'pPr/numPr/numId')=='1':
+            chapter+=1
+            names[i]=f'第{chinese_number(chapter)}章 '+names[i]
     idx=[i for i,title in enumerate(names) if i and re.match(labels['chapter_pattern'],title)]
     if not idx:
         raise ValueError('没有与配置匹配的正文章标题')

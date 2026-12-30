@@ -1,4 +1,4 @@
-"""Word原生参考文献尾注。稳定键与Word序号分离，NOTEREF按首引取号，链接定位尾注条目。"""
+"""Word原生参考文献尾注。稳定键与Word序号分离，重复引文通过NOTEREF指向首引。"""
 import re
 from xml.etree import ElementTree as ET
 
@@ -32,10 +32,9 @@ def mark_run(p):
 
 
 def repeat(p, n):
-    # NOTEREF 必须从正文首引取号。导航单独指向尾注，避免域的 \h 回跳首引。
-    p = add(p, 'hyperlink', anchor=f'_BibNote{n}', history=1)
+    # 书签只包含一个真实尾注标记。格式来自字符样式和域结果，避开静态数字。
     add(mark_run(p), 'fldChar', fldCharType='begin')
-    put(mark_run(p), rf' NOTEREF _RefNote{n} \f \* MERGEFORMAT ', 'instrText')
+    put(mark_run(p), rf' NOTEREF _RefNote{n} \f \h \* MERGEFORMAT ', 'instrText')
     add(mark_run(p), 'fldChar', fldCharType='separate')
     put(mark_run(p), str(n))
     add(mark_run(p), 'fldChar', fldCharType='end')
@@ -125,8 +124,7 @@ class Notes:
                         raise ValueError('尾注首引顺序与Markdown不一致')
                     self.seen.add(n)
                     add(p, 'bookmarkStart', id=500000+n, name=f'_RefNote{n}')
-                    link = add(p, 'hyperlink', anchor=f'_BibNote{n}', history=1)
-                    add(mark_run(link), 'endnoteReference', id=n)
+                    add(mark_run(p), 'endnoteReference', id=n)
                     add(p, 'bookmarkEnd', id=500000+n)
             a = b+1
         put(mark_run(p), ']')
@@ -189,13 +187,11 @@ class Notes:
         for key, n in self.mapping.items():
             p = add(add(doc, 'endnote', id=n), 'p')
             add(add(p, 'pPr'), 'pStyle', val='EndnoteText')
-            add(p, 'bookmarkStart', id=600000+n, name=f'_BibNote{n}')
             put(add(p, 'r'), '[')
             r = add(p, 'r')
             add(add(r, 'rPr'), 'vertAlign', val='baseline')
             add(r, 'endnoteRef')
             put(add(p, 'r'), ']')
-            add(p, 'bookmarkEnd', id=600000+n)
             add(add(p, 'r'), 'tab')
             put(add(p, 'r'), self.defs[key])
         return ET.tostring(doc, encoding='utf-8', xml_declaration=True)

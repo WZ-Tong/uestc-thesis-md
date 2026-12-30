@@ -83,8 +83,8 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue(Check(self.manifest).result(False)["ok"])
 
     def test_native_citation_navigation(self):
-        from audit_word import W, citation_links, fields
-        from reading_copy import freeze
+        from audit_word import W, native_citations, fields
+        from reading_copy import freeze, prune_notes
         from copy import deepcopy
         draft = ("# 第一章 测试\n甲[^ref-a]乙[^ref-b]丙[^ref-c]再引[^ref-b]并引[^ref-a][^ref-b][^ref-c]\n"
                  "# 参考文献\n[^ref-a]: 甲\n[^ref-b]: 乙\n[^ref-c]: 丙\n")
@@ -95,16 +95,30 @@ class LibraryTests(unittest.TestCase):
         end = ET.fromstring(notes.xml())
         codes = list(fields(body))
         self.assertEqual([v for c,v in codes],['2','1','3'])
-        self.assertTrue(citation_links(body,end,[1,2,3],codes))
+        self.assertTrue(native_citations(body,end,[1,2,3],codes))
         self.assertEqual(len(list(end.iter(W+'endnoteRef'))),3)
-        self.assertEqual(len(list(body.iter(W+'hyperlink'))),6)
-        for target in ('_RefNote2','_BibNote1','_BibNote99'):
-            bad = deepcopy(body)
-            list(bad.iter(W+'hyperlink'))[3].set(W+'anchor',target)
-            self.assertFalse(citation_links(bad,end,[1,2,3],codes))
-        bad = deepcopy(body)
-        next(bad.iter(W+'instrText')).text += r' \h'
-        self.assertFalse(citation_links(bad,end,[1,2,3],list(fields(bad))))
+        self.assertFalse(list(body.iter(W+'hyperlink')))
+        self.assertFalse(list(end.iter(W+'hyperlink')))
+        self.assertFalse(list(end.iter(W+'bookmarkStart')))
+        self.assertTrue(all(r'\h' in c.split() for c,_ in codes))
+        for which in ('first','repeat','note'):
+            bad,notes_copy=deepcopy(body),deepcopy(end)
+            p={'first':bad[0],'repeat':bad[3],'note':notes_copy[2][0]}[which]
+            start,stop={'first':(2,3),'repeat':(1,6),'note':(2,3)}[which]
+            link=ET.Element(W+'hyperlink',{W+'anchor':'Extra'})
+            link.extend(p[start:stop])
+            p[start:stop]=[link]
+            self.assertFalse(native_citations(bad,notes_copy,[1,2,3],codes),which)
+        bad=deepcopy(body)
+        next(bad.iter(W+'bookmarkStart')).set(W+'name','_RefNote3')
+        self.assertFalse(native_citations(bad,end,[1,2,3],codes))
+        bad=deepcopy(body)
+        ins=next(bad.iter(W+'instrText'))
+        ins.text=ins.text.replace('_RefNote2','_RefNote1')
+        self.assertFalse(native_citations(bad,end,[1,2,3],list(fields(bad))))
+        frozen=deepcopy(end)
+        prune_notes(body,frozen,'endnote')
+        self.assertEqual(len(list(frozen.iter(W+'endnoteRef'))),3)
         for omit in (True,False):
             copy = deepcopy(body)
             self.assertEqual(freeze(copy,omit),(3,0))

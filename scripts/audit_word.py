@@ -138,50 +138,49 @@ def fields(root):
         raise ValueError('复杂域未结束')
 
 
-def citation_links(body, notes, expected, codes):
-    """Verify both ends of each citation independently of the exporter's numbering map."""
-    targets={f'_BibNote{i}' for i in expected}
-    if {attr(m,'name') for m in notes.iter(W+'bookmarkStart')}!=targets:
+def native_citations(body, notes, expected, codes):
+    """Require bare Word markers, one exact source bookmark per note and native repeat fields."""
+    if notes.find('.//'+W+'hyperlink') is not None or notes.find('.//'+W+'bookmarkStart') is not None:
         return False
-    if any(attr(m,'name') in targets for m in body.iter(W+'bookmarkStart')):
-        return False
-    for note in notes:
-        n=attr(note,'id')
-        if n in ('-1','0'):
-            continue
-        p=note.find(W+'p')
-        if p is None or len(p)<6:
-            return False
-        start,left,mark,right,end=p[1:6]
-        if (start.tag!=W+'bookmarkStart' or attr(start,'name')!='_BibNote'+n or
-                end.tag!=W+'bookmarkEnd' or attr(start,'id')!=attr(end,'id') or
-                text(left)!='[' or mark.find(W+'endnoteRef') is None or text(right)!=']'):
-            return False
-    native=[]; repeated=[]
     for link in body.iter(W+'hyperlink'):
-        target=attr(link,'anchor')
-        if not target.startswith('_BibNote'):
-            continue
-        if target not in targets or R+'id' in link.attrib:
+        if (attr(link,'anchor').startswith(('_BibNote','_RefNote'))
+                or link.find('.//'+W+'endnoteReference') is not None
+                or any('NOTEREF' in (t.text or '') for t in link.iter(W+'instrText'))):
             return False
-        n=target[len('_BibNote'):]
-        first=list(link.iter(W+'endnoteReference'))
-        if first:
-            if (len(first)!=1 or attr(first[0],'id')!=n or attr(first[0],'customMarkFollows')
-                    or list(link.iter(W+'instrText')) or text(link)):
+    native=[]
+    for p in body.iter(W+'p'):
+        for j,run in enumerate(p):
+            mark=run.find(W+'endnoteReference')
+            if mark is None:
+                continue
+            n=attr(mark,'id')
+            if (run.tag!=W+'r' or attr(mark,'customMarkFollows') or text(run)
+                    or j==0 or j+1>=len(p)):
+                return False
+            start,end=p[j-1],p[j+1]
+            if (start.tag!=W+'bookmarkStart' or attr(start,'name')!='_RefNote'+n
+                    or end.tag!=W+'bookmarkEnd' or not attr(start,'id')
+                    or attr(start,'id')!=attr(end,'id')):
                 return False
             native.append(n)
-        else:
-            items=list(fields(link))
-            if len(items)!=1 or text(link)!=n:
-                return False
-            code,value=items[0]
-            tokens=code.split()
-            if (tokens[:2]!=['NOTEREF','_RefNote'+n] or value!=n
-                    or r'\h' in tokens or r'\f' not in tokens):
-                return False
-            repeated.extend(items)
-    return native==list(map(str,expected)) and repeated==codes
+    if native!=list(map(str,expected)):
+        return False
+    for note in notes:
+        if attr(note,'id') in ('-1','0'):
+            continue
+        p=note.find(W+'p')
+        if p is None or len(p)<4:
+            return False
+        left,mark,right=p[1:4]
+        if (text(left)!='[' or mark.tag!=W+'r' or mark.find(W+'endnoteRef') is None
+                or text(mark) or text(right)!=']'):
+            return False
+    for code,value in codes:
+        tokens=code.split()
+        if (value not in native or tokens[:2]!=['NOTEREF','_RefNote'+value]
+                or r'\f' not in tokens or r'\h' not in tokens):
+            return False
+    return True
 
 
 def ordinal_cn(n):
@@ -405,7 +404,8 @@ class Audit:
                 mismatch.append([name,'页码及续编'])
         self.data['sections']=log
         self.check('各章及附录奇页页眉引用本章一级标题，缓存与源标题一致',
-            all(len(items)==1 and items[0][0].split()[:2]==['STYLEREF','1'] and items[0][1]==name
+            all([c for c,_ in items]==[r'STYLEREF 1 \n','STYLEREF 1'] and
+                plain(''.join(v for _,v in items))==plain(name)
                 for name,items in style_headers),len(style_headers))
         self.data['header_counts']=dict(positions=sum(int(bool(r[side])) for r in log for side in ('odd','even')),
             unique_parts=len({x.get(R+'id') for x in self.body.iter(W+'headerReference')}))
@@ -462,18 +462,9 @@ class Audit:
         self.check('每篇只有一个原生尾注，首引顺序、标识和条目顺序均一致',
                    actual==expected and [int(attr(n,'id')) for n in notes]==[-1,0]+expected and
                    [attr(n,'id') for n in ep.findall(W+'endnote')]==['-1','0'])
-        aliases=[]
-        for p in self.body.iter(W+'p'):
-            for j,mark in enumerate(p):
-                if mark.tag==W+'bookmarkStart' and attr(mark,'name').startswith('_RefNote') and j+2<len(p):
-                    link,end=p[j+1:j+3]
-                    if (link.tag==W+'hyperlink' and link.find(W+'r/'+W+'endnoteReference') is not None
-                            and end.tag==W+'bookmarkEnd' and attr(end,'id')==attr(mark,'id')):
-                        aliases.append((attr(mark,'name'),attr(link,'anchor')))
         codes=[(c,v) for c,v in self.instr if c.startswith('NOTEREF ')]
-        self.check('首引书签仅覆盖原生标记，复引取号与缓存一致，所有引文链接到对应尾注',
-                   aliases==[(f'_RefNote{i}',f'_BibNote{i}') for i in expected] and
-                   citation_links(self.body,notes,expected,codes),len(codes))
+        self.check('首引与题录均为原生尾注标记，复引按首引书签取号，无额外超链接',
+                   native_citations(self.body,notes,expected,codes),len(codes))
         observed=[]; expanded=[]; ok=True
         for p in self.body.iter(W+'p'):
             res=''
@@ -625,24 +616,43 @@ class Audit:
         headings={}
         targets=set(self.heading_refs)
         ids=self.config['numbering']
+        self.labels_by_p={}
+        numbering=self.parts['word/numbering.xml']
+        styles={attr(st,'styleId'):st for st in self.parts['word/styles.xml']}
+        lists={attr(n,'numId'):val(n,'abstractNumId') for n in numbering.findall(W+'num')}
+        for n in (['1','2'] if self.appendices else ['1']):
+            specs=numbering.findall(f"{W}abstractNum[@{W}abstractNumId='{n}']/{W}lvl")
+            if lists.get(n)!=n or len(specs)!=4:
+                dynamic.append(['多级列表',n])
+            for i,spec in enumerate(specs):
+                fmt='chineseCountingThousand' if n=='1' else 'upperLetter'
+                label=('第%1章' if n=='1' else '附录%1') if not i else '.'.join('%'+str(j+1) for j in range(i+1))
+                style='Heading'+str(i+1)
+                if (attr(spec,'ilvl')!=str(i) or val(spec,'start')!='1' or
+                        val(spec,'numFmt')!=('decimal' if i else fmt) or val(spec,'lvlText')!=label or
+                        (spec.find(W+'isLgl') is not None)!=bool(i and n=='1') or
+                        (n=='1' and (val(spec,'pStyle')!=style or
+                         val(styles[style],'pPr/numPr/ilvl')!=str(i) or val(styles[style],'pPr/numPr/numId')!=n))):
+                    dynamic.append([n,style,label])
         for i,(blocks,_) in enumerate(self.secs):
             title=self.headings[i]
             is_app=title in self.appendices
             if i not in self.chapters and not is_app:
+                for p in blocks:
+                    if val(p,'pPr/pStyle').startswith('Heading') and val(p,'pPr/numPr/numId')!='0':
+                        dynamic.append([text(p),'无编号标题'])
                 continue
             pos=(self.appendices.index(title) if is_app else self.chapters.index(i))+1
             kind='appendix' if is_app else 'chapter'
-            root=ids[kind]
             prefix=chr(64+pos) if is_app else str(pos)
             printed=prefix if is_app else ordinal_cn(pos)
-            again=('SEQ '+root+r' \c \* '+('ALPHABETIC' if is_app else 'ARABIC'),prefix)
             sections=[0]*5
             serial=Counter()
             for p in blocks:
                 style=val(p,'pPr/pStyle')
                 if style in ('FigureCaption','TableCaption','Equation'):
                     serial[style]+=1
-                    scope[p]=(again,serial[style])
+                    scope[p]=(prefix,serial[style])
                     counters[kind+'_prefix']+=1
                     continue
                 if not re.fullmatch(r'Heading[1-4]',style):
@@ -650,24 +660,23 @@ class Audit:
                 level=int(style[-1])
                 counters[style]+=1
                 if level==1:
-                    expected=[('SEQ '+root+r' \* '+('ALPHABETIC' if is_app else 'CHINESENUM3'),printed)]
-                    lead=plain(title)
+                    lead=re.match(self.labels[kind+'_pattern'],title)[0].rstrip()
                 else:
                     sections[level]+=1
                     sections[level+1:]=[0]*(4-level)
-                    expected=[again]+[
-                        ('SEQ '+ids['level_prefix']+str(n)+' '+(r'\c' if n<level else rf'\s {n-1}')+r' \* ARABIC',str(sections[n]))
-                        for n in range(2,level+1)]
                     lead=prefix+''.join('.'+str(t) for t in sections[2:level+1])
+                self.labels_by_p[p]=lead+' '
                 name='Sec_'+(prefix if level==1 else lead.replace('.','_'))
                 if name in targets:
                     cached=printed if level==1 else lead
-                    if self.number_span(p,name,expected,cached):
+                    if self.number_span(p,name,[],text(p)):
                         headings[name]=cached
-                if seq_fields(p)!=expected or not plain(text(p)).startswith(lead) or any(t<1 for t in sections[2:level+1]):
-                    dynamic.append([text(p),seq_fields(p),expected])
+                if (list(fields(p)) or not text(p).strip() or
+                     val(p,'pPr/numPr/numId')!=('2' if is_app else '1') or
+                     val(p,'pPr/numPr/ilvl')!=str(level-1) or any(t<1 for t in sections[2:level+1])):
+                    dynamic.append([text(p),style])
         actual_refs=[code.split()[1] for code,_ in self.instr if code.startswith('REF Sec_')]
-        self.check('章节书签只包含编号域，逐条核对装配稿与章节REF的顺序',
+        self.check('章节书签覆盖原生列表标题，逐条核对装配稿与章节REF的顺序',
                    set(headings)==targets=={k for k in names.values() if k.startswith('Sec_')}
                    and actual_refs==self.heading_refs,
                    dict(expected=len(self.heading_refs),fields=len(actual_refs),targets=len(headings)))
@@ -694,12 +703,24 @@ class Audit:
             actual[name]=captured
             typ=ids['captions'][{'Fig':'图','Tab':'表','Eq':'式'}[name.split('_')[0]]]
             seqs=seq_fields(p)
-            chapter,serial=scope.get(p,(('',None),0))
-            expected=[chapter,('SEQ '+typ+r' \s 1 \* ARABIC',str(serial))]
-            if (seqs!=expected or num!=f'{chapter[1]}-{serial}' or
+            chapter,serial=scope.get(p,('',0))
+            expected=[('SEQ '+typ+r' \s 1 \* ARABIC',str(serial))]
+            codes=[(' '.join(c.split()),v) for c,v in fields(p) if c.startswith(('IF ','STYLEREF '))]
+            conversion=[]
+            if chapter.isdigit():
+                last=max(len(self.chapters),10)
+                for a in range(1,last+1,10):
+                    b=min(last,a+9)
+                    conversion.extend([(r'STYLEREF 1 \s','')]*(b-a+1))
+                    for k in range(b,a-1,-1):
+                        code=f'IF = "{ordinal_cn(k)}" "{k}"'+(' ""' if k==b else '')
+                        conversion.append((code,chapter if k==a and a<=int(chapter)<=b else ''))
+            else:
+                conversion=[(r'STYLEREF 1 \s',chapter)]
+            if (seqs!=expected or codes!=conversion or num!=f'{chapter}-{serial}' or
                     val(p,'pPr/ind','firstLineChars') not in ('','0')):
                 fail.append(name)
-        count=sum(level*counters['Heading'+str(level)] for level in range(1,5))+2*len(wanted)
+        count=len(wanted)
         self.check('题注与公式复用章号或附录号，分章重置序号，数字书签覆盖完整编号',
                    wanted==actual and not fail and self.data['fields']['SEQ']==count,
                    dict(errors=fail,diff=sorted(set(wanted.items())^set(actual.items()))[:10]))
@@ -709,7 +730,8 @@ class Audit:
             if code.startswith('REF '):
                 t=code.split()[1]
                 refs[t]+=1
-                if wanted.get(t,headings.get(t))!=v or r'\h' not in code.split():
+                switches=[r'\n',r'\t',r'\h'] if t.startswith('Sec_') else [r'\h']
+                if wanted.get(t,headings.get(t))!=v or code.split()[2:]!=switches:
                     fail.append(t)
             if code.startswith('PAGEREF ') and code.split()[1] not in names.values():
                 fail.append(code)
@@ -826,6 +848,7 @@ class Audit:
                     st=val(p,'pPr/pStyle')
                     s=normalized(''.join(text(x) for x in p.findall(W+'r') if val(x,'rPr/rStyle')!='EndnoteReference'))
                     if st.startswith('Heading'):
+                        s=normalized(self.labels_by_p.get(p,'')+s)
                         headings.append((int(st[-1]),s))
                     if st=='FigurePlaceholder':
                         s=s.removeprefix(self.labels['figure_placeholder'])
@@ -840,7 +863,7 @@ class Audit:
              main=len(headings),chapters=len(self.chapters),appendices=len(self.appendices),
              toc=sum(level<=self.config['toc_depth'] for level,name in headings))
         toc_i=self.headings.index(self.labels['toc'])
-        targets={attr(b,'name'):text(p) for p in self.body.iter(W+'p') for b in p.iter(W+'bookmarkStart')
+        targets={attr(b,'name'):self.labels_by_p.get(p,'')+text(p) for p in self.body.iter(W+'p') for b in p.iter(W+'bookmarkStart')
                  if attr(b,'name').startswith('_Toc')}
         pages={}; mismatches=[]; anchors=[]
         by_section={}
@@ -903,7 +926,7 @@ class Audit:
                 stop=starts[previous+1] if previous+1<len(starts) else len(blocks)
                 count=sum(1 for p in blocks[begin+1:stop] if p.tag==W+'p' and
                           val(p,'pPr/pStyle') in ('','Normal') and text(p).strip())
-                hit=text(blocks[begin])
+                hit=self.labels_by_p.get(blocks[begin],'')+text(blocks[begin])
                 structural.append(dict(title=hit,paragraphs=count))
                 if not count or (self.config['toc_depth']>=2 and normalized(hit) not in links):
                     problems.append([chapter,title,'缺少独立正文或目录项'])
@@ -985,7 +1008,7 @@ class Audit:
               '校方规范所附示例中，目录第1至3级的左缩进与悬挂缩进分别为840/840、840/432、1464/600，单位为二十分之一磅。相减后首行分别距左边界0、20.4、43.2磅。第4级为预留样式。正文标题单独设零缩进。','',
               '## 编号的来源','',
               f'已核对{d["fields"]["SEQ"]}个SEQ域。正文{d["dynamic_numbers"]["chapter_prefix"]}处图表式编号复用本章序号，附录{d["dynamic_numbers"]["appendix_prefix"]}处复用附录字母。每类序号在一级标题后重新起算。','',
-              f'章名与题注共用{self.config["numbering"]["chapter"]}序列。章名按[中文位值格式CHINESENUM3](https://www.durusau.net/publications/Muscular-WordProcessingML.pdf#page=288)显示，题注和下级标题取同一序列的当前值，显示阿拉伯数字。校验覆盖域指令、编号缓存与书签，未调用Word刷新域。','',
+              '正文章节使用同一套多级列表。题注读取一级标题序号，通过条件域转换中文章号。校验覆盖列表、转换域、缓存与书签，未调用Word刷新域。','',
               '## 待核实与限制',''] + ['- '+w for w in d['warnings']]
         if d['structural_sections']:
             rows+=['','## 独立结构栏目','',

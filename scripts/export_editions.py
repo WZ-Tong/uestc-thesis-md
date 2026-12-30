@@ -71,9 +71,8 @@ def inspect_edition(docx, include, cfg):
                     text.append('\n')
                 if tag == 't' and node.text:
                     text.append(node.text)
-                if tag == 'instrText' and node.text:
-                    code = node.text.split()
-                    require(code[:2] != ['SEQ',cfg['numbering']['appendix']],name+' 仍使用附录序列')
+                if tag == 'numId':
+                    require('2' not in node.attrib.values(),name+' 仍使用附录编号')
             no_appendix(raw+'\n'+''.join(text), name)
 
 

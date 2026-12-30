@@ -18,7 +18,7 @@ import zipfile
 from word_parts import (WQ as w, R, W, M, child, paragraph, text, tab, field,
                         field_start, field_end, cover_parts, math_element, styles, physical_path)
 from word_notes import Notes, CITATIONS
-from word_numbering import Numbering
+from word_numbering import Numbering, outline
 from formula_check import validate as validate_formulas
 from word_media import image_path, insert_image, load_crops
 from panel_schema import group
@@ -209,7 +209,7 @@ class Builder:
         self.typography=config["typography"]
         self.zh,self.en,self.sections=split_sections(md,self.labels,self.front)
         self.notes=Notes(md,config)
-        self.numbering=Numbering(config)
+        self.numbering=Numbering(config,self.sections)
         self.pkg=Package(self.zh)
         self.doc=ET.Element(w+"document")
         self.body=child(self.doc,"body")
@@ -273,7 +273,7 @@ class Builder:
             if mark:=sr.MARK.fullmatch(token):
                 target=sr.bookmark(mark[1])
                 self.uses[target]+=1
-                field(p,rf"REF {target} \h",sr.display(mark[1])[1])
+                field(p,rf"REF {target} \n \t \h",sr.display(mark[1])[1])
             elif token.startswith("[^ref-"):
                 self.notes.cite(p,token)
             elif token.startswith("[^"):
@@ -373,8 +373,6 @@ class Builder:
 
     def heading(self,title,level,adjacent=False):
         p=paragraph(self.body,"Heading"+str(level))
-        if adjacent: child(p[0],"spacing",before=0)
-        child(p[0],"ind",left=0,leftChars=0,firstLine=0,firstLineChars=0)
         name=f"_TocH{len(self.headings)+1}"
         mark=self.start(p,name)
         @contextmanager
@@ -385,6 +383,8 @@ class Builder:
             if identifier is not None:
                 self.end(p,identifier)
         self.numbering.heading(p,title,level,mark_number)
+        if adjacent: child(p[0],"spacing",before=0)
+        child(p[0],"ind",left=0,leftChars=0,firstLine=0,firstLineChars=0)
         self.end(p,mark)
         self.headings.append((level,name,title))
 
@@ -564,6 +564,7 @@ class Builder:
         if not any(re.match(self.labels["appendix_pattern"],t) for t,_ in self.sections):
             for st in list(style_part):
                 if st.get(w+"styleId")=="AppendixBody": style_part.remove(st)
+        self.pkg.add("numbering.xml","numbering",outline(bool(self.numbering.counts["appendix"])))
         self.pkg.add("styles.xml","styles",style_part)
         self.pkg.add("settings.xml","settings",settings(self.notes))
         self.pkg.add("footnotes.xml","footnotes",self.footnotes)
@@ -635,6 +636,7 @@ def inspect_file(path,expected_parts):
                 else: raise ValueError("域界不匹配")
             if e.tag==w+'instrText':
                 tokens=e.text.split()
+                if tokens[0]=="=": continue  # continuation of IF after the nested STYLEREF
                 codes[tokens[0]]+=1
                 if tokens[0] in ('REF','NOTEREF','PAGEREF') and tokens[1] not in bookmarks: raise ValueError("交叉引用失效 "+tokens[1])
         if stack: raise ValueError("未关闭域")

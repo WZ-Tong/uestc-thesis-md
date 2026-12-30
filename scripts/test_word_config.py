@@ -34,9 +34,10 @@ class WordConfigTests(unittest.TestCase):
             target.write_bytes(encoded(obj))
 
     def test_starter_reconstructs_canonical_field_values_and_order(self):
-        # Canonical expanded preset including the two college fields.
+        # Native heading lists leave SEQ identifiers only for caption counters.
+        self.assertEqual(list(self.cfg["numbering"]), ["captions"])
         self.assertEqual(sha256(encoded(self.cfg)).hexdigest(),
-                         "a823c25ebce4b5af03a2b638187c7a1fa7e549d70204844e61da1d5ca30552af")
+                         "8f5d7431d710ce8de34ebc1491de107a8e6dd9815756f62a3f42bfa82e9f1ab7")
         self.assertEqual(wc.split(self.cfg), {"word_config.json": self.raw})
         self.assertEqual(wc.dependencies(self.raw), [])
         fields = ("student_id discipline discipline_en author author_en supervisor_name supervisor_title "

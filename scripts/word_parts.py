@@ -396,6 +396,10 @@ def styles(config, notes):
         if keep or heading: child(pp,"keepNext")
         if lines or heading: child(pp,"keepLines")
         child(pp,"widowControl")
+        if sid in ("Heading1","Heading2","Heading3","Heading4"):
+            num=child(pp,"numPr")
+            child(num,"ilvl",val=int(sid[-1])-1)
+            child(num,"numId",val=1)
         if sid=="Header": child(child(pp,"pBdr"),"bottom",val="single",sz=typo["header_rule_eighth_pt"],space="1",color="auto")
         if tabs:
             tt=child(pp,"tabs")

@@ -22,6 +22,29 @@ import word_config
 
 
 class TitleKeys(unittest.TestCase):
+    def test_live_chapter_conversion_and_frozen_excerpt(self):
+        from xml.etree import ElementTree as ET
+        from word_numbering import Numbering, chinese_number
+        from reading_copy import freeze
+        cfg=word_config.load(word_config.PRESET_DIR.parent / "starter/word_config.json")
+        sections=[(f"第{chinese_number(n)}章 馆藏","") for n in range(1,13)]
+        sections.append(("附录A 记录",""))
+        numbering=Numbering(cfg,sections)
+        for i,(title,_) in enumerate(sections,1):
+            numbering.begin(title)
+            body=ET.Element(W+"body")
+            p=ET.SubElement(body,W+"p")
+            numbering.caption(p,"图","1")
+            codes=list(fields(p))
+            self.assertEqual(codes[-1],(r"SEQ 图 \s 1 \* ARABIC","1"))
+            self.assertEqual(sum(c==r"STYLEREF 1 \s" for c,v in codes),12 if i<=12 else 1)
+            self.assertFalse(any(c.startswith("SEQ ") for c,v in codes[:-1]))
+            if i<=12:
+                self.assertTrue(any(f'"{chinese_number(i)}" "{i}"' in c for c,v in codes))
+            freeze(body,False)
+            self.assertEqual("".join(p.itertext()),f"{i if i<=12 else 'A'}-1")
+            self.assertFalse(list(fields(p)))
+
     def test_same_title_and_explicit_key_survive_renumbering(self):
         first = "# 第一章 概述\n## 1.1 本章小结"
         second = "# 第二章 借阅\n## 2.1 本章小结\n<!-- anchor: 借阅小结 -->"
@@ -144,7 +167,7 @@ class EditionReferences(unittest.TestCase):
                 out=self.root/'book.docx'
                 b.build(out,None)
             actual=[(code,v) for code,v in fields(b.doc) if code.startswith('REF Sec_')]
-            self.assertEqual(actual[0],(r'REF Sec_2 \h','二'))
+            self.assertEqual(actual[0],(r'REF Sec_2 \n \t \h','二'))
             self.assertEqual(len(actual),len(expected))
             report=self.root/'assembly.json'
             report.write_text(json.dumps(info),'utf8')
@@ -152,13 +175,13 @@ class EditionReferences(unittest.TestCase):
             audit.data['fields']=Counter(c.split()[0] for c,v in audit.instr)
             audit.numbering()
             self.assertTrue(all(r['passed'] for r in audit.logs),audit.logs)
-            # Widen a bookmark to include the title. The cached REF still looks correct.
+            # Empty the heading bookmark. The cached REF still looks correct.
             p=next(node for node in audit.body.iter(W+'p') if any(
                 attr(t,'name')=='Sec_2' for t in node.iter(W+'bookmarkStart')))
             start=next(t for t in p if attr(t,'name')=='Sec_2')
             end=next(t for t in p if t.tag==W+'bookmarkEnd' and attr(t,'id')==attr(start,'id'))
             p.remove(end)
-            p.append(end)
+            p.insert(list(p).index(start)+1,end)
             audit.numbering()
             self.assertTrue(any(not r['passed'] for r in audit.logs))
             draft.write_text(md+'变更','utf8')

@@ -313,7 +313,7 @@
     },
     "endnotes": {
       "half_pt": 21,
-      "hanging_twips": 480,
+      "hanging_twips": 525,
       "line_twips": 400,
       "line_rule": "atLeast"
     }

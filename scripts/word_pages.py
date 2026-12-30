@@ -28,8 +28,18 @@ def sty(node):
 
 def visible(node):
     # Word normalizes OMML glyphs to their base characters on save.
-    return "".join((x.text or "").replace("−","-").replace("ℓ","l") if x.tag==m+"t"
-                   else x.text or "" for x in node.iter() if x.tag in (w+"t",m+"t"))
+    parts=[]
+    stack=[]
+    for x in node.iter():
+        if x.tag==w+"fldChar":
+            op=attr(x,"fldCharType")
+            if op=="begin": stack.append(False)
+            elif op=="separate" and stack: stack[-1]=True
+            elif op=="end" and stack: stack.pop()
+        if x.tag in (w+"t",m+"t") and all(stack):
+            s=x.text or ""
+            parts.append(s.replace("−","-").replace("ℓ","l") if x.tag==m+"t" else s)
+    return "".join(parts)
 
 
 def body_parts(document):
@@ -160,7 +170,11 @@ def read_pages(saved,doc,parts,targets):
         if anchors:
             if len(anchors)!=1: raise ValueError("同一题名存在多个跳转目标")
             key=anchors[0]
-            if visible(original)!=targets[key]: raise ValueError("题名内容发生差异")
+            # Native list labels appear in the TOC but not the paragraph text.
+            if visible(original)!=visible(current): raise ValueError("题名内容发生差异")
+            if visible(current)!=targets[key] and not (sty(current).startswith("Heading")
+                    and targets[key].endswith(" "+visible(current))):
+                raise ValueError("目录目标与原文不符")
             saved_anchors=[attr(e,"name") for e in original.iter(w+"bookmarkStart") if attr(e,"name") in direct]
             pg=None
             if saved_anchors:

@@ -29,10 +29,6 @@
     "review_stub": "【待补】"
   },
   "numbering": {
-    "chapter": "ThesisChapter",
-    "appendix": "ThesisAppendix",
-    "level_prefix": "ThesisLevel",
-    "chapter_format": "CHINESENUM3",
     "captions": {
       "图": "图",
       "表": "表",

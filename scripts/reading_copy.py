@@ -51,13 +51,15 @@ def identify(first):
     style = first.find(W+"pPr/"+W+"pStyle")
     check(style is not None)
     title = text(first)
+    num=first.find(W+"pPr/"+W+"numPr/"+W+"numId")
+    list_id=num.get(W+"val") if num is not None else None
     fixed = {v:k for k,v in LABELS.items() if k not in
              ("cover","declaration","directories","chapters","appendices")}
     if title in ("目录","图目录","表目录"):
         key = "directories"
-    elif re.match(r"^第[〇零一二三四五六七八九十百0-9]+章\s+",title):
+    elif list_id=="1" or re.match(r"^第[〇零一二三四五六七八九十百0-9]+章\s+",title):
         key = "chapters"
-    elif re.match(r"^附录\s*[A-Z]\s+",title):
+    elif list_id=="2" or re.match(r"^附录\s*[A-Z]\s+",title):
         key = "appendices"
     else:
         key = fixed.get(title)
@@ -175,10 +177,33 @@ def freeze(body, omit_notes):
             node = para[i]
             if (node.tag==W+"hyperlink" and R+"id" not in node.attrib and
                     re.fullmatch(r"_BibNote[1-9]\d*",node.get(W+"anchor",""))):
-                check(all(r.tag==W+"r" for r in node))
+                check(all(r.tag in (W+"r",W+"bookmarkStart",W+"bookmarkEnd") for r in node))
                 para[i:i+1] = list(node)
         phase = None
+        # The exporter only caches the outer result of chapter conversions.
+        # Drop instruction-only nested fields and reject any nested result text.
+        depth = 0
         for node in para.iter():
+            if node.tag==W+"fldChar":
+                event=node.get(W+"fldCharType")
+                if event=="begin":
+                    depth+=1
+                    if depth>1:
+                        check(phase=="conversion")
+                        continue
+                elif event=="end":
+                    depth-=1
+                    if depth: continue
+                elif depth>1: continue
+            if depth>1:
+                check(node.tag!=W+"t")
+                continue
+            if phase=="conversion" and node.tag==W+"instrText":
+                check((node.text or "").strip().startswith("="))
+                continue
+            if phase=="conversion" and node.tag==W+"fldChar" and event=="separate":
+                phase="shown"
+                continue
             if node.tag==W+"fldChar":
                 event = node.get(W+"fldCharType")
                 if event=="begin" and phase is None:
@@ -191,11 +216,16 @@ def freeze(body, omit_notes):
                     raise ReadingError("检测到嵌套域或缺失的域结果，不能安全保留编号。")
             elif node.tag==W+"instrText":
                 words = (node.text or "").split()
-                check(phase=="instruction" and len(words)>=2 and words[0] in ("REF","SEQ","NOTEREF"),
+                if phase=="instruction" and words==["IF"]:
+                    phase="conversion"
+                    refs+=1
+                    continue
+                check(phase=="instruction" and (words==["STYLEREF","1",r"\s"] or
+                      (len(words)>=2 and words[0] in ("REF","SEQ","NOTEREF"))),
                       "节选中有不支持的活动域，未生成副本。")
                 phase = "code"
                 refs += 1
-                if words[0]!="SEQ" and words[1] not in targets:
+                if words[0] in ("REF","NOTEREF") and words[1] not in targets:
                     missing += 1
             elif node.tag==W+"t" and phase and (node.text or "").strip():
                 check(phase in ("value","shown"))
@@ -233,6 +263,11 @@ def prune_notes(doc, notes, kind):
                     for node in list(p):
                         if node.tag in (W+"bookmarkStart",W+"bookmarkEnd"):
                             p.remove(node)
+                        elif node.tag==W+"hyperlink":
+                            check(node.get(W+"anchor")=="_RefNote"+ident and R+"id" not in node.attrib
+                                  and len(node)==1 and node.find(W+"r/"+W+"endnoteRef") is not None)
+                            index = list(p).index(node)
+                            p[index:index+1] = list(node)
         elif ident not in ("-1","0"):
             notes.remove(item)
     check(set(remaining)==set(wanted) and len(remaining)==len(wanted),"脚注或尾注没有对应的正文标记。")
@@ -351,7 +386,7 @@ def package(archive, doc, charts):
                 t.text = MARK+"　"+(t.text or "")
                 modified[path] = xml(header)
         else:
-            check(kind in ("styles","settings","footnotes","endnotes") and target==kind+".xml")
+            check(kind in ("styles","settings","footnotes","endnotes","numbering") and target==kind+".xml")
             if kind in ("footnotes","endnotes"):
                 notes = parse(archive.read(path))
                 prune_notes(doc,notes,kind[:-1])
@@ -384,7 +419,7 @@ def transform(docx, exclude):
             check(FIXED<=names and len(names)==len(archive.infolist())
                   and sum(i.file_size for i in archive.infolist())<=512*1024*1024
                   and all(n in FIXED or CHART_PART.fullmatch(n) or re.fullmatch(
-                      r"word/(?:(?:header\d+|footer\d+|styles|settings|footnotes|endnotes)\.xml|media/[a-zA-Z0-9_.-]+)",n)
+                      r"word/(?:(?:header\d+|footer\d+|styles|settings|footnotes|endnotes|numbering)\.xml|media/[a-zA-Z0-9_.-]+)",n)
                           for n in names), "输入包包含额外部件或缺少核心部件，请使用已校验的原始 Word。")
             rootrels = parse(archive.read("_rels/.rels"))
             check(len(rootrels)==2 and {r.get("Target") for r in rootrels}=={DOCUMENT,CORE}
