@@ -20,7 +20,7 @@ def source_path(name, kind):
     return path
 
 
-def collect(root, *, complete=False, source_manifest=None):
+def public_sources(root, *, complete=False):
     """Read only the manifest, chapters and appendices. Never inspect private sections."""
     raw = read(root / MANIFEST, private=True)
     manifest = decode(raw)
@@ -29,7 +29,6 @@ def collect(root, *, complete=False, source_manifest=None):
     if not complete:
         from build_scope import filter_text
         manifest = daily_manifest(root, manifest)
-        meta = manifest.get("outline", {})
     rows = []
     private = {relative(row["file"]) for row in manifest["body"]
                if row["kind"] not in ("chapter", "appendix")}
@@ -47,6 +46,12 @@ def collect(root, *, complete=False, source_manifest=None):
         text = read(root / rel, private=True).decode("utf-8-sig").replace("\r\n", "\n")
         rows.append((kind, name, text if complete else filter_text(text, name)))
     require(rows, "清单中没有正文或附录。")
+    return raw, manifest, rows
+
+
+def collect(root, *, complete=False, source_manifest=None):
+    raw, manifest, rows = public_sources(root, complete=complete)
+    meta = manifest.get("outline", {})
     index = Index(sections(rows))
     groups = {k: [] for k in ("front", "chapter", "back", "appendix", "end")}
     for kind, name, text in rows:

@@ -137,6 +137,49 @@ def check_originals(files, error):
             error(rel, 1, "template-original", "缺少校方原件或指纹不匹配，请核对来源和版本")
 
 
+ENTRY_ROUTES = {
+    "agent-start": "status.py", "agent-writing": "review.py", "agent-delivery": "checkpoint.py",
+    "query": "query.py", "overview": "overview.py", "migration": "migrate_project.py",
+    "getting-started": "project.py", "markdown": "check_sections.py", "figures": "check_figures.py",
+    "library": "reference_library.py", "evidence": "check_evidence.py", "maintenance": "check_skill.py",
+}
+
+
+def check_entry(text, links, files, error):
+    """Keep runtime details in guides. Check that each task links to its tool on the same row."""
+    if len(text.splitlines()) > 40 or len(text) > 1600:
+        error("SKILL.md", 1, "entry-size", "入口超过40行或1600字符，将详细步骤移到任务指引")
+    if "## 按任务查阅" not in text and not ({"scripts/query.py", "references/query.md"} & files.keys()):
+        return
+    rows = text.splitlines()
+    destinations = {link for _, link, _ in links}
+    for guide, script in ENTRY_ROUTES.items():
+        matches = [rows[n-1] for n, link, _ in links if link.partition("#")[0] == f"references/{guide}.md"
+                   and rows[n-1].startswith("|") and f"`{script}`" in rows[n-1]]
+        if not matches:
+            error("SKILL.md", 1, "entry-route", f"任务表须将 {guide}.md 与 {script} 列在同一行")
+        elif guide.startswith("agent-") and not any("必读" in row for row in matches):
+            error("SKILL.md", 1, "entry-required", f"请注明何时必读 {guide}.md")
+    if "references/agent-writing.md#写稿遇到缺图缺数据或缺文献" not in destinations:
+        error("SKILL.md", 1, "placeholder-entry", "入口须直达缺图、数据及文献留位示例")
+    for script in sorted(set(re.findall(r"\b([a-z_]+\.py)\b", text))):
+        if "scripts/" + script not in files:
+            error("SKILL.md", 1, "entry-script", f"入口引用的脚本不存在 {script}")
+
+
+def check_guide(name, text, error):
+    # Read the already-scanned public documentation, never import the package being checked.
+    if name == "references/query.md":
+        modes = {"overview", "outline", "section", "stats", "figures", "tables",
+                 "equations", "citations", "pending"}
+        rows = "\n".join(line for line in text.splitlines() if line.startswith("|"))
+        if ("scripts/query.py --root" not in text
+                or not modes.issubset(re.findall(r"`([a-z]+)(?=[ `])", rows))):
+            error(name, 1, "query-guide", "查询指南须包含调用方式和九种查询模式")
+    if name == "references/overview.md" and not re.search(r"overview\.py --manifest [^\n]+ --build", text):
+        error(name, 1, "overview-guide", "概述指南缺少快照命令")
+
+
 def check(root):
     errors, docs, images = [], {}, set()
     stats = dict(documents=0, local_links=0, anchors=0, screenshots=0, embedded=0)
@@ -178,13 +221,14 @@ def check(root):
                 error(name, number, "private-text", "移除本机用户目录、凭据或私钥标记")
         if path.suffix.lower() == ".md":
             docs[name] = markdown(text)
-        if name == "SKILL.md" and "scripts/check_project.py" in files:
-            # A new agent might only receive this entry. Keep an actionable
-            # single-figure example and a path to the actual diagnostic command.
+            check_guide(name, text, error)
+        if name == "SKILL.md":
+            check_entry(text, docs[name][1], files, error)
+        if name == "references/agent-writing.md" and "scripts/check_project.py" in files:
             if not (re.search(r"(?m)^!\[图\{[^}\n]+\}[^\n]+\]\(\)\n<!-- 待绘：[^\n]+ -->", text)
-                    and "> 【待补】" in text and "references/library.md" in text
+                    and "> 【待补】" in text and "library.md" in text
                     and re.search(r"scripts/check_project\.py +--manifest\b", text)):
-                error(name, 1, "placeholder-entry", "入口须展示空图与下一行待绘说明、待补行、题录指引和整稿检查命令")
+                error(name, 1, "placeholder-guide", "写作指引须包含空图及待绘说明、待补行、题录指引和整稿检查命令")
         if name == "assets/starter/word_config.json":
             try:
                 raw = json.loads(text)

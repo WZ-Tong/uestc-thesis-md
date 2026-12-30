@@ -1,5 +1,7 @@
 # 单图、分图与矢量嵌入
 
+查当前图号、题注、来源和引用时先用 `python -B -X utf8 scripts/query.py --root "<论文根>" figures --id 2-1`，去掉 `--id 2-1` 列出全部。表用 `tables`，待绘用 `pending`。详见[查询范围](query.md)。
+
 ## 表格、图表与原生波形
 
 先说明插图能帮助读者判断什么。需要查精确数值、条件、分母或报告项目时优先用原生表格。正文一两句已能说明的差异无需配图。多子图仅在共享标尺、时间窗、端点或观察位置有助于比较时保留。不同问题拆开，在两图之间交代上一图的结论和下一图的比较条件。已有表格能支持结论时直接回引。
@@ -131,7 +133,7 @@ python -B -X utf8 scripts/print_check.py --figures (Join-Path $work 'figures') -
 
 ## 只读预检与导出后核对
 
-在安装目录沿用[运行设置](../SKILL.md#运行)。下例在[演示工作副本](../assets/demo/README.md)中只测图 2-1。换稿时改文件名和图号。无需已有合稿或 Word 模板。
+在安装目录沿用[运行设置](agent-start.md#运行设置)。下例在[演示工作副本](../assets/demo/README.md)中只测图 2-1。换稿时改文件名和图号。无需已有合稿或 Word 模板。
 
 ~~~powershell
 & $python -B -X utf8 scripts/check_figures.py --config $config --manifest $manifest (Join-Path $work 'chapters/ch02.md') --figure 2-1

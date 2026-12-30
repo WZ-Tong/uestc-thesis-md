@@ -1,5 +1,7 @@
 # 分章字数与交互报告
 
+查日常稿先用 `python -B -X utf8 scripts/query.py --root "<论文根>" stats --depth 1`。去掉 `--depth 1` 查看各级。此[只读入口](query.md)默认不读附录。下文的独立报表命令默认统计含附录版。
+
 ## 按章、节和小节核对资源
 
 在查看器切换直属与累计，或读 JSON 中节点的 `editions[版别].direct` 和 `total`。每组包含图题数 `figures`、其中待绘图位 `figures_pending`、表题数 `tables`、编号公式 `equations`、引文次数 `citations`、去重文献数 `unique_citations` 及可见待补行 `stubs`。图组算一个父题，任一分图地址为空即计一个待绘图位。非空路径仍要另做[占位和文件检查](checks.md#写稿时检查占位)。节点另列[概述状态](overview.md#检查概述覆盖)。
@@ -16,7 +18,7 @@ python -B -X utf8 scripts/chapter_stats.py --manifest assets/starter/manifest.js
 
 ## 统计工作稿
 
-按[运行设置](../SKILL.md#运行)把 `$manifest` 指向自己的清单。默认统计唯一的含附录版。脚本读取全部 `kind: chapter` 文件，选版包含附录时还读全部 `kind: appendix`。仅做统计不需要致谢、成果、文献表或图件。保存报告时会校验配置的输出路径，如含 `{title}` 还会读取题名首行以防止重名。先确认分类及路径正确。`--section` 在读完这些文件后才筛选，不能用来限制读取权限。
+按[运行设置](agent-start.md#运行设置)把 `$manifest` 指向自己的清单。默认统计唯一的含附录版。脚本读取全部 `kind: chapter` 文件，选版包含附录时还读全部 `kind: appendix`。仅做统计不需要致谢、成果、文献表或图件。保存报告时会校验配置的输出路径，如含 `{title}` 还会读取题名首行以防止重名。先确认分类及路径正确。`--section` 在读完这些文件后才筛选，不能用来限制读取权限。
 
 ~~~powershell
 & $python -B -X utf8 scripts/chapter_stats.py --manifest $manifest

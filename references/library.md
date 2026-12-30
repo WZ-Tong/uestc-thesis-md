@@ -45,7 +45,7 @@
 
 ## 归整原件和导出单条题录
 
-`references/metadata.json` 是唯一题录源。增补附件时先核验版本和来源，记录文件当前相对路径及指纹。在技能根沿用[运行设置](../SKILL.md#运行)。以下两条命令默认只预览。确认预览和权限后，给需要执行的命令加 `--write`。
+`references/metadata.json` 是唯一题录源。增补附件时先核验版本和来源，记录文件当前相对路径及指纹。在技能根沿用[运行设置](agent-start.md#运行设置)。以下两条命令默认只预览。确认预览和权限后，给需要执行的命令加 `--write`。
 
 ~~~powershell
 & $python -B -X utf8 scripts/reference_library.py rename --manifest $manifest
@@ -59,7 +59,7 @@
 
 ## 查错与迁移
 
-在技能根沿用[运行设置](../SKILL.md#运行)。检查读取清单、库、正文和附录，仅当获准读这些文件时使用。只检查一篇文献时，直接核对该条与引用片段。
+在技能根沿用[运行设置](agent-start.md#运行设置)。检查读取清单、库、正文和附录，仅当获准读这些文件时使用。只检查一篇文献时，直接核对该条与引用片段。
 
 ~~~powershell
 & $python -B -X utf8 scripts/reference_library.py check --manifest $manifest

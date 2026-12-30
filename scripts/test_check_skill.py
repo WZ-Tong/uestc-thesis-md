@@ -31,9 +31,15 @@ class ReadmeLayoutTest(unittest.TestCase):
         for name in ("agent-start", "agent-writing", "agent-delivery", "word-config",
                      "overview", "migration", "private", "evidence", "iterations"):
             self.assertIn(f"references/{name}.md", links)
-        for marker in ("word_config.json", "HANDOFF.md", "status.py", "hidden_sections",
-                       "review.py", "--preview", "check_project.py", "24小时"):
-            self.assertIn(marker, entry)
+        for guide, markers in {
+            "agent-start": ("word_config.json", "HANDOFF.md", "status.py", "24小时"),
+            "agent-writing": ("review.py", "check_project.py", "待绘"),
+            "agent-delivery": ("hidden_sections", "--preview", "不估页"),
+            "query": ("query.py --root", "figures --brief", "--complete"),
+        }.items():
+            text = (root / f"references/{guide}.md").read_text("utf8")
+            for marker in markers:
+                self.assertIn(marker, text)
 
     def test_gallery_and_collapsed_guides(self):
         """Check the distributed homepage without a renderer or a fixed gallery size."""
@@ -133,15 +139,38 @@ class SkillTest(unittest.TestCase):
         self.write("assets/templates/other.docx", b"private")
         self.assertIn(("assets/templates/*.docx", 1, "private-file"), self.errors())
 
-    def test_agent_can_discover_placeholder_contract(self):
+    def test_compact_entry_contract(self):
+        text = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
+        self.write("SKILL.md", text)
+        for missing, code in (("`query.py`", "entry-route"), ("references/query.md", "entry-route"),
+                              ("必读", "entry-required"), ("#写稿遇到缺图缺数据或缺文献", "placeholder-entry")):
+            self.write("SKILL.md", text.replace(missing, ""))
+            self.assertIn(("SKILL.md", 1, code), self.errors())
+        self.write("SKILL.md", text)
+        self.assertIn(("SKILL.md", 1, "entry-script"), self.errors())
+        for long_text in ("x" * 1601, "\n" * 41):
+            self.write("SKILL.md", long_text)
+            self.assertIn(("SKILL.md", 1, "entry-size"), self.errors())
+
+    def test_commands_are_checked_in_their_guides(self):
+        for guide, token, code in (("query", "`citations`", "query-guide"),
+                                   ("overview", "--build", "overview-guide")):
+            name = f"references/{guide}.md"
+            text = (Path(__file__).resolve().parents[1] / name).read_text("utf8")
+            self.write(name, text.replace(token, ""))
+            self.assertIn((name, 1, code), self.errors())
+            self.write(name, text)
+            self.assertNotIn((name, 1, code), self.errors())
+
+    def test_placeholder_examples_belong_in_writing_guide(self):
         self.write("scripts/check_project.py", "")
-        entry = (self.root / "SKILL.md").read_text("utf8")
+        name = "references/agent-writing.md"
         parts = ["![图{位置}　位置]()\n<!-- 待绘：标出位置。 -->", "> 【待补】依据",
-                 "references/library.md", "scripts/check_project.py --manifest draft.json"]
+                 "library.md", "scripts/check_project.py --manifest draft.json"]
         for missing in parts:
-            self.write("SKILL.md", entry + "\n".join(x for x in parts if x != missing))
-            self.assertIn(("SKILL.md", 1, "placeholder-entry"), self.errors())
-        self.write("SKILL.md", entry + "\n".join(parts))
+            self.write(name, "\n".join(x for x in parts if x != missing))
+            self.assertIn((name, 1, "placeholder-guide"), self.errors())
+        self.write(name, "\n".join(parts))
         self.assertEqual(self.errors(), [])
 
     def test_read_only_json(self):
