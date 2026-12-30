@@ -115,7 +115,7 @@ class EditionReferences(unittest.TestCase):
         raw=self.a.read_text('utf8').replace('术语说明见附录A','见附录{术语}及附录{记录}')
         raw=raw.replace('样品编号位置]()','样品编号位置，参见章{借阅章}]()').replace('| 甲组 |','| 甲组见节{登记} |')
         raw=raw.replace('研究背景\n','研究背景\n<!-- anchor: 来源 -->\n')
-        raw=raw.replace('说明图中','参见节{登记}，说明图中').replace('对照样品','按照节{来源}对照样品')
+        raw=raw.replace('<!-- overview: ','<!-- overview: 参见节{登记}，',1).replace('<!-- plan: ','<!-- plan: 按照节{来源}，',1)
         self.a.write_text(raw+'\n\n见**节{来源}**，某标准第1.1节。\n','utf8')
 
     def compile(self,edition):

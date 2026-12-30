@@ -289,6 +289,11 @@ class StatusTests(unittest.TestCase):
         info = self.inspect()
         self.assertTrue(info["checkpoint"]["outline"])
         self.assertIn("/outline.md", status.describe(info))
+        outputs.pop("notes.md")
+        (dest / "notes.md").unlink()
+        receipt["hidden_sections"] = ["图目录","附录"]
+        path.write_text(json.dumps(receipt))
+        self.assertIn("未包含图目录、附录",status.describe(self.inspect()))
         (dest / "figure-notes.json").unlink()
         self.assertEqual(self.inspect()["checkpoint"]["state"], "invalid")
         (dest / "figure-notes.json").write_bytes(CANARY.encode())

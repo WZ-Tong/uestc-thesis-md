@@ -254,7 +254,7 @@ $uestc-thesis-md 新建论文 "D:/论文工作区"
 <details>
 <summary><strong>写作概览 · 章节、目录与图表规划</strong></summary>
 
-[第二章概览](references/overview.md)显示章节层级、源文件行号、逐节概述和写作提示。修改意见写进分章的 `plan` 注释或 `HANDOFF.md`。分章标注只保留在源稿和本机笔记中。
+[第二章概览](references/overview.md)显示章节层级、源文件行号、逐节导读和写作提示。导读说明这一节讲什么、从哪里讲到哪里。修改意见写进分章的 `plan` 注释或 `HANDOFF.md`。分章标注只保留在源稿和本机笔记中。
 
 **章节概览与写作提示**
 

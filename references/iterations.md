@@ -130,7 +130,7 @@ python -B -X utf8 scripts/build_index.py --root $root
 | --- | --- |
 | 题名命名的 Word | 查阅含附录稿。仅装配时保留 Markdown 并说明尚无 Word |
 | `outline.md`、`figure-notes.json` | [逐节提纲](overview.md#按提交保存提纲)和按稳定标识汇总的图件用途、来源及边界 |
-| `notes.md`、`notes.json` | 带概述、计划与来源定位的提交快照。意见写入分章 `plan` 注释或 `HANDOFF.md` |
+| `notes.json` | 含导读、计划与来源位置，供查看器和Agent读取。旧版的`notes.md`仍可查阅。意见写入分章 `plan` 注释或 `HANDOFF.md` |
 | `chapters.json` | 展开章、节、分节，核对字数、段数及来源行号。附录单列 |
 | `review.json` | 阅读本次检查的错误、警告、建议、文件位置和核验边界 |
 | `checkpoint.json` | 复核具体提交、工具、模板、输入及输出指纹 |

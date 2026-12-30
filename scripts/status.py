@@ -9,6 +9,7 @@ from pathlib import Path
 if __name__ == "__main__" and sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from build_scope import notice
 from private_export import Refusal, decode, explicit, ordinary, read, relative, require
 from project import git, last_version, profile_protection, repository, version_notice
 
@@ -40,8 +41,10 @@ def receipt(root, head):
         # Older receipts included paired standalone reports.
         if {"chapters.html", "index.html", "review.html"} & outputs.keys():
             auxiliary.update({"chapters.html" if "chapters.html" in outputs else "index.html", "review.html"})
-        if {"notes.md", "notes.json"} & outputs.keys():
+        if "notes.md" in outputs:
             auxiliary.update(("notes.md", "notes.json"))
+        elif "notes.json" in outputs:
+            auxiliary.add("notes.json")
         derived = {"outline.md", "figure-notes.json"}
         if derived & outputs.keys():
             auxiliary.update(derived)
@@ -64,6 +67,7 @@ def receipt(root, head):
         warning = data.get("warnings")
         return dict(state="present", mode=mode, directory="build/" + head[:12], counts=counts,
                     warnings=warning if type(warning) is int and warning >= 0 else None,
+                    scope_notice=notice(data.get("hidden_sections")),
                     review=review, outline="outline.md" in outputs, verification="receipt_and_presence_only")
     except (ValueError, TypeError, AttributeError, KeyError, OSError, Refusal):
         return dict(empty, state="invalid")
@@ -244,6 +248,7 @@ def describe(row):
     lines.append("自动构建 " + row["auto_build"]["reason"])
     info = row["checkpoint"]
     if info["mode"]:
+        lines.append(info.get("scope_notice",notice(None)))
         lines.append(f"本提交交付 {info['mode']}  {info['directory']}（只核回执与文件存在性）")
         lines.append(f"正文 {info['counts']['chapter']} 个汉字，附录 {info['counts'].get('appendix', '未知')} 个汉字")
     else:

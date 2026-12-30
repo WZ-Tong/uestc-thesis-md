@@ -151,6 +151,10 @@ def check_entry(text, links, files, error):
         error("SKILL.md", 1, "entry-size", "入口超过40行或1600字符，将详细步骤移到任务指引")
     if "## 按任务查阅" not in text and not ({"scripts/query.py", "references/query.md"} & files.keys()):
         return
+    intro = text.partition("## 按任务查阅")[0]
+    if not all(item in intro for item in ("必读", "references/agent-delivery.md#导出与答复",
+                                           "hidden_sections", "逐项", "--complete")):
+        error("SKILL.md", 1, "delivery-entry", "任务表前须提醒按回执逐项报告隐藏内容并链接交付要求")
     rows = text.splitlines()
     destinations = {link for _, link, _ in links}
     for guide, script in ENTRY_ROUTES.items():

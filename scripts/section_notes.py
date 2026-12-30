@@ -90,7 +90,8 @@ def collect(root, *, complete=False, source_manifest=None):
             "sections":[row for group in groups.values() for row in group]}
 
 
-def markdown(model):
+def legacy_markdown(model):
+    """Reconstruct a historical notes.md only for a user-requested diff."""
     parts = ["> **与上版的区别**　" + _plain(model["change"]),
              "> 本页保留该次提交的概述和计划。相对链接指向工作目录，行号以当次提交为准。"]
     for row in model["sections"]:
@@ -105,6 +106,6 @@ def markdown(model):
 
 
 def documents(root, *, complete=False, source_manifest=None):
-    """Return both artifacts for the checkpoint writer, without writing to the source tree."""
+    """The outline is the only new Markdown projection. Preserve plans and locations in JSON."""
     model = collect(explicit(str(root)), complete=complete, source_manifest=source_manifest)
-    return {"notes.md": markdown(model), "notes.json": encode(model)}
+    return {"notes.json": encode(model)}

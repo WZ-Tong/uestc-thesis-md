@@ -91,7 +91,8 @@ class HookTests(unittest.TestCase):
         self.assertEqual(page.read_bytes(), b"manual")
         self.assertIn("--replace-viewer", p.stderr)
         data = (self.root / "build/data.js").read_text(encoding="utf8")
-        for name in ("notes.md", "notes.json", "chapters.json", "review.json", "figure-notes.json"):
+        self.assertFalse((receipt.parent / "notes.md").exists())
+        for name in ("outline.md", "notes.json", "chapters.json", "review.json", "figure-notes.json"):
             self.assertTrue((receipt.parent / name).is_file())
             self.assertIn(name, data)
         self.assertFalse(list(receipt.parent.glob("*.html")))

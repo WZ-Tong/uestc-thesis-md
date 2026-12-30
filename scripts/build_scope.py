@@ -8,6 +8,15 @@ FRONT = ("figure_list", "table_list", "symbols", "abbreviations")
 HIDDEN = ("图目录", "表目录", "主要符号表", "缩略词表", "附录")
 
 
+def notice(hidden):
+    """Plain-language delivery scope for both fresh and reused checkpoints."""
+    if not isinstance(hidden, list) or any(item not in HIDDEN for item in hidden):
+        return "本次构建范围未核实，请查阅该版回执。"
+    if not hidden:
+        return "本次完整稿未按默认规则隐藏章节。"
+    return "本次保留正文目录，未包含" + "、".join(hidden) + "。完整稿请用 --complete。"
+
+
 def _label(value):
     return "".join(unicodedata.normalize("NFKC", value).split()).casefold()
 

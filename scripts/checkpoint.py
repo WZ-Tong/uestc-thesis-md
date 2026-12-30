@@ -24,7 +24,7 @@ from word_media import image_path
 CHART_STYLES = ("auto", "print", "mono")
 SUMMARY = "checkpoint.json"
 STATS = ("chapters.json",)
-DERIVED = ("outline.md", "notes.md", "notes.json", "figure-notes.json")
+DERIVED = ("outline.md", "notes.json", "figure-notes.json")
 REVIEW = ("review.json",)
 STATS_DIR = ".checkpoint-stats"
 
@@ -291,6 +291,8 @@ def existing(dest, identity, spec, *, preview=False):
     names = {Path(spec["draft"]).name, Path(spec["docx"]).name}
     found = set(old["outputs"])
     required = set(STATS + DERIVED + REVIEW)
+    if "notes.md" in found:  # Older receipts still bind the redundant Markdown file.
+        required.add("notes.md")
     require(found.issubset(names | required) and required <= found and found & names)
     require(old["mode"] in ("markdown", "word") and
             (Path(spec["docx"]).name in found) == (old["mode"] == "word"))
@@ -332,7 +334,7 @@ def editorial_outputs(stage, *, source_manifest=None):
     from section_notes import documents
     # Already selected. Preserve heading locations from the original source manifest.
     notes = documents(stage, complete=True, source_manifest=source_manifest)
-    require(set(notes) == {"notes.md", "notes.json"} and
+    require(set(notes) == {"notes.json"} and
             all(isinstance(raw, bytes) and raw for raw in notes.values()), "分章笔记输出不完整。")
     return {"outline.md": outline(stage / "manifest.json", complete=True).encode("utf-8"),
             **notes, "figure-notes.json": encode(from_chapters(stage))}
@@ -528,7 +530,7 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
         key = "draft" if assemble_only else "docx"
         name = Path(spec[key]).name
         require(not {Path(spec[k]).name.casefold() for k in ("draft", "docx")}
-                & {SUMMARY, *STATS, *DERIVED, *REVIEW}, "成品名与构建报告冲突。")
+                & {SUMMARY, "notes.md", *STATS, *DERIVED, *REVIEW}, "成品名与构建报告冲突。")
         old = saved() if build.exists() else None
         files = {}
         if old is not None:
@@ -546,6 +548,7 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
             hidden = previous["hidden_sections"]
             require(hidden == ([] if complete else list(build_scope.HIDDEN)), "请核对已有交付的隐藏项。")
             result["hidden_sections"] = hidden
+            result["scope_notice"] = build_scope.notice(hidden)
             if name in files or assemble_only:
                 if previous.get("reference_warnings"):
                     result["reference_warnings"] = previous["reference_warnings"]
@@ -569,11 +572,10 @@ def checkpoint(value, assemble_only=False, *, complete=False, preview=False, pub
         documents = editorial_outputs(stage, source_manifest=bytes(source_manifest))
         manifest["mode"] = "markdown" if assemble_only else "word"
         diagnostics = review_outputs(stage, manifest)
-        if complete or preview:
-            documents["notes.md"] = documents["notes.md"].replace(b"](../../", b"](../../../")
         hidden = [] if complete else list(build_scope.HIDDEN)
         require(not old or hidden == result["hidden_sections"], "两次构建的隐藏项不同，未追加。")
         result["hidden_sections"] = manifest["hidden_sections"] = hidden
+        result["scope_notice"] = manifest["scope_notice"] = build_scope.notice(hidden)
         manifest.update(cover, chart_style=style, chart_style_notice=style_notice)
         verify_cover()
         titles = stage_cover(stage, cfg, edition, spec, profile) if profile else None

@@ -197,11 +197,11 @@ class ChangeTests(unittest.TestCase):
         self.assertIn("自定符号表", (full / "outline.md").read_text("utf8"))
         settings.write_bytes(b"uncommitted")
         for folder in (daily, full):
-            for leaf in ("outline.md", "notes.md"):
-                file = folder / leaf
-                file.write_bytes(file.read_bytes() + b"\nmanual\n")
+            self.assertFalse((folder / "notes.md").exists())
+            file = folder / "outline.md"
+            file.write_bytes(file.read_bytes() + b"\nmanual\n")
         changed = self.cli("--diff")
-        self.assertEqual(len(changed["diffs"]), 4, changed)
+        self.assertEqual(len(changed["diffs"]), 2, changed)
         self.assertFalse(changed["warnings"])
         # Prior daily receipts had a shortened draft and full editorial reports.
         file = daily / "checkpoint.json"
@@ -213,13 +213,13 @@ class ChangeTests(unittest.TestCase):
             (daily / name).write_bytes(data + b"legacy edit\n")
         file.write_bytes(encode(old))
         legacy = self.cli("--diff")
-        self.assertEqual(len(legacy["diffs"]), 4, legacy)
+        self.assertEqual(len(legacy["diffs"]), 3, legacy)
         self.assertFalse(legacy["warnings"])
 
     @unittest.skipUnless(shutil.which("git"),"Git required")
     def test_diff_uses_original_git_objects_not_staged_or_worktree(self):
         from overview import outline
-        from section_notes import documents
+        from section_notes import collect, legacy_markdown
         env={k:v for k,v in os.environ.items() if not k.upper().startswith("GIT_")}
         env.update(GIT_CONFIG_NOSYSTEM="1",GIT_CONFIG_GLOBAL=os.devnull,
                    GIT_AUTHOR_NAME="Synthetic",GIT_COMMITTER_NAME="Synthetic",
@@ -236,7 +236,7 @@ class ChangeTests(unittest.TestCase):
         git("commit","-qm","snapshot")
         oid=git("rev-parse","HEAD")
         folder=self.root/"build"/oid[:12]
-        contents={"notes.md":documents(self.root)["notes.md"],"outline.md":outline(manifest).encode()}
+        contents={"notes.md":legacy_markdown(collect(self.root)),"outline.md":outline(manifest).encode()}
         self.save(folder,oid,contents)
         for name,data in contents.items():
             (folder/name).write_bytes(data.replace("原始概述".encode(),"修改说明".encode()))

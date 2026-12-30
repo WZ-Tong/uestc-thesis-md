@@ -353,6 +353,8 @@ def build_overview(manifest, *, complete=False):
         dest = folder.relative_to(root).as_posix()
         return dict(ok=True, status=status, sections=len(model["sections"]),
                     hidden_sections=[] if complete else list(HIDDEN),
+                    scope_notice=("完整提纲未按默认规则隐藏章节。" if complete else
+                                  "本次提纲未包含"+"、".join(HIDDEN)+"。完整提纲请用 --complete。"),
                     overview_issues=_overview_issues(model),
                     outline=dest+"/outline.md", notes=dest+"/notes.json")
     except Refusal as exc:

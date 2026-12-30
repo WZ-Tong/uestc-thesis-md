@@ -210,7 +210,7 @@ python -B -X utf8 scripts/export_editions.py --manifest $manifest --assemble-onl
 
 ~~~markdown
 ## 1.1 研究背景
-<!-- overview: 说明样品编号与分组的关系。 -->
+<!-- overview: 本节说明分组依据，从样品编号讲到各组归属。 -->
 <!-- plan: 对照原始记录复核两组数量。 -->
 
 样品按编号分组[^ref-uestc-thesis]。<!-- appendix-only -->术语说明见附录A。<!-- /appendix-only -->

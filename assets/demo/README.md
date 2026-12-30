@@ -76,7 +76,7 @@ $work
 python -B -X utf8 scripts/overview.py --manifest $manifest --section 2 --output overview.md
 ~~~
 
-[第二章源稿](chapters/ch02.md)在标题下用 `overview` 记录概述，2.2 节另有 `plan` 提醒。概览保留分章位置，合稿和 Word 省略这些编辑注释。
+[第二章源稿](chapters/ch02.md)在标题下用 `overview` 写导读，交代本节主要讲什么、从哪里讲到哪里，2.2 节另有 `plan` 提醒。概览保留分章位置，合稿和 Word 省略这些编辑注释。
 
 | 演示工作区的输出 | 对应预览 |
 | --- | --- |

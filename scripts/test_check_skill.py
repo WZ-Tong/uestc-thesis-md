@@ -142,7 +142,7 @@ class SkillTest(unittest.TestCase):
     def test_compact_entry_contract(self):
         text = (Path(__file__).resolve().parents[1] / "SKILL.md").read_text("utf8")
         self.write("SKILL.md", text)
-        for missing, code in (("`query.py`", "entry-route"), ("references/query.md", "entry-route"),
+        for missing, code in (("hidden_sections", "delivery-entry"), ("`query.py`", "entry-route"), ("references/query.md", "entry-route"),
                               ("必读", "entry-required"), ("#写稿遇到缺图缺数据或缺文献", "placeholder-entry")):
             self.write("SKILL.md", text.replace(missing, ""))
             self.assertIn(("SKILL.md", 1, code), self.errors())

@@ -54,7 +54,10 @@ class PreviewTests(unittest.TestCase):
         for obj in (saved, cp.decode((dest / "review.json").read_bytes())):
             self.assertEqual(obj["snapshot"], normal["snapshot"])
             self.assertNotIn("commit", obj)
-        self.assertIn("](../../../source/chapters/", (dest / "notes.md").read_text("utf8"))
+        self.assertFalse((dest / "notes.md").exists())
+        self.assertIn("source/chapters/", (dest / "notes.json").read_text("utf8"))
+        self.assertIn("未包含", normal["scope_notice"])
+        self.assertEqual(normal["scope_notice"], self.cli()["scope_notice"])
         text = (dest / "draft.md").read_text("utf8")
         self.assertIn("磁盘新段落", text)
         self.assertNotIn("# 附录", text)
@@ -64,8 +67,8 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(full["hidden_sections"], [])
         folder = self.root / full["directory"]
         self.assertIn("# 附录", (folder / "draft.md").read_text("utf8"))
-        self.assertIn("术语说明", (folder / "notes.md").read_text("utf8"))
-        self.assertNotIn("术语说明", (dest / "notes.md").read_text("utf8"))
+        self.assertIn("术语说明", (folder / "outline.md").read_text("utf8"))
+        self.assertNotIn("术语说明", (dest / "outline.md").read_text("utf8"))
         self.assertFalse((self.root / "build/index.json").exists())
         self.assertEqual(before, cp.git(self.root, "status", "--porcelain"))
         self.assertEqual(index, (self.root / ".git/index").read_bytes())
@@ -175,7 +178,7 @@ class PreviewTests(unittest.TestCase):
 
     def test_no_overwrite_on_draft_or_receipt_edit(self):
         folder = self.root / self.cli()["directory"]
-        for name in ("draft.md", "notes.md", cp.SUMMARY):
+        for name in ("draft.md", "notes.json", cp.SUMMARY):
             path = folder / name
             original = path.read_bytes()
             changed = original + b" "

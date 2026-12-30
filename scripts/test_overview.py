@@ -239,6 +239,7 @@ class ProjectTest(unittest.TestCase):
         appendix.unlink()
         daily = json.loads(self.cli("--build"))
         self.assertEqual(daily["hidden_sections"], names+["附录"])
+        self.assertTrue(all(s in daily["scope_notice"] for s in daily["hidden_sections"]))
         for file in ("outline", "notes"):
             text = (self.root/daily[file]).read_text("utf8")
             self.assertIn("保留目录", text)

@@ -158,7 +158,7 @@ def regenerate(root, commit, *, complete=True):
     from checkpoint import checkout, tree
     from overview import daily_manifest, outline
     from project import git, repository
-    from section_notes import documents, source_path
+    from section_notes import collect, legacy_markdown, source_path
     repository(root,empty=False)
     require(git(root,"rev-parse","--verify",commit+"^{commit}").strip()==commit)
     entries = tree(root,commit)
@@ -186,7 +186,7 @@ def regenerate(root, commit, *, complete=True):
                 files.append(path.as_posix())
         checkout(root,stage,entries,files,hashes)
         # The originals retain manifest line numbers. Both readers apply the same text scope.
-        return {"notes.md":documents(stage,complete=complete)["notes.md"],
+        return {"notes.md":legacy_markdown(collect(stage,complete=complete)),
                 "outline.md":outline(stage/"manifest.json",complete=complete).encode("utf8")}
 
 
